@@ -1,0 +1,32 @@
+{
+  "name": "WildSpot — Personal Life List & Wildlife Tracker",
+  "short_name": "WildSpot",
+  "description": "Record every life form you see, track taxonomic completion, explore range maps & migration paths, earn First-Discovery badges, and identify species with Smart AI.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#800000",
+  "categories": ["education", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
