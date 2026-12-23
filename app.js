@@ -1,0 +1,4441 @@
+/* ==========================================================================
+   WildSpot — Main Application Logic
+   ========================================================================== */
+
+(() => {
+  "use strict";
+
+  const DATA = window.WILDSPOT_DATA;
+  const ECO = window.WILDSPOT_ECO;
+  const AI = window.WILDSPOT_AI;
+  const {
+    STORAGE_KEYS,
+    DEFAULT_LOCATION,
+    CONSERVATION_META,
+    CONDITION_OPTIONS,
+    TAXON_RANKS,
+    PRELOADED_SIGHTINGS,
+    LOCAL_SPECIES_DB,
+    GLOBAL_SPECIES_COUNTS,
+    RANK_FALLBACK_COUNTS,
+    CITY_COORDS,
+    SIMULATED_NEARBY_POOL,
+    getGroupIcon
+  } = DATA;
+
+  // ---------- Application State ----------
+  const state = {
+    sightings: [],
+    viewMode: "cards", // "cards" | "table"
+    selectedTaxonFilter: null, // { rank, value } | null
+    taxonomyRankTab: "all",
+    trophyRankTab: "all",
+    alertPrefs: {
+      enabled: true,
+      rankings: { CR: true, EN: true, VU: true, NT: true, LC: false, INV: true, DD: false }
+    },
+    alertFeed: [],
+    unreadAlerts: 0,
+    geocodeCache: {},
+    pendingGeocodes: new Set(),
+    currentPhotoDataUrl: "",
+    currentCoordSource: "",
+    mapFilters: {
+      kingdom: "all",
+      phylum: "all",
+      taxClass: "all",
+      order: "all",
+      group: "all",
+      family: "all",
+      genus: "all",
+      deadlinePreset: "all", // "all" | "1" | "7" | "30" | "90" | "365" | "custom"
+      deadlineDate: "", // YYYY-MM-DD
+      pinSort: "newest" // "newest" | "oldest" | "rank" | "name"
+    },
+    lastAutoLookupKey: "",
+    autoScoredRank: false,
+    backupSavedTimer: null
+  };
+
+  let map = null;
+  let markersLayer = null;
+  let rangeTileLayer = null;
+  let migrationLayer = null;
+  let encycMiniMap = null;
+  let rangeLayerEnabled = false;
+  let migrationLayerEnabled = false;
+  let ecoSelectedSpeciesKey = "";
+  let rarityRefreshInFlight = false;
+  let pinPickerMap = null;
+  let pinPickerMarker = null;
+  let searchAbortController = null;
+  let searchDebounceTimer = null;
+  let lastDeletedBackup = null;
+  let lastFittedOnce = false;
+  let activeDragState = null; // { sightingId, marker, lat, lng }
+  let inatLookupAbortController = null;
+  let aiAbortController = null;
+  let aiContext = {
+    photoDataUrl: "",
+    location: "",
+    datetime: "",
+    notes: "",
+    sourceMode: "standalone", // "standalone" | "logForm" | "card"
+    sightingId: "",
+    selectedTags: new Set(),
+    lastResult: null,
+    lastCandidates: [],
+    pendingExif: null
+  };
+
+  // ---------- DOM Helper ----------
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function nowDatetimeLocal() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatDisplayDate(iso) {
+    if (!iso) return "Unknown date";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    });
+  }
+
+  function generateId() {
+    return `ws-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function getConditionMeta(val) {
+    return CONDITION_OPTIONS.find((c) => c.value === val) || { value: "other_sign", label: val || "Other", fullLabel: val || "Other Sign", badgeClass: "badge-sign" };
+  }
+
+  function getConservationMeta(code) {
+    const key = String(code || "DD").toUpperCase();
+    return CONSERVATION_META[key] || CONSERVATION_META.DD;
+  }
+
+  function formatPct(pct) {
+    if (pct >= 100) return "100%";
+    if (pct >= 10) return `${pct.toFixed(1)}%`;
+    if (pct >= 1) return `${pct.toFixed(2)}%`;
+    if (pct >= 0.01) return `${pct.toFixed(2)}%`;
+    if (pct > 0) return "<0.01%";
+    return "0%";
+  }
+
+  function getApproxSpeciesTotal(rankKey, value) {
+    if (!value) return RANK_FALLBACK_COUNTS[rankKey] || 100;
+    if (GLOBAL_SPECIES_COUNTS[value]) return GLOBAL_SPECIES_COUNTS[value];
+    const matchKey = Object.keys(GLOBAL_SPECIES_COUNTS).find((k) => k.toLowerCase() === value.toLowerCase());
+    if (matchKey) return GLOBAL_SPECIES_COUNTS[matchKey];
+    return RANK_FALLBACK_COUNTS[rankKey] || 100;
+  }
+
+  // ---------- Toast Notification System (no alert/confirm) ----------
+  function showToast(title, message = "", type = "success", options = {}) {
+    const container = $("toastContainer");
+    const toast = document.createElement("div");
+    toast.className = `toast ${type}`;
+
+    const body = document.createElement("div");
+    body.className = "toast-body";
+    const tEl = document.createElement("div");
+    tEl.className = "toast-title";
+    tEl.textContent = title;
+    body.appendChild(tEl);
+
+    if (message) {
+      const mEl = document.createElement("div");
+      mEl.className = "toast-msg";
+      mEl.textContent = message;
+      body.appendChild(mEl);
+    }
+
+    toast.appendChild(body);
+
+    if (options.actionLabel && typeof options.onAction === "function") {
+      const actBtn = document.createElement("button");
+      actBtn.type = "button";
+      actBtn.className = "toast-action";
+      actBtn.textContent = options.actionLabel;
+      actBtn.addEventListener("click", () => {
+        options.onAction();
+        toast.remove();
+      });
+      toast.appendChild(actBtn);
+    }
+
+    container.appendChild(toast);
+
+    const duration = options.duration || 4200;
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      toast.style.transform = "translateX(16px)";
+      toast.style.transition = "opacity 0.2s, transform 0.2s";
+      setTimeout(() => toast.remove(), 220);
+    }, duration);
+  }
+
+  // ---------- Persistence & Pre-Loaded Merging ----------
+  const DISMISSED_SEEDS_KEY = "wildspot_dismissed_seeds_v1";
+  const SEED_IDS = new Set(PRELOADED_SIGHTINGS.map((s) => s.id));
+
+  function getDismissedSeeds() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(DISMISSED_SEEDS_KEY) || "[]");
+      return new Set(Array.isArray(raw) ? raw : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveDismissedSeeds(set) {
+    try {
+      localStorage.setItem(DISMISSED_SEEDS_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore
+    }
+  }
+
+  function speciesIdentityKey(s) {
+    return String(s.scientificName || s.commonName || "").trim().toLowerCase();
+  }
+
+  function isMilkweedAssassinBug(s) {
+    const common = String(s.commonName || "").trim().toLowerCase();
+    const sci = String(s.scientificName || "").trim().toLowerCase();
+    return sci === "zelus longipes" || common === "milkweed assassin bug";
+  }
+
+  function mergeWithPreloaded(records) {
+    const dismissed = getDismissedSeeds();
+    let list = Array.isArray(records) ? records.map(normalizeSighting) : [];
+
+    // Remove photoless Milkweed Assassin Bug copy/seed record as requested
+    const hasMilkweedWithPhoto = list.some((s) => isMilkweedAssassinBug(s) && Boolean(s.photo));
+    const beforeLen = list.length;
+    list = list.filter((s) => {
+      if (isMilkweedAssassinBug(s) && !s.photo) {
+        if (hasMilkweedWithPhoto || s.id === "seed-milkweed-assassin-bug") {
+          dismissed.add("seed-milkweed-assassin-bug");
+          return false;
+        }
+      }
+      return true;
+    });
+    if (list.length !== beforeLen) {
+      saveDismissedSeeds(dismissed);
+    }
+
+    const existingIds = new Set(list.map((r) => r.id));
+    const existingSpeciesWithPhoto = new Set(
+      list.filter((r) => Boolean(r.photo)).map(speciesIdentityKey).filter(Boolean)
+    );
+    const merged = [...list];
+
+    PRELOADED_SIGHTINGS.forEach((seed) => {
+      const seedKey = speciesIdentityKey(seed);
+      // Do not resurrect deleted starter records or photoless copies of species already saved with a photo
+      if (dismissed.has(seed.id)) return;
+      if (existingIds.has(seed.id)) return;
+      if (seedKey && existingSpeciesWithPhoto.has(seedKey)) return;
+      merged.push(normalizeSighting({ ...seed }));
+    });
+    return merged;
+  }
+
+  function normalizeSighting(s) {
+    return {
+      id: String(s.id || generateId()),
+      commonName: String(s.commonName || "Unknown Species").trim(),
+      scientificName: String(s.scientificName || "").trim(),
+      kingdom: String(s.kingdom || "").trim(),
+      phylum: String(s.phylum || "").trim(),
+      taxClass: String(s.taxClass || "").trim(),
+      order: String(s.order || "").trim(),
+      group: String(s.group || "").trim(),
+      family: String(s.family || "").trim(),
+      genus: String(s.genus || "").trim(),
+      location: String(s.location || DEFAULT_LOCATION).trim() || DEFAULT_LOCATION,
+      lat: Number.isFinite(Number(s.lat)) && s.lat !== "" && s.lat !== null && s.lat !== undefined ? Number(s.lat) : null,
+      lng: Number.isFinite(Number(s.lng)) && s.lng !== "" && s.lng !== null && s.lng !== undefined ? Number(s.lng) : null,
+      coordSource: typeof s.coordSource === "string" ? s.coordSource : "",
+      datetime: String(s.datetime || nowDatetimeLocal()).trim(),
+      notes: String(s.notes || "").trim(),
+      origin: s.origin === "domestic" ? "domestic" : "wild",
+      condition: CONDITION_OPTIONS.some((c) => c.value === s.condition) ? s.condition : "alive",
+      conservation: CONSERVATION_META[String(s.conservation || "").toUpperCase()]
+        ? String(s.conservation).toUpperCase()
+        : "DD",
+      status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
+      photo: typeof s.photo === "string" ? s.photo : "",
+      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
+    };
+  }
+
+  function loadAllStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.sightings);
+      const parsed = raw ? JSON.parse(raw) : [];
+      state.sightings = mergeWithPreloaded(parsed);
+    } catch {
+      state.sightings = mergeWithPreloaded([]);
+    }
+
+    try {
+      const prefs = JSON.parse(localStorage.getItem(STORAGE_KEYS.alertPrefs) || "null");
+      if (prefs && typeof prefs === "object") {
+        state.alertPrefs.enabled = Boolean(prefs.enabled);
+        Object.keys(CONSERVATION_META).forEach((code) => {
+          if (typeof prefs.rankings?.[code] === "boolean") {
+            state.alertPrefs.rankings[code] = prefs.rankings[code];
+          }
+        });
+      }
+    } catch {
+      // Keep defaults
+    }
+
+    try {
+      const feed = JSON.parse(localStorage.getItem(STORAGE_KEYS.alertFeed) || "[]");
+      state.alertFeed = Array.isArray(feed) ? feed.slice(0, 30) : [];
+    } catch {
+      state.alertFeed = [];
+    }
+
+    try {
+      const geo = JSON.parse(localStorage.getItem(STORAGE_KEYS.geocodeCache) || "{}");
+      if (geo && typeof geo === "object") state.geocodeCache = geo;
+    } catch {
+      state.geocodeCache = {};
+    }
+
+    try {
+      const savedKey = localStorage.getItem(STORAGE_KEYS.mapKey) || "";
+      if (savedKey) $("mapApiKeyInput").value = savedKey;
+    } catch {
+      // ignore
+    }
+
+    try {
+      const savedMapFilters = JSON.parse(localStorage.getItem("wildspot_map_filters_v1") || "null");
+      if (savedMapFilters && typeof savedMapFilters === "object") {
+        Object.keys(state.mapFilters).forEach((k) => {
+          if (typeof savedMapFilters[k] === "string") {
+            state.mapFilters[k] = savedMapFilters[k];
+          }
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    // Ensure initial merged state is persisted once without altering pill label
+    try {
+      localStorage.setItem(STORAGE_KEYS.sightings, JSON.stringify(state.sightings));
+    } catch {
+      // ignore storage errors on initial load
+    }
+  }
+
+  function saveSightings(showSavedIndicator = true) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.sightings, JSON.stringify(state.sightings));
+      if (showSavedIndicator) flashBackupSaved();
+      return true;
+    } catch (err) {
+      showToast("Storage Limit Reached", "Could not auto-save to localStorage. Try removing large photos or downloading a JSON backup.", "error", { duration: 6500 });
+      return false;
+    }
+  }
+
+  function flashBackupSaved() {
+    const pill = $("backupStatusPill");
+    const text = $("backupStatusText");
+    text.textContent = "Local Backup Saved";
+    pill.classList.add("saved");
+    clearTimeout(state.backupSavedTimer);
+    state.backupSavedTimer = setTimeout(() => {
+      pill.classList.remove("saved");
+      text.textContent = "Local Backup Ready";
+    }, 3000);
+  }
+
+  function saveAlertPrefs() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.alertPrefs, JSON.stringify(state.alertPrefs));
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveAlertFeed() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.alertFeed, JSON.stringify(state.alertFeed.slice(0, 30)));
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveGeocodeCache() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.geocodeCache, JSON.stringify(state.geocodeCache));
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveMapFilters() {
+    try {
+      localStorage.setItem("wildspot_map_filters_v1", JSON.stringify(state.mapFilters));
+    } catch {
+      // ignore
+    }
+  }
+
+  const RANK_SEVERITY = { CR: 0, EN: 1, VU: 2, NT: 3, INV: 4, LC: 5, DD: 6 };
+
+  const MAP_RANK_DEFAULT_LABELS = {
+    kingdom: "All Kingdoms",
+    phylum: "All Phyla",
+    taxClass: "All Classes",
+    order: "All Orders",
+    group: "All Groups",
+    family: "All Families",
+    genus: "All Genera"
+  };
+
+  function getMapCutoffTimestamp() {
+    const preset = state.mapFilters.deadlinePreset;
+    if (preset === "all") return null;
+    if (preset === "custom") {
+      if (!state.mapFilters.deadlineDate) return null;
+      const d = new Date(`${state.mapFilters.deadlineDate}T00:00:00`);
+      return Number.isNaN(d.getTime()) ? null : d.getTime();
+    }
+    const days = Number(preset);
+    if (!Number.isFinite(days) || days <= 0) return null;
+    return Date.now() - days * 86400000;
+  }
+
+  function hasActiveMapFilters() {
+    const f = state.mapFilters;
+    return (
+      TAXON_RANKS.some((r) => f[r.key] !== "all") ||
+      (f.deadlinePreset !== "all" && (f.deadlinePreset !== "custom" || Boolean(f.deadlineDate)))
+    );
+  }
+
+  function applyMapFilters(baseSightings) {
+    const f = state.mapFilters;
+    const cutoffTs = getMapCutoffTimestamp();
+    let hiddenOld = 0;
+
+    // 1. Taxonomic filters
+    const taxFiltered = baseSightings.filter((s) =>
+      TAXON_RANKS.every(({ key }) => {
+        const selected = f[key];
+        if (!selected || selected === "all") return true;
+        return String(s[key] || "").trim().toLowerCase() === selected.toLowerCase();
+      })
+    );
+
+    // 2. Date cutoff / custom deadline ("hide older than cutoff")
+    const dateFiltered = cutoffTs === null
+      ? taxFiltered
+      : taxFiltered.filter((s) => {
+          const ts = new Date(s.datetime).getTime();
+          if (Number.isNaN(ts)) return true;
+          if (ts < cutoffTs) {
+            hiddenOld++;
+            return false;
+          }
+          return true;
+        });
+
+    // 3. Pin drawing / stacking order (Leaflet draws later items on top!)
+    const sorted = [...dateFiltered].sort((a, b) => {
+      if (f.pinSort === "oldest") {
+        // Draw newest first so oldest ends up ON TOP
+        return String(b.datetime || "").localeCompare(String(a.datetime || ""));
+      }
+      if (f.pinSort === "rank") {
+        // Draw DD/LC first so CR/EN ends up ON TOP
+        const ra = RANK_SEVERITY[a.conservation] ?? 99;
+        const rb = RANK_SEVERITY[b.conservation] ?? 99;
+        return rb - ra;
+      }
+      if (f.pinSort === "name") {
+        return String(b.commonName || "").localeCompare(String(a.commonName || ""));
+      }
+      // Default: "newest" -> draw oldest first so newest ends up ON TOP
+      return String(a.datetime || "").localeCompare(String(b.datetime || ""));
+    });
+
+    return { items: sorted, totalTaxMatched: taxFiltered.length, hiddenOld };
+  }
+
+  function populateMapFilterControls(baseSightings) {
+    const f = state.mapFilters;
+
+    TAXON_RANKS.forEach(({ key }) => {
+      const sel = document.querySelector(`[data-map-rank="${key}"]`);
+      if (!sel) return;
+
+      // Cascade options based on all OTHER active taxonomic dropdowns
+      const matchingPool = baseSightings.filter((s) =>
+        TAXON_RANKS.every((other) => {
+          if (other.key === key) return true;
+          const val = f[other.key];
+          if (!val || val === "all") return true;
+          return String(s[other.key] || "").trim().toLowerCase() === val.toLowerCase();
+        })
+      );
+
+      const counts = new Map();
+      matchingPool.forEach((s) => {
+        const val = String(s[key] || "").trim();
+        if (!val) return;
+        counts.set(val, (counts.get(val) || 0) + 1);
+      });
+
+      // Keep currently selected value visible even if count drops to 0
+      if (f[key] !== "all" && !Array.from(counts.keys()).some((k) => k.toLowerCase() === f[key].toLowerCase())) {
+        counts.set(f[key], 0);
+      }
+
+      const sortedVals = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const opts = [`<option value="all">${MAP_RANK_DEFAULT_LABELS[key]}</option>`];
+      sortedVals.forEach(([name, count]) => {
+        const selectedAttr = name.toLowerCase() === f[key].toLowerCase() ? " selected" : "";
+        opts.push(`<option value="${escapeHtml(name)}"${selectedAttr}>${escapeHtml(name)} (${count})</option>`);
+      });
+
+      sel.innerHTML = opts.join("");
+      sel.classList.toggle("active-filter", f[key] !== "all");
+    });
+
+    // Deadline controls
+    $("mapDeadlinePreset").value = f.deadlinePreset;
+    $("mapDeadlinePreset").classList.toggle("active-filter", f.deadlinePreset !== "all");
+    $("mapCustomDateWrap").classList.toggle("hidden", f.deadlinePreset !== "custom");
+    $("mapDeadlineDate").value = f.deadlineDate || "";
+    $("mapDeadlineDate").classList.toggle("active-filter", f.deadlinePreset === "custom" && Boolean(f.deadlineDate));
+    $("mapPinSort").value = f.pinSort || "newest";
+    $("resetMapFiltersBtn").classList.toggle("hidden", !hasActiveMapFilters());
+  }
+
+  function resetMapFilters() {
+    state.mapFilters = {
+      kingdom: "all",
+      phylum: "all",
+      taxClass: "all",
+      order: "all",
+      group: "all",
+      family: "all",
+      genus: "all",
+      deadlinePreset: "all",
+      deadlineDate: "",
+      pinSort: state.mapFilters.pinSort || "newest"
+    };
+    saveMapFilters();
+    renderFeedAndMap();
+    fitMapToBounds();
+  }
+
+  // ---------- Conservation Ranking Auto-Score Engine ----------
+  function scoreConservationFromTaxon(taxon) {
+    if (!taxon) return "DD";
+
+    // Check if invasive / introduced
+    const est = taxon.establishment_means;
+    if (
+      est === "introduced" ||
+      (est && typeof est === "object" && String(est.establishment_means || "").toLowerCase() === "introduced") ||
+      taxon.introduced === true
+    ) {
+      return "INV";
+    }
+
+    const cs = taxon.conservation_status || taxon.conservation_statuses?.[0];
+    if (cs) {
+      const code = String(cs.status || cs.code || "").toUpperCase().trim();
+      const iucn = Number(cs.iucn);
+      if (iucn === 60 || ["CR", "CE", "CRITICALLY ENDANGERED"].includes(code)) return "CR";
+      if (iucn === 50 || ["EN", "E", "FE", "SE", "ENDANGERED"].includes(code)) return "EN";
+      if (iucn === 40 || ["VU", "V", "T", "FT", "ST", "VULNERABLE", "THREATENED"].includes(code)) return "VU";
+      if (iucn === 30 || ["NT", "LR/NT", "NEAR THREATENED"].includes(code)) return "NT";
+      if (iucn === 20 || ["LC", "LR/LC", "LEAST CONCERN", "S5", "G5"].includes(code)) return "LC";
+      if (iucn === 10 || ["DD", "DATA DEFICIENT"].includes(code)) return "DD";
+      if (code.startsWith("G4") || code.startsWith("S4")) return "LC";
+      if (code.startsWith("G3") || code.startsWith("S3")) return "NT";
+      if (code.startsWith("G2") || code.startsWith("S2")) return "VU";
+      if (code.startsWith("G1") || code.startsWith("S1")) return "CR";
+    }
+
+    return "DD";
+  }
+
+  function mapIconicGroup(iconicName, taxClass) {
+    const map = {
+      Aves: "Birds",
+      Mammalia: "Mammals",
+      Reptilia: "Reptiles",
+      Amphibia: "Amphibians",
+      Actinopterygii: "Fish",
+      Insecta: "Insects",
+      Arachnida: "Arachnids",
+      Mollusca: "Mollusks",
+      Plantae: "Plants",
+      Fungi: "Fungi",
+      Animalia: "Animals",
+      Protozoa: "Protozoa",
+      Chromista: "Chromista"
+    };
+    if (iconicName && map[iconicName]) return map[iconicName];
+    if (taxClass && map[taxClass]) return map[taxClass];
+    if (taxClass === "Elasmobranchii") return "Fish";
+    if (taxClass === "Magnoliopsida" || taxClass === "Liliopsida") return "Plants";
+    return iconicName || taxClass || "";
+  }
+
+  function extractTaxonomyFromInat(taxon) {
+    const ancestors = Array.isArray(taxon.ancestors) ? taxon.ancestors : [];
+    const byRank = {};
+    ancestors.forEach((a) => {
+      if (a && a.rank && a.name) byRank[a.rank] = a.name;
+    });
+    if (taxon.rank && taxon.name) byRank[taxon.rank] = taxon.name;
+
+    const sciName = taxon.name || "";
+    const genusFromSci = sciName.includes(" ") ? sciName.split(/\s+/)[0] : "";
+
+    const taxClass = byRank.class || "";
+    return {
+      commonName: taxon.preferred_common_name || taxon.english_common_name || taxon.name || "",
+      scientificName: sciName,
+      kingdom: byRank.kingdom || "",
+      phylum: byRank.phylum || "",
+      taxClass,
+      order: byRank.order || "",
+      group: mapIconicGroup(taxon.iconic_taxon_name, taxClass),
+      family: byRank.family || "",
+      genus: byRank.genus || genusFromSci,
+      conservation: scoreConservationFromTaxon(taxon),
+      status: scoreConservationFromTaxon(taxon) === "INV" ? "invasive" : "native",
+      origin: "wild"
+    };
+  }
+
+  async function fetchFullInatTaxon(id) {
+    const res = await fetch(`https://api.inaturalist.org/v1/taxa/${encodeURIComponent(id)}`);
+    if (!res.ok) throw new Error("Failed to fetch taxon details");
+    const json = await res.json();
+    return json.results?.[0] || null;
+  }
+
+  // ---------- Universal Species Search (Local + iNaturalist API) ----------
+  function searchLocalDb(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return LOCAL_SPECIES_DB.slice(0, 8);
+    return LOCAL_SPECIES_DB.filter((s) =>
+      s.commonName.toLowerCase().includes(q) ||
+      s.scientificName.toLowerCase().includes(q) ||
+      s.group.toLowerCase().includes(q) ||
+      s.family.toLowerCase().includes(q)
+    );
+  }
+
+  function renderSearchDropdown(query, localResults, inatResults, loadingInat, inatError) {
+    const dd = $("globalSearchDropdown");
+    const input = $("globalSearchInput");
+
+    const parts = [];
+
+    if (localResults.length) {
+      parts.push(`<div class="search-group-label"><span>Florida Panhandle Quick DB</span><span>${localResults.length}</span></div>`);
+      localResults.forEach((s, idx) => {
+        const cm = getConservationMeta(s.conservation);
+        parts.push(`
+          <button type="button" class="search-item" role="option" data-search-source="local" data-search-idx="${idx}">
+            <img class="search-thumb" src="${escapeHtml(s.thumb)}" alt="" />
+            <div class="search-item-meta">
+              <div class="search-item-common">${escapeHtml(s.commonName)}</div>
+              <div class="search-item-sci">${escapeHtml(s.scientificName)}</div>
+            </div>
+            <span class="badge ${cm.badgeClass}">${cm.code}</span>
+          </button>
+        `);
+      });
+    }
+
+    if (query.trim().length >= 2) {
+      const statusLabel = loadingInat ? "Searching..." : inatError ? "Offline" : `${inatResults.length}`;
+      parts.push(`<div class="search-group-label"><span>iNaturalist Global Taxa</span><span>${statusLabel}</span></div>`);
+
+      if (loadingInat && !inatResults.length) {
+        parts.push(`<div class="search-empty-row">Querying all described species on iNaturalist...</div>`);
+      } else if (inatError && !inatResults.length) {
+        parts.push(`<div class="search-empty-row">iNaturalist search unavailable right now. Local results shown above.</div>`);
+      } else if (inatResults.length) {
+        inatResults.forEach((t, idx) => {
+          const common = t.preferred_common_name || t.name || "Unknown";
+          const sci = t.name || "";
+          const score = scoreConservationFromTaxon(t);
+          const cm = getConservationMeta(score);
+          const fallbackThumb = getGroupIcon(t.iconic_taxon_name, "");
+          const thumb = t.default_photo?.square_url || fallbackThumb;
+          parts.push(`
+            <button type="button" class="search-item" role="option" data-search-source="inat" data-search-idx="${idx}">
+              <img class="search-thumb" src="${escapeHtml(thumb)}" alt="" loading="lazy" data-fallback="${escapeHtml(fallbackThumb)}" />
+              <div class="search-item-meta">
+                <div class="search-item-common">${escapeHtml(common)}</div>
+                <div class="search-item-sci">${escapeHtml(sci)}</div>
+              </div>
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+            </button>
+          `);
+        });
+      } else if (!loadingInat) {
+        parts.push(`<div class="search-empty-row">No species found on iNaturalist for "${escapeHtml(query)}".</div>`);
+      }
+    } else if (!localResults.length) {
+      parts.push(`<div class="search-empty-row">Type at least 2 characters to search all described species.</div>`);
+    }
+
+    dd.innerHTML = parts.join("");
+    dd.classList.remove("hidden");
+    input.setAttribute("aria-expanded", "true");
+
+    // Image error fallback
+    dd.querySelectorAll("img[data-fallback]").forEach((img) => {
+      img.addEventListener("error", () => {
+        if (img.dataset.fallback && img.src !== img.dataset.fallback) {
+          img.src = img.dataset.fallback;
+        }
+      }, { once: true });
+    });
+
+    // Click handlers
+    dd.querySelectorAll(".search-item").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const src = btn.dataset.searchSource;
+        const idx = Number(btn.dataset.searchIdx);
+        closeSearchDropdown();
+
+        if (src === "local") {
+          const species = localResults[idx];
+          if (species) openLogModalWithPrefill(species, true);
+        } else if (src === "inat") {
+          const taxon = inatResults[idx];
+          if (!taxon) return;
+          const initial = extractTaxonomyFromInat(taxon);
+          openLogModalWithPrefill(initial, true);
+
+          // Fetch full ancestor chain to guarantee Kingdom -> Genus populated
+          try {
+            setLookupStatus("Loading full taxonomic hierarchy from iNaturalist...", "info");
+            const fullTaxon = await fetchFullInatTaxon(taxon.id);
+            if (fullTaxon) {
+              const enriched = extractTaxonomyFromInat(fullTaxon);
+              applyTaxonomyFields(enriched, true);
+              setLookupStatus("Full taxonomy & conservation ranking auto-filled from iNaturalist.", "success");
+            }
+          } catch {
+            setLookupStatus("Partial taxonomy filled (could not fetch full ancestors).", "warn");
+          }
+        }
+      });
+    });
+  }
+
+  function closeSearchDropdown() {
+    $("globalSearchDropdown").classList.add("hidden");
+    $("globalSearchInput").setAttribute("aria-expanded", "false");
+  }
+
+  function handleGlobalSearchInput() {
+    const input = $("globalSearchInput");
+    const q = input.value;
+    $("globalSearchClear").classList.toggle("hidden", !q);
+
+    const localResults = searchLocalDb(q);
+
+    if (searchAbortController) {
+      searchAbortController.abort();
+      searchAbortController = null;
+    }
+    clearTimeout(searchDebounceTimer);
+
+    if (q.trim().length < 2) {
+      renderSearchDropdown(q, localResults, [], false, false);
+      return;
+    }
+
+    renderSearchDropdown(q, localResults, [], true, false);
+
+    searchDebounceTimer = setTimeout(async () => {
+      const controller = new AbortController();
+      searchAbortController = controller;
+      try {
+        const url = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q.trim())}&rank=species,subspecies&per_page=10&is_active=true`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error("API error");
+        const data = await res.json();
+        const inatResults = Array.isArray(data.results) ? data.results : [];
+        if (input.value === q) {
+          renderSearchDropdown(q, localResults, inatResults, false, false);
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        if (input.value === q) {
+          renderSearchDropdown(q, localResults, [], false, true);
+        }
+      }
+    }, 280);
+  }
+
+  // ---------- Condition Quick-Select Pills ----------
+  function buildConditionPills() {
+    const wrap = $("conditionPills");
+    wrap.innerHTML = CONDITION_OPTIONS.map((opt) =>
+      `<button type="button" class="cond-pill" data-condition="${opt.value}" title="${escapeHtml(opt.fullLabel)}">${escapeHtml(opt.label)}</button>`
+    ).join("");
+
+    wrap.querySelectorAll(".cond-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        setConditionValue(pill.dataset.condition);
+      });
+    });
+  }
+
+  function setConditionValue(val) {
+    $("inputCondition").value = val;
+    $("conditionPills").querySelectorAll(".cond-pill").forEach((pill) => {
+      pill.classList.toggle("active", pill.dataset.condition === val);
+    });
+  }
+
+  // ---------- Log / Edit Sighting Modal ----------
+  function setLookupStatus(msg, variant = "info") {
+    const bar = $("lookupStatusBar");
+    if (!msg) {
+      bar.classList.add("hidden");
+      bar.textContent = "";
+      return;
+    }
+    bar.textContent = msg;
+    bar.className = `lookup-status ${variant}`;
+  }
+
+  function setAutoScoredBadge(mode) {
+    // mode: "auto" | "manual" | "hidden"
+    const badge = $("autoScoredBadge");
+    if (mode === "hidden") {
+      badge.classList.add("hidden");
+      state.autoScoredRank = false;
+    } else if (mode === "auto") {
+      badge.textContent = "AUTO-SCORED";
+      badge.className = "auto-badge";
+      state.autoScoredRank = true;
+    } else {
+      badge.textContent = "MANUAL";
+      badge.className = "auto-badge manual";
+      state.autoScoredRank = false;
+    }
+  }
+
+  function applyTaxonomyFields(data, isAutoScored = false) {
+    if (data.commonName) $("inputCommonName").value = data.commonName;
+    if (data.scientificName) $("inputScientificName").value = data.scientificName;
+    if (data.kingdom !== undefined) $("inputKingdom").value = data.kingdom || "";
+    if (data.phylum !== undefined) $("inputPhylum").value = data.phylum || "";
+    if (data.taxClass !== undefined) $("inputTaxClass").value = data.taxClass || "";
+    if (data.order !== undefined) $("inputOrder").value = data.order || "";
+    if (data.group !== undefined) $("inputGroup").value = data.group || "";
+    if (data.family !== undefined) $("inputFamily").value = data.family || "";
+    if (data.genus !== undefined) $("inputGenus").value = data.genus || "";
+    if (data.conservation && CONSERVATION_META[data.conservation]) {
+      $("inputConservation").value = data.conservation;
+      if (isAutoScored) setAutoScoredBadge("auto");
+    }
+    if (data.status && ["native", "invasive", "domestic"].includes(data.status)) {
+      $("inputStatus").value = data.status;
+    }
+    if (data.origin && ["wild", "domestic"].includes(data.origin)) {
+      $("inputOrigin").value = data.origin;
+    }
+    state.lastAutoLookupKey = `${$("inputCommonName").value.trim().toLowerCase()}|${$("inputScientificName").value.trim().toLowerCase()}`;
+  }
+
+  function resetSightingForm() {
+    $("sightingForm").reset();
+    $("editingSightingId").value = "";
+    $("inputLocation").value = DEFAULT_LOCATION;
+    $("inputDatetime").value = nowDatetimeLocal();
+    $("inputOrigin").value = "wild";
+    $("inputStatus").value = "native";
+    $("inputConservation").value = "LC";
+    clearFormCoords(false);
+    hidePinPicker();
+    setConditionValue("alive");
+    setAutoScoredBadge("hidden");
+    setLookupStatus("");
+    setPhotoPreview("");
+    $("exifStatusMsg").classList.add("hidden");
+    $("exifStatusMsg").textContent = "";
+    state.lastAutoLookupKey = "";
+  }
+
+  function openLogModalNew() {
+    resetSightingForm();
+    $("logModalTitle").textContent = "Log Sighting";
+    $("saveSightingBtn").textContent = "Save Sighting";
+    openModal("logModal");
+    setTimeout(() => $("inputCommonName").focus(), 40);
+  }
+
+  function openLogModalWithPrefill(prefill, autoScored = true) {
+    resetSightingForm();
+    $("logModalTitle").textContent = "Log Sighting";
+    $("saveSightingBtn").textContent = "Save Sighting";
+    applyTaxonomyFields(prefill, autoScored);
+    if (prefill.location) $("inputLocation").value = prefill.location;
+    if (prefill.notes) $("inputNotes").value = prefill.notes;
+    setLookupStatus("Species pre-filled with taxonomy & auto-scored conservation ranking.", "success");
+    openModal("logModal");
+  }
+
+  function openLogModalEdit(id, openPicker = false) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    resetSightingForm();
+    $("logModalTitle").textContent = "Edit Sighting";
+    $("saveSightingBtn").textContent = "Update Sighting";
+    $("editingSightingId").value = s.id;
+    $("inputCommonName").value = s.commonName;
+    $("inputScientificName").value = s.scientificName;
+    $("inputKingdom").value = s.kingdom;
+    $("inputPhylum").value = s.phylum;
+    $("inputTaxClass").value = s.taxClass;
+    $("inputOrder").value = s.order;
+    $("inputGroup").value = s.group;
+    $("inputFamily").value = s.family;
+    $("inputGenus").value = s.genus;
+    $("inputLocation").value = s.location;
+    if (hasValidCoords(s.lat, s.lng)) {
+      setFormCoords(s.lat, s.lng, s.coordSource || "manual", false);
+    } else {
+      const parsed = parseCoordsString(s.location);
+      if (parsed) setFormCoords(parsed[0], parsed[1], "manual", false);
+    }
+    $("inputDatetime").value = s.datetime;
+    $("inputNotes").value = s.notes;
+    $("inputOrigin").value = s.origin;
+    $("inputStatus").value = s.status;
+    $("inputConservation").value = s.conservation;
+    setConditionValue(s.condition);
+    setPhotoPreview(s.photo || "");
+    state.lastAutoLookupKey = `${s.commonName.trim().toLowerCase()}|${s.scientificName.trim().toLowerCase()}`;
+    openModal("logModal");
+    if (openPicker) {
+      setTimeout(() => showPinPicker(), 60);
+    }
+  }
+
+  // Non-Aggressive Manual Lookup (Triggered ONLY on Enter or blur/change!)
+  async function runManualSpeciesLookup(sourceField, force = false) {
+    const commonVal = $("inputCommonName").value.trim();
+    const sciVal = $("inputScientificName").value.trim();
+    const query = sourceField === "sci" ? (sciVal || commonVal) : (commonVal || sciVal);
+    if (!query || query.length < 3) return;
+
+    const currentKey = `${commonVal.toLowerCase()}|${sciVal.toLowerCase()}`;
+    if (!force && currentKey === state.lastAutoLookupKey) return;
+
+    const qLower = query.toLowerCase();
+
+    // 1. Exact match in local DB first
+    const localExact = LOCAL_SPECIES_DB.find(
+      (s) => s.commonName.toLowerCase() === qLower || s.scientificName.toLowerCase() === qLower
+    );
+    if (localExact) {
+      applyTaxonomyFields(localExact, true);
+      setLookupStatus(`Auto-filled "${localExact.commonName}" from local Florida Panhandle DB.`, "success");
+      return;
+    }
+
+    // 2. Query iNaturalist Taxa API
+    if (inatLookupAbortController) inatLookupAbortController.abort();
+    inatLookupAbortController = new AbortController();
+
+    setLookupStatus(`Looking up "${query}" on iNaturalist...`, "info");
+    try {
+      const url = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&rank=species,subspecies&per_page=5&is_active=true`;
+      const res = await fetch(url, { signal: inatLookupAbortController.signal });
+      if (!res.ok) throw new Error("API error");
+      const json = await res.json();
+      const results = Array.isArray(json.results) ? json.results : [];
+
+      if (!results.length) {
+        setLookupStatus(`No exact match found for "${query}". You can fill taxonomy manually.`, "warn");
+        return;
+      }
+
+      // Prefer exact match; on explicit Enter accept best result
+      const exact = results.find((t) =>
+        (t.preferred_common_name || "").toLowerCase() === qLower ||
+        (t.name || "").toLowerCase() === qLower
+      );
+      const chosen = exact || (force ? results[0] : null);
+
+      if (!chosen) {
+        setLookupStatus(`Did not auto-fill partial name "${query}". Press Enter or use top search for full matches.`, "warn");
+        return;
+      }
+
+      let full = chosen;
+      try {
+        const detailed = await fetchFullInatTaxon(chosen.id);
+        if (detailed) full = detailed;
+      } catch {
+        // Proceed with summary taxon if detail fails
+      }
+
+      const extracted = extractTaxonomyFromInat(full);
+      applyTaxonomyFields(extracted, true);
+      setLookupStatus(`Auto-filled "${extracted.commonName || extracted.scientificName}" from iNaturalist.`, "success");
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      setLookupStatus("Taxonomy lookup unavailable (offline). Enter details manually.", "warn");
+    }
+  }
+
+  // ---------- Photo Upload, EXIF Parsing & Canvas Compression ----------
+  function setPhotoPreview(dataUrl) {
+    state.currentPhotoDataUrl = dataUrl || "";
+    const wrap = $("photoPreviewWrap");
+    const img = $("photoPreviewImg");
+    if (dataUrl) {
+      img.src = dataUrl;
+      wrap.classList.remove("hidden");
+    } else {
+      img.src = "";
+      wrap.classList.add("hidden");
+    }
+  }
+
+  function formatExifDate(d) {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function compressImageToDataUrl(file, maxDim = 800, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image file"));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function hasValidCoords(lat, lng) {
+    return (
+      lat !== null && lat !== undefined && lat !== "" &&
+      lng !== null && lng !== undefined && lng !== "" &&
+      Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) &&
+      Number(lat) >= -90 && Number(lat) <= 90 &&
+      Number(lng) >= -180 && Number(lng) <= 180
+    );
+  }
+
+  function dmsToDecimal(dms, ref) {
+    if (!Array.isArray(dms) || dms.length < 3) return null;
+    const deg = Number(dms[0]);
+    const min = Number(dms[1]);
+    const sec = Number(dms[2]);
+    if (![deg, min, sec].every(Number.isFinite)) return null;
+    let dec = Math.abs(deg) + min / 60 + sec / 3600;
+    const r = String(ref || "").toUpperCase();
+    if (r === "S" || r === "W" || deg < 0) dec = -Math.abs(dec);
+    return dec;
+  }
+
+  async function reverseGeocodeCoords(lat, lng) {
+    if (!hasValidCoords(lat, lng)) return null;
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=16&addressdetails=1`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const addr = json?.address || {};
+      const spot = addr.leisure || addr.park || addr.beach || addr.natural || addr.tourism || addr.amenity || "";
+      const city = addr.city || addr.town || addr.village || addr.municipality || addr.hamlet || addr.suburb || addr.county || "";
+      const stateCode = addr.state || "";
+      const country = addr.country_code ? addr.country_code.toUpperCase() : (addr.country || "");
+
+      const stateAbbrMap = {
+        "florida": "FL", "alabama": "AL", "georgia": "GA", "texas": "TX", "california": "CA",
+        "new york": "NY", "north carolina": "NC", "south carolina": "SC", "louisiana": "LA",
+        "mississippi": "MS", "tennessee": "TN", "virginia": "VA", "colorado": "CO", "washington": "WA"
+      };
+      const stDisplay = stateAbbrMap[stateCode.toLowerCase()] || stateCode;
+
+      const parts = [];
+      if (spot && spot.toLowerCase() !== city.toLowerCase()) parts.push(spot);
+      if (city) parts.push(city);
+      if (stDisplay) parts.push(stDisplay);
+      if (country) parts.push(country);
+
+      if (parts.length) return parts.join(", ");
+      return json?.display_name ? json.display_name.split(",").slice(0, 3).map((s) => s.trim()).join(", ") : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function applyExifCoordsToForm(lat, lng, statusEl) {
+    if (!hasValidCoords(lat, lng)) return;
+    setFormCoords(lat, lng, "exif", true);
+    const coordFallback = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    // Always replace blank, default, or previous coordinate string so a new beach photo never stays labeled "Lynn Haven"
+    $("inputLocation").value = coordFallback;
+
+    const placeName = await reverseGeocodeCoords(lat, lng);
+    // Only overwrite if user hasn't typed a custom place name while waiting
+    if (placeName && $("inputLocation").value.trim() === coordFallback) {
+      $("inputLocation").value = placeName;
+      if (statusEl) {
+        statusEl.textContent = `${statusEl.textContent} • Place: ${placeName}`;
+      }
+    }
+  }
+
+  function parseIso6709(str) {
+    if (!str) return null;
+    const m = String(str).trim().match(/^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)/);
+    if (!m) return null;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    return hasValidCoords(lat, lng) ? [lat, lng] : null;
+  }
+
+  async function extractExifGpsAndDate(file) {
+    const result = { datetime: null, lat: null, lng: null };
+    if (!window.exifr) return result;
+
+    // 1. Try exifr.gps() directly (handles JPEG, HEIC, TIFF, XMP)
+    if (typeof window.exifr.gps === "function") {
+      try {
+        const gps = await window.exifr.gps(file);
+        if (gps && hasValidCoords(gps.latitude, gps.longitude)) {
+          result.lat = Number(gps.latitude);
+          result.lng = Number(gps.longitude);
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    // 2. Parse full EXIF / TIFF / GPS / XMP / IPTC block for date & fallback GPS
+    if (typeof window.exifr.parse === "function") {
+      try {
+        const meta = await window.exifr.parse(file, {
+          tiff: true, exif: true, gps: true, xmp: true, iptc: true, ifd0: true
+        });
+        if (meta) {
+          const dt = meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate;
+          if (dt) {
+            const parsedDate = dt instanceof Date ? dt : new Date(dt);
+            const formatted = formatExifDate(parsedDate);
+            if (formatted) result.datetime = formatted;
+          }
+          if (!hasValidCoords(result.lat, result.lng)) {
+            if (hasValidCoords(meta.latitude, meta.longitude)) {
+              result.lat = Number(meta.latitude);
+              result.lng = Number(meta.longitude);
+            } else if (meta.GPSLatitude && meta.GPSLongitude) {
+              const dLat = dmsToDecimal(meta.GPSLatitude, meta.GPSLatitudeRef);
+              const dLng = dmsToDecimal(meta.GPSLongitude, meta.GPSLongitudeRef);
+              if (hasValidCoords(dLat, dLng)) {
+                result.lat = dLat;
+                result.lng = dLng;
+              }
+            } else if (meta.ISO6709 || meta["location.ISO6709"]) {
+              const parsed = parseIso6709(meta.ISO6709 || meta["location.ISO6709"]);
+              if (parsed) {
+                result.lat = parsed[0];
+                result.lng = parsed[1];
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-fatal if photo has no EXIF tags
+      }
+    }
+
+    return result;
+  }
+
+  function updateCoordSourceBadge() {
+    const badge = $("coordSourceBadge");
+    const clearBtn = $("clearCoordsBtn");
+    const lat = $("inputLat").value.trim();
+    const lng = $("inputLng").value.trim();
+    const has = hasValidCoords(lat, lng);
+
+    clearBtn.classList.toggle("hidden", !has);
+    if (!has) {
+      badge.textContent = "Approx. city";
+      badge.className = "coord-source-badge";
+      return;
+    }
+
+    const labels = {
+      exif: "EXIF GPS",
+      pin: "Exact Pin",
+      device: "Device GPS",
+      manual: "Manual GPS"
+    };
+    badge.textContent = labels[state.currentCoordSource] || "Exact GPS";
+    badge.className = "coord-source-badge exact";
+  }
+
+  function setFormCoords(lat, lng, source = "manual", syncPicker = true) {
+    if (!hasValidCoords(lat, lng)) return;
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    $("inputLat").value = latNum.toFixed(6);
+    $("inputLng").value = lngNum.toFixed(6);
+    state.currentCoordSource = source;
+    updateCoordSourceBadge();
+
+    if (syncPicker && pinPickerMap) {
+      if (pinPickerMarker) {
+        pinPickerMarker.setLatLng([latNum, lngNum]);
+      } else {
+        pinPickerMarker = L.marker([latNum, lngNum], { draggable: true }).addTo(pinPickerMap);
+        pinPickerMarker.on("dragend", () => {
+          const ll = pinPickerMarker.getLatLng();
+          setFormCoords(ll.lat, ll.lng, "pin", false);
+        });
+      }
+      pinPickerMap.setView([latNum, lngNum], Math.max(pinPickerMap.getZoom(), 15));
+    }
+  }
+
+  function clearFormCoords(syncPicker = true) {
+    $("inputLat").value = "";
+    $("inputLng").value = "";
+    state.currentCoordSource = "";
+    updateCoordSourceBadge();
+    if (syncPicker && pinPickerMap && pinPickerMarker) {
+      pinPickerMap.removeLayer(pinPickerMarker);
+      pinPickerMarker = null;
+    }
+  }
+
+  function hidePinPicker() {
+    $("pinPickerWrap").classList.add("hidden");
+    $("togglePinPickerBtn").textContent = "Pick on Map";
+  }
+
+  function showPinPicker() {
+    if (typeof window.L === "undefined") {
+      showToast("Map Unavailable", "Leaflet could not load while offline.", "warn");
+      return;
+    }
+    const wrap = $("pinPickerWrap");
+    wrap.classList.remove("hidden");
+    $("togglePinPickerBtn").textContent = "Hide Map";
+
+    const latVal = $("inputLat").value.trim();
+    const lngVal = $("inputLng").value.trim();
+    const existing = hasValidCoords(latVal, lngVal)
+      ? [Number(latVal), Number(lngVal)]
+      : (resolveExactCityCoords($("inputLocation").value) || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()]);
+    const zoom = hasValidCoords(latVal, lngVal) ? 16 : 12;
+
+    if (!pinPickerMap) {
+      pinPickerMap = L.map("pinPickerMap", { center: existing, zoom });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 19,
+        className: "dark-osm-tiles"
+      }).addTo(pinPickerMap);
+
+      pinPickerMap.on("click", (ev) => {
+        setFormCoords(ev.latlng.lat, ev.latlng.lng, "pin", true);
+      });
+    } else {
+      pinPickerMap.setView(existing, zoom);
+    }
+
+    if (hasValidCoords(latVal, lngVal)) {
+      if (pinPickerMarker) {
+        pinPickerMarker.setLatLng(existing);
+      } else {
+        pinPickerMarker = L.marker(existing, { draggable: true }).addTo(pinPickerMap);
+        pinPickerMarker.on("dragend", () => {
+          const ll = pinPickerMarker.getLatLng();
+          setFormCoords(ll.lat, ll.lng, "pin", false);
+        });
+      }
+    } else if (pinPickerMarker) {
+      pinPickerMap.removeLayer(pinPickerMarker);
+      pinPickerMarker = null;
+    }
+
+    setTimeout(() => {
+      if (pinPickerMap) pinPickerMap.invalidateSize();
+    }, 80);
+  }
+
+  function useDeviceGps() {
+    if (!navigator.geolocation) {
+      showToast("GPS Unavailable", "Your browser does not support device geolocation.", "warn");
+      return;
+    }
+    showToast("Locating...", "Requesting high-accuracy GPS position.", "info", { duration: 2500 });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setFormCoords(pos.coords.latitude, pos.coords.longitude, "device", true);
+        showToast("GPS Applied", `Pinned at ${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`, "success");
+      },
+      (err) => {
+        showToast("GPS Failed", err.message || "Permission denied or unavailable.", "warn");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  async function handleGpsOnlyUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const exifEl = $("exifStatusMsg");
+    exifEl.classList.remove("hidden");
+    exifEl.textContent = "Reading EXIF GPS from original photo (keeping your saved image)...";
+
+    const exifData = await extractExifGpsAndDate(file);
+    const notes = [];
+    if (exifData.datetime) {
+      $("inputDatetime").value = exifData.datetime;
+      notes.push("Date & Time");
+    }
+    if (hasValidCoords(exifData.lat, exifData.lng)) {
+      notes.push(`Exact GPS (${exifData.lat.toFixed(6)}, ${exifData.lng.toFixed(6)})`);
+      exifEl.textContent = `Applied from original photo (image unchanged): ${notes.join(" & ")}`;
+      await applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl);
+      showToast("GPS Extracted", `Updated ${notes.join(" & ")} without replacing your photo.`, "success");
+    } else if (notes.length) {
+      exifEl.textContent = `Date & Time updated from photo, but no GPS tags were embedded — pick the exact spot on the map.`;
+      showToast("No EXIF GPS Found", "Date applied, but no GPS coordinates were in that file.", "warn");
+    } else {
+      exifEl.textContent = "No EXIF GPS/date found in that file — try Pick on Map or paste coordinates.";
+      showToast("No EXIF GPS Found", "That file does not contain embedded GPS coordinates.", "warn");
+    }
+    e.target.value = "";
+  }
+
+  async function handlePhotoUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const exifEl = $("exifStatusMsg");
+    exifEl.classList.remove("hidden");
+    exifEl.textContent = "Processing photo & reading EXIF metadata...";
+
+    const appliedParts = [];
+    const exifData = await extractExifGpsAndDate(file);
+
+    if (exifData.datetime) {
+      $("inputDatetime").value = exifData.datetime;
+      appliedParts.push("Date & Time");
+    }
+
+    const hasExifGps = hasValidCoords(exifData.lat, exifData.lng);
+    if (hasExifGps) {
+      appliedParts.push(`Exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)})`);
+    }
+
+    // Compress to <=800px JPEG 0.78
+    try {
+      const compressed = await compressImageToDataUrl(file, 800, 0.78);
+      setPhotoPreview(compressed);
+      const kb = Math.round((compressed.length * 0.75) / 1024);
+      if (hasExifGps) {
+        exifEl.textContent = `EXIF applied: ${appliedParts.join(" & ")} • Compressed to ~${kb} KB JPEG`;
+        await applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl);
+        showToast("EXIF Location & Metadata Applied", `Pinned exact spot from photo (${$("inputLocation").value}).`, "success");
+      } else if (appliedParts.length) {
+        exifEl.textContent = `EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — pick exact spot on map below) • ~${kb} KB JPEG`;
+        showToast("No GPS in Photo", "Date applied, but no GPS tags found — click Pick on Map to place the exact spot.", "warn");
+        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
+      } else {
+        exifEl.textContent = `Photo compressed to ~${kb} KB JPEG (no EXIF GPS found — click the exact spot on the map below!).`;
+        showToast("No GPS in Photo", "Auto-opened map picker so you can pin where you took it.", "warn");
+        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
+      }
+    } catch {
+      exifEl.textContent = "Failed to process image file.";
+      showToast("Image Error", "Could not read or compress the selected image.", "error");
+    }
+
+    e.target.value = "";
+  }
+
+  // ---------- Save Sighting Form Submit ----------
+  function handleSightingSubmit(e) {
+    e.preventDefault();
+    const active = document.activeElement;
+    if (!e.submitter && (active === $("inputCommonName") || active === $("inputScientificName"))) {
+      runManualSpeciesLookup(active === $("inputScientificName") ? "sci" : "common", true);
+      return;
+    }
+    const commonName = $("inputCommonName").value.trim();
+    if (!commonName) {
+      showToast("Common Name Required", "Please enter a common name before saving.", "warn");
+      $("inputCommonName").focus();
+      return;
+    }
+
+    const editingId = $("editingSightingId").value.trim();
+    const sciName = $("inputScientificName").value.trim();
+    const genusVal = $("inputGenus").value.trim() || (sciName.includes(" ") ? sciName.split(/\s+/)[0] : "");
+
+    const rawLat = $("inputLat").value.trim();
+    const rawLng = $("inputLng").value.trim();
+    let finalLat = null;
+    let finalLng = null;
+    let finalCoordSource = "";
+
+    if (hasValidCoords(rawLat, rawLng)) {
+      finalLat = Number(rawLat);
+      finalLng = Number(rawLng);
+      finalCoordSource = state.currentCoordSource || "manual";
+    } else {
+      const parsedFromLoc = parseCoordsString($("inputLocation").value);
+      if (parsedFromLoc) {
+        finalLat = parsedFromLoc[0];
+        finalLng = parsedFromLoc[1];
+        finalCoordSource = "manual";
+      }
+    }
+
+    const record = normalizeSighting({
+      id: editingId || generateId(),
+      commonName,
+      scientificName: sciName,
+      kingdom: $("inputKingdom").value,
+      phylum: $("inputPhylum").value,
+      taxClass: $("inputTaxClass").value,
+      order: $("inputOrder").value,
+      group: $("inputGroup").value || mapIconicGroup("", $("inputTaxClass").value),
+      family: $("inputFamily").value,
+      genus: genusVal,
+      location: $("inputLocation").value || DEFAULT_LOCATION,
+      lat: finalLat,
+      lng: finalLng,
+      coordSource: finalCoordSource,
+      datetime: $("inputDatetime").value || nowDatetimeLocal(),
+      notes: $("inputNotes").value,
+      origin: $("inputOrigin").value,
+      condition: $("inputCondition").value,
+      conservation: $("inputConservation").value,
+      status: $("inputStatus").value,
+      photo: state.currentPhotoDataUrl
+    });
+
+    const isNew = !editingId;
+    if (editingId) {
+      const idx = state.sightings.findIndex((s) => s.id === editingId);
+      if (idx >= 0) state.sightings[idx] = record;
+      else state.sightings.unshift(record);
+    } else {
+      state.sightings.unshift(record);
+    }
+
+    saveSightings(true);
+    closeModal("logModal");
+    renderAll();
+    refreshRarityForSighting(record.id, false);
+
+    // Gently pan to the newly saved exact pin so the user immediately sees it on the map
+    if (isNew && hasValidCoords(record.lat, record.lng) && map) {
+      map.setView([record.lat, record.lng], Math.max(map.getZoom(), 13));
+    }
+
+    if (isNew && record.photo && !hasValidCoords(record.lat, record.lng) && record.location.toLowerCase() === DEFAULT_LOCATION.toLowerCase()) {
+      showToast(
+        "Sighting Logged (Approx. Location)",
+        `"${record.commonName}" had no photo GPS — tap Move Pin if it was taken somewhere else (e.g. the beach).`,
+        "warn",
+        {
+          duration: 6500,
+          actionLabel: "Move Pin",
+          onAction: () => openLogModalEdit(record.id, true)
+        }
+      );
+    } else {
+      showToast(
+        isNew ? "Sighting Logged" : "Sighting Updated",
+        `${record.commonName} (${record.conservation}) saved locally.`,
+        "success"
+      );
+    }
+
+    // Check Nearby Sighting Alert preferences for newly saved sighting
+    if (isNew && state.alertPrefs.enabled && state.alertPrefs.rankings[record.conservation]) {
+      const cm = getConservationMeta(record.conservation);
+      pushNearbyAlert({
+        id: `alt-${Date.now()}`,
+        commonName: record.commonName,
+        scientificName: record.scientificName,
+        conservation: record.conservation,
+        location: record.location,
+        distance: "Logged now",
+        timestamp: nowDatetimeLocal(),
+        source: "personal",
+        speciesData: record
+      }, false);
+      showToast(
+        `Alert Match: ${cm.code} — ${cm.label}`,
+        `${record.commonName} logged at ${record.location}.`,
+        "alert",
+        { duration: 5500 }
+      );
+    }
+  }
+
+  function deleteSighting(id) {
+    const idx = state.sightings.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const removed = state.sightings[idx];
+    lastDeletedBackup = { item: removed, index: idx };
+    state.sightings.splice(idx, 1);
+
+    // Remember deleted starter records so they do not come back on reload
+    if (SEED_IDS.has(removed.id)) {
+      const dismissed = getDismissedSeeds();
+      dismissed.add(removed.id);
+      saveDismissedSeeds(dismissed);
+    }
+
+    saveSightings(true);
+    renderAll();
+
+    showToast(
+      "Sighting Deleted",
+      `Removed "${removed.commonName}".`,
+      "warn",
+      {
+        duration: 6000,
+        actionLabel: "Undo",
+        onAction: () => {
+          if (!lastDeletedBackup) return;
+          if (SEED_IDS.has(lastDeletedBackup.item.id)) {
+            const dismissed = getDismissedSeeds();
+            dismissed.delete(lastDeletedBackup.item.id);
+            saveDismissedSeeds(dismissed);
+          }
+          state.sightings.splice(lastDeletedBackup.index, 0, lastDeletedBackup.item);
+          lastDeletedBackup = null;
+          saveSightings(true);
+          renderAll();
+          showToast("Restored", `"${removed.commonName}" restored to your list.`, "success");
+        }
+      }
+    );
+  }
+
+  // ---------- Filtering ----------
+  function getFilteredSightings() {
+    const q = $("feedSearchInput").value.trim().toLowerCase();
+    const cond = $("filterCondition").value;
+    const cons = $("filterConservation").value;
+    const status = $("filterStatus").value;
+    const rarityFilter = $("filterRarity")?.value || "all";
+    const sortMode = $("feedSortSelect")?.value || "newest";
+    const taxon = state.selectedTaxonFilter;
+
+    return state.sightings
+      .filter((s) => {
+        if (cond !== "all" && s.condition !== cond) return false;
+        if (cons !== "all" && s.conservation !== cons) return false;
+        if (status !== "all" && s.status !== status) return false;
+        if (rarityFilter !== "all" && s.rarity?.tier !== rarityFilter) return false;
+        if (taxon && String(s[taxon.rank] || "").toLowerCase() !== taxon.value.toLowerCase()) return false;
+        if (q) {
+          const hay = [
+            s.commonName, s.scientificName, s.location, s.notes,
+            s.kingdom, s.phylum, s.taxClass, s.order, s.group, s.family, s.genus
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortMode === "oldest") return String(a.datetime || "").localeCompare(String(b.datetime || ""));
+        if (sortMode === "rarity_desc") return (b.rarity?.score ?? -1) - (a.rarity?.score ?? -1);
+        if (sortMode === "name") return String(a.commonName || "").localeCompare(String(b.commonName || ""));
+        return String(b.datetime || "").localeCompare(String(a.datetime || ""));
+      });
+  }
+
+  function hasActiveFilters() {
+    return (
+      Boolean($("feedSearchInput").value.trim()) ||
+      $("filterCondition").value !== "all" ||
+      $("filterConservation").value !== "all" ||
+      $("filterStatus").value !== "all" ||
+      (($("filterRarity")?.value || "all") !== "all") ||
+      Boolean(state.selectedTaxonFilter)
+    );
+  }
+
+  // ---------- Taxonomic Completion & First-Discovery Badges ----------
+  function computeCompletionEntries() {
+    // Only Wild Native sightings count toward taxonomic completion %
+    const eligible = state.sightings.filter((s) => s.origin === "wild" && s.status === "native");
+    const buckets = new Map(); // key = `${rank}::${value}`
+
+    eligible.forEach((s) => {
+      const speciesKey = (s.scientificName || s.commonName).trim().toLowerCase();
+      if (!speciesKey) return;
+
+      TAXON_RANKS.forEach(({ key, label }) => {
+        const val = (s[key] || "").trim();
+        if (!val) return;
+        const bucketKey = `${key}::${val.toLowerCase()}`;
+        if (!buckets.has(bucketKey)) {
+          buckets.set(bucketKey, {
+            rankKey: key,
+            rankLabel: label,
+            name: val,
+            speciesSet: new Set()
+          });
+        }
+        buckets.get(bucketKey).speciesSet.add(speciesKey);
+      });
+    });
+
+    const entries = Array.from(buckets.values()).map((b) => {
+      const seen = b.speciesSet.size;
+      const total = getApproxSpeciesTotal(b.rankKey, b.name);
+      const pct = Math.min(100, (seen / Math.max(1, total)) * 100);
+      return {
+        rankKey: b.rankKey,
+        rankLabel: b.rankLabel,
+        name: b.name,
+        seen,
+        total,
+        pct
+      };
+    });
+
+    // Sort closest to 100% down to lowest
+    entries.sort((a, b) => {
+      if (b.pct !== a.pct) return b.pct - a.pct;
+      if (b.seen !== a.seen) return b.seen - a.seen;
+      return a.name.localeCompare(b.name);
+    });
+
+    return entries;
+  }
+
+  function computeFirstDiscoveryBadges() {
+    // Earliest sighting (by datetime ascending) unlocks each unique value per rank
+    const sorted = [...state.sightings].sort((a, b) =>
+      String(a.datetime || "").localeCompare(String(b.datetime || ""))
+    );
+
+    const seen = new Set();
+    const badges = [];
+
+    sorted.forEach((s) => {
+      TAXON_RANKS.forEach(({ key, label }) => {
+        const val = (s[key] || "").trim();
+        if (!val) return;
+        const k = `${key}::${val.toLowerCase()}`;
+        if (!seen.has(k)) {
+          seen.add(k);
+          badges.push({
+            rankKey: key,
+            rankLabel: label,
+            name: val,
+            unlockedBy: s.commonName,
+            unlockedAt: s.datetime
+          });
+        }
+      });
+    });
+
+    return badges;
+  }
+
+  // ---------- Rendering: KPIs, Sidebar, Feed, Trophy Case ----------
+  function renderKPIs(badges) {
+    const uniqueSpecies = new Set(
+      state.sightings.map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
+    );
+    const wildNativeSpecies = new Set(
+      state.sightings
+        .filter((s) => s.origin === "wild" && s.status === "native")
+        .map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
+    );
+    const groups = new Set(
+      state.sightings.map((s) => s.group || s.taxClass).filter(Boolean)
+    );
+    const notable = state.sightings.filter((s) =>
+      ["CR", "EN", "VU", "NT", "INV"].includes(s.conservation)
+    ).length;
+
+    $("kpiTotalSightings").textContent = String(state.sightings.length);
+    $("kpiUniqueSpecies").textContent = `${uniqueSpecies.size} unique species logged`;
+    $("kpiWildNative").textContent = String(wildNativeSpecies.size);
+    $("kpiGroupsCount").textContent = `Across ${groups.size} taxonomic groups`;
+    $("kpiBadges").textContent = String(badges.length);
+    $("trophyCountBadge").textContent = String(badges.length);
+    $("kpiNotable").textContent = String(notable);
+  }
+
+  function renderTaxonomySidebar() {
+    const listEl = $("taxonomyCompletionList");
+    const entries = computeCompletionEntries();
+    const tab = state.taxonomyRankTab;
+    const filtered = tab === "all" ? entries : entries.filter((e) => e.rankKey === tab);
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state"><h4>No wild native taxa yet</h4>Log a Wild Native sighting to track completion % here.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((e) => {
+      const isSelected = state.selectedTaxonFilter &&
+        state.selectedTaxonFilter.rank === e.rankKey &&
+        state.selectedTaxonFilter.value.toLowerCase() === e.name.toLowerCase();
+      const barWidth = Math.max(e.pct > 0 ? 1.8 : 0, Math.min(100, e.pct));
+      return `
+        <button type="button" class="taxon-row ${isSelected ? "selected" : ""}" data-rank="${e.rankKey}" data-name="${escapeHtml(e.name)}" title="Filter feed by ${escapeHtml(e.rankLabel)}: ${escapeHtml(e.name)}">
+          <div class="taxon-row-top">
+            <span class="taxon-name-wrap">
+              <span class="taxon-rank-tag">${escapeHtml(e.rankLabel)}</span>
+              <span class="taxon-name">${escapeHtml(e.name)}</span>
+            </span>
+            <span class="taxon-pct">${formatPct(e.pct)}</span>
+          </div>
+          <div class="taxon-bar-track">
+            <div class="taxon-bar-fill" style="width:${barWidth}%"></div>
+          </div>
+          <div class="taxon-counts">
+            <span>${e.seen.toLocaleString()} / ~${e.total.toLocaleString()} species</span>
+            <span>${isSelected ? "Filtered" : "Click to filter"}</span>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll(".taxon-row").forEach((row) => {
+      row.addEventListener("click", () => {
+        const rank = row.dataset.rank;
+        const name = row.dataset.name;
+        if (state.selectedTaxonFilter && state.selectedTaxonFilter.rank === rank && state.selectedTaxonFilter.value === name) {
+          state.selectedTaxonFilter = null;
+        } else {
+          state.selectedTaxonFilter = { rank, value: name };
+        }
+        renderTaxonomySidebar();
+        renderFeedAndMap();
+      });
+    });
+  }
+
+  function renderFeed(filtered) {
+    const container = $("sightingsFeedContainer");
+    $("feedCountBadge").textContent = String(filtered.length);
+    $("clearFiltersBtn").classList.toggle("hidden", !hasActiveFilters());
+
+    const chip = $("activeTaxonChip");
+    if (state.selectedTaxonFilter) {
+      const rankLabel = TAXON_RANKS.find((r) => r.key === state.selectedTaxonFilter.rank)?.label || state.selectedTaxonFilter.rank;
+      $("activeTaxonChipText").textContent = `${rankLabel}: ${state.selectedTaxonFilter.value}`;
+      chip.classList.remove("hidden");
+    } else {
+      chip.classList.add("hidden");
+    }
+
+    if (!filtered.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <h4>No matching sightings</h4>
+          <p>Try clearing your filters or log a new sighting to grow your life list.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.viewMode === "table") {
+      const rowsHtml = filtered.map((s) => {
+        const cm = getConservationMeta(s.conservation);
+        const cond = getConditionMeta(s.condition);
+        const icon = getGroupIcon(s.group, s.taxClass);
+        const hasPhoto = Boolean(s.photo);
+        const statusBadge = `badge-${s.status}`;
+        return `
+          <tr>
+            <td>
+              <div class="table-species-cell">
+                <img
+                  class="table-thumb ${hasPhoto ? "" : "no-zoom"}"
+                  src="${escapeHtml(hasPhoto ? s.photo : icon)}"
+                  alt="${escapeHtml(s.commonName)}"
+                  ${hasPhoto ? `data-lightbox-id="${escapeHtml(s.id)}"` : ""}
+                />
+                <div>
+                  <div style="font-weight:600;">${escapeHtml(s.commonName)}</div>
+                  <div class="table-sci">${escapeHtml(s.scientificName || "—")}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
+            <td>${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`}</td>
+            <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
+            <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
+            <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
+            <td style="white-space:nowrap;font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);">${escapeHtml(formatDisplayDate(s.datetime))}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
+              <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="table-wrap">
+          <table class="sightings-table">
+            <thead>
+              <tr>
+                <th>Species</th>
+                <th>Rank</th>
+                <th>Rarity</th>
+                <th>Condition</th>
+                <th>Status</th>
+                <th>Location</th>
+                <th>Date</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    } else {
+      const cardsHtml = filtered.map((s) => {
+        const cm = getConservationMeta(s.conservation);
+        const cond = getConditionMeta(s.condition);
+        const icon = getGroupIcon(s.group, s.taxClass);
+        const hasPhoto = Boolean(s.photo);
+        const taxTrail = [s.taxClass, s.order, s.family, s.genus].filter(Boolean).join(" › ");
+
+        const mediaHtml = hasPhoto
+          ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.commonName)}" data-lightbox-id="${escapeHtml(s.id)}" />`
+          : `<div class="card-media-placeholder"><img src="${escapeHtml(icon)}" alt="" /><span style="font-family:var(--font-mono);font-size:0.68rem;">${escapeHtml(s.group || s.taxClass || "Wildlife")}</span></div>`;
+
+        return `
+          <article class="sighting-card">
+            <div class="card-media">
+              ${mediaHtml}
+              <div class="card-media-overlay">
+                <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
+                <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="card-title-row">
+                <div>
+                  <h3 class="card-common">${escapeHtml(s.commonName)}</h3>
+                  <div class="card-sci">${escapeHtml(s.scientificName || "Scientific name unspecified")}</div>
+                </div>
+              </div>
+
+              <div class="card-badges">
+                ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
+                <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
+                <span class="badge badge-domestic">${escapeHtml(s.origin)}</span>
+                ${s.group ? `<span class="badge badge-dd">${escapeHtml(s.group)}</span>` : ""}
+              </div>
+
+              ${taxTrail ? `<div class="card-taxonomy">${escapeHtml(taxTrail)}</div>` : ""}
+
+              <div class="card-meta-list">
+                <div class="card-meta-item" title="${escapeHtml(s.location)}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span>${escapeHtml(s.location)}</span>
+                  ${hasValidCoords(s.lat, s.lng) ? `<span class="badge badge-alive" style="margin-left:auto;font-size:0.6rem;padding:1px 5px;" title="${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}">GPS</span>` : ""}
+                </div>
+                <div class="card-meta-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+                  <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
+                </div>
+              </div>
+
+              ${s.notes ? `<div class="card-notes">${escapeHtml(s.notes)}</div>` : ""}
+
+              <div class="card-footer">
+                <span class="mono-inline" style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(cm.label)}</span>
+                <div class="card-actions-right">
+                  <button type="button" class="card-action-btn" data-range-card-id="${escapeHtml(s.id)}" title="Show range map &amp; seasonal migration path">Range</button>
+                  <button type="button" class="card-action-btn" data-encyc-card-id="${escapeHtml(s.id)}" title="Open full species encyclopedia">Info</button>
+                  ${hasPhoto ? `<button type="button" class="card-action-btn" data-ai-card-id="${escapeHtml(s.id)}" title="Smart AI Identify this photo">AI ID</button>` : ""}
+                  <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
+                  <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.innerHTML = `<div class="sightings-grid">${cardsHtml}</div>`;
+    }
+
+    // Bind edit/delete/lightbox/AI/encyclopedia/rarity/range listeners
+    container.querySelectorAll("[data-rarity-id]").forEach((el) => {
+      el.addEventListener("click", () => showRarityBreakdownToast(el.dataset.rarityId));
+    });
+    container.querySelectorAll("[data-range-card-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openRangeForSighting(btn.dataset.rangeCardId));
+    });
+    container.querySelectorAll("[data-encyc-card-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openEncyclopediaForSighting(btn.dataset.encycCardId));
+    });
+    container.querySelectorAll("[data-ai-card-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openAiModalForSighting(btn.dataset.aiCardId));
+    });
+    container.querySelectorAll("[data-edit-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openLogModalEdit(btn.dataset.editId));
+    });
+    container.querySelectorAll("[data-delete-id]").forEach((btn) => {
+      btn.addEventListener("click", () => deleteSighting(btn.dataset.deleteId));
+    });
+    container.querySelectorAll("[data-lightbox-id]").forEach((img) => {
+      img.addEventListener("click", () => openLightbox(img.dataset.lightboxId));
+    });
+  }
+
+  function renderTrophyCase() {
+    const badges = computeFirstDiscoveryBadges();
+    const tab = state.trophyRankTab;
+    const filtered = tab === "all" ? badges : badges.filter((b) => b.rankKey === tab);
+
+    $("trophySummaryText").textContent = `${badges.length} First-Discovery badges unlocked across 7 taxonomic ranks.`;
+
+    const grid = $("trophyGrid");
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h4>No badges unlocked in this rank yet</h4>Log more species to earn First-Discovery medals.</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map((b) => `
+      <div class="trophy-card">
+        <div class="trophy-card-top">
+          <div class="trophy-medal" aria-hidden="true">★</div>
+          <span class="trophy-rank">${escapeHtml(b.rankLabel)}</span>
+        </div>
+        <div class="trophy-name">${escapeHtml(b.name)}</div>
+        <div class="trophy-origin">First seen: ${escapeHtml(b.unlockedBy)}</div>
+        <div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.66rem;">${escapeHtml(formatDisplayDate(b.unlockedAt))}</div>
+      </div>
+    `).join("");
+  }
+
+  // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
+  function initMap() {
+    if (typeof window.L === "undefined") {
+      $("worldMap").innerHTML = `<div class="empty-state" style="padding-top:110px;"><h4>Map library unavailable offline</h4>Connect to the internet to load Leaflet dark tiles.</div>`;
+      return;
+    }
+
+    map = L.map("worldMap", {
+      center: [30.2455, -85.6483],
+      zoom: 6,
+      worldCopyJump: true
+    });
+
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+      className: "dark-osm-tiles"
+    }).addTo(map);
+
+    markersLayer = L.layerGroup().addTo(map);
+
+    // Keep tiles full-bleed across viewport resizes
+    window.addEventListener("resize", () => {
+      if (map) map.invalidateSize();
+    });
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => {
+        if (map) map.invalidateSize();
+      });
+      ro.observe($("worldMap"));
+    }
+  }
+
+  function parseCoordsString(loc) {
+    if (!loc) return null;
+    const str = String(loc).trim();
+    // Google Maps "@lat,lng" URL pattern
+    const gmapAt = str.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+    if (gmapAt) {
+      const lat = Number(gmapAt[1]);
+      const lng = Number(gmapAt[2]);
+      if (hasValidCoords(lat, lng)) return [lat, lng];
+    }
+    // Query param pattern: q=lat,lng or ll=lat,lng
+    const gmapQ = str.match(/[?&](?:q|ll|query)=(-?\d{1,2}\.\d+)(?:%2C|,)\s*(-?\d{1,3}\.\d+)/i);
+    if (gmapQ) {
+      const lat = Number(gmapQ[1]);
+      const lng = Number(gmapQ[2]);
+      if (hasValidCoords(lat, lng)) return [lat, lng];
+    }
+    // Decimal degrees: "30.245512, -85.648319" or "30.2455 -85.6483"
+    const dec = str.match(/(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/);
+    if (dec) {
+      const lat = Number(dec[1]);
+      const lng = Number(dec[2]);
+      if (hasValidCoords(lat, lng)) return [lat, lng];
+    }
+    // DMS format: 30°14'43.8"N 85°38'53.9"W
+    const dms = str.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*(\d{1,2}(?:\.\d+)?)["″]?\s*([NS])[\s,]+(\d{1,3})°\s*(\d{1,2})['′]\s*(\d{1,2}(?:\.\d+)?)["″]?\s*([EW])/i);
+    if (dms) {
+      const lat = dmsToDecimal([dms[1], dms[2], dms[3]], dms[4]);
+      const lng = dmsToDecimal([dms[5], dms[6], dms[7]], dms[8]);
+      if (hasValidCoords(lat, lng)) return [lat, lng];
+    }
+    return null;
+  }
+
+  function resolveExactCityCoords(location) {
+    if (!location) return null;
+    const key = location.trim().toLowerCase().replace(/\s+/g, " ");
+    if (CITY_COORDS[key]) return CITY_COORDS[key];
+    // Handle optional ", usa" / ", united states" suffix strictly without swallowing parks/addresses
+    const withoutCountry = key.replace(/,\s*(usa|united states|us)$/i, "").trim();
+    if (CITY_COORDS[withoutCountry]) return CITY_COORDS[withoutCountry];
+    return null;
+  }
+
+  function resolveSightingCoords(s) {
+    // 1. Exact numeric coordinates saved on the sighting (EXIF GPS / Pin Picker / Device / Manual)
+    if (hasValidCoords(s.lat, s.lng)) {
+      const srcLabelMap = {
+        exif: "EXIF GPS",
+        pin: "Exact Pin",
+        device: "Device GPS",
+        manual: "Manual GPS"
+      };
+      return {
+        coords: [Number(s.lat), Number(s.lng)],
+        accuracy: "exact",
+        label: srcLabelMap[s.coordSource] || "Exact GPS"
+      };
+    }
+
+    // 2. Direct coordinates typed inside Location label
+    const direct = parseCoordsString(s.location);
+    if (direct) {
+      return { coords: direct, accuracy: "exact", label: "Exact GPS" };
+    }
+
+    const loc = String(s.location || "").trim();
+    const key = loc.toLowerCase().replace(/\s+/g, " ");
+
+    // 3. Cached Nominatim geocode (exact parks, trails, street addresses, towns)
+    if (state.geocodeCache[key]) {
+      return { coords: state.geocodeCache[key], accuracy: "geocoded", label: "Geocoded Place" };
+    }
+
+    // 4. Exact bare city name in built-in dictionary (NO greedy partial match!)
+    const exactCity = resolveExactCityCoords(loc);
+    if (exactCity) {
+      return { coords: exactCity, accuracy: "city", label: "Approx. City Center" };
+    }
+
+    // 5. Unknown park/address/city -> queue Nominatim geocode
+    return null;
+  }
+
+  async function geocodeUnknownLocation(location) {
+    const key = location.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!key || state.geocodeCache[key] || state.pendingGeocodes.has(key)) return;
+    state.pendingGeocodes.add(key);
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(location)}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json) && json[0]) {
+        const lat = Number(json[0].lat);
+        const lng = Number(json[0].lon);
+        if (hasValidCoords(lat, lng)) {
+          state.geocodeCache[key] = [lat, lng];
+          saveGeocodeCache();
+          renderFeedAndMap();
+        }
+      }
+    } catch {
+      // Silently ignore offline/rate-limit errors
+    } finally {
+      state.pendingGeocodes.delete(key);
+    }
+  }
+
+  function renderMapPins(sightings) {
+    if (!map || !markersLayer) return;
+    markersLayer.clearLayers();
+
+    const exactBuckets = new Map();
+    const cityBuckets = new Map();
+    const bounds = [];
+    let exactCount = 0;
+    let pinned = 0;
+
+    sightings.forEach((s) => {
+      const resolved = resolveSightingCoords(s);
+      if (!resolved) {
+        geocodeUnknownLocation(s.location);
+        return;
+      }
+
+      let lat = resolved.coords[0];
+      let lng = resolved.coords[1];
+
+      if (resolved.accuracy === "exact") {
+        exactCount++;
+        // NEVER jitter distinct exact GPS points! Only tiny ~12m nudge if two pins are literally identical (~1m)
+        const bKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+        const countAtSpot = exactBuckets.get(bKey) || 0;
+        exactBuckets.set(bKey, countAtSpot + 1);
+        if (countAtSpot > 0) {
+          const angle = countAtSpot * 2.39996;
+          const radius = 0.00012 * Math.sqrt(countAtSpot);
+          lat += Math.sin(angle) * radius;
+          lng += Math.cos(angle) * radius;
+        }
+      } else {
+        // Gentle ~220m spread ONLY for multiple sightings sharing the exact same city/place center
+        const bKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+        const countAtSpot = cityBuckets.get(bKey) || 0;
+        cityBuckets.set(bKey, countAtSpot + 1);
+        if (countAtSpot > 0) {
+          const angle = countAtSpot * 2.39996;
+          const radius = 0.002 * Math.sqrt(countAtSpot);
+          lat += Math.sin(angle) * radius;
+          lng += Math.cos(angle) * radius;
+        }
+      }
+
+      const cm = getConservationMeta(s.conservation);
+      const cond = getConditionMeta(s.condition);
+      const thumb = s.photo || getGroupIcon(s.group, s.taxClass);
+      const accClass = resolved.accuracy === "exact" ? "exact" : (resolved.accuracy === "geocoded" ? "geocoded" : "approx");
+      const coordsText = `${resolved.coords[0].toFixed(5)}, ${resolved.coords[1].toFixed(5)}`;
+
+      const marker = L.circleMarker([lat, lng], {
+        radius: 8,
+        fillColor: cm.color,
+        color: resolved.accuracy === "exact" ? "#ffffff" : "#09090b",
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.92
+      });
+
+      const popupHtml = `
+        <div class="map-popup">
+          <div class="map-popup-top">
+            <img class="map-popup-thumb" src="${escapeHtml(thumb)}" alt="" />
+            <div>
+              <div class="map-popup-common">${escapeHtml(s.commonName)}</div>
+              <div class="map-popup-sci">${escapeHtml(s.scientificName)}</div>
+            </div>
+          </div>
+          <span class="popup-acc-tag ${accClass}">${escapeHtml(resolved.label)}</span>
+          <div class="map-popup-meta">
+            <span>${escapeHtml(s.location)}</span>
+            <span style="font-family:var(--font-mono);font-size:0.67rem;color:var(--text-muted);">${escapeHtml(coordsText)}</span>
+            <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
+          </div>
+          <div class="map-popup-actions">
+            <div>
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+              ${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : ""}
+              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+            </div>
+            <div style="display:flex;gap:0.3rem;">
+              <button type="button" class="card-action-btn" data-popup-drag="${escapeHtml(s.id)}" title="Unlock & drag this pin right on the map">Drag Pin</button>
+              <button type="button" class="card-action-btn" data-popup-edit="${escapeHtml(s.id)}">Edit</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      marker.bindPopup(popupHtml);
+      marker.on("popupopen", (ev) => {
+        const el = ev.popup.getElement();
+        const dragBtn = el?.querySelector("[data-popup-drag]");
+        if (dragBtn) {
+          dragBtn.addEventListener("click", () => startInlinePinDrag(dragBtn.dataset.popupDrag, [lat, lng]));
+        }
+        const editBtn = el?.querySelector("[data-popup-edit]");
+        if (editBtn) {
+          editBtn.addEventListener("click", () => openLogModalEdit(editBtn.dataset.popupEdit, resolved.accuracy !== "exact"));
+        }
+      });
+
+      marker.addTo(markersLayer);
+      bounds.push([lat, lng]);
+      pinned++;
+    });
+
+    $("mapPinCount").textContent = hasActiveMapFilters()
+      ? `${pinned} / ${state.sightings.length} Pins`
+      : `${pinned} ${pinned === 1 ? "Pin" : "Pins"}`;
+
+    if (bounds.length && !lastFittedOnce) {
+      fitMapToBounds(bounds, exactCount > 0);
+      lastFittedOnce = true;
+    }
+  }
+
+  function cancelInlinePinDrag() {
+    if (activeDragState?.marker && map) {
+      map.removeLayer(activeDragState.marker);
+    }
+    activeDragState = null;
+    $("mapDragBanner").classList.add("hidden");
+  }
+
+  function startInlinePinDrag(sightingId, startCoords) {
+    if (!map) return;
+    cancelInlinePinDrag();
+    const s = state.sightings.find((item) => item.id === sightingId);
+    if (!s) return;
+
+    map.closePopup();
+    const draggable = L.marker(startCoords, { draggable: true }).addTo(map);
+    activeDragState = {
+      sightingId: s.id,
+      marker: draggable,
+      lat: startCoords[0],
+      lng: startCoords[1]
+    };
+
+    const updateBanner = () => {
+      $("mapDragLabel").textContent = `Drag "${s.commonName}" pin:`;
+      $("mapDragCoords").textContent = `${activeDragState.lat.toFixed(6)}, ${activeDragState.lng.toFixed(6)}`;
+    };
+    updateBanner();
+    $("mapDragBanner").classList.remove("hidden");
+
+    draggable.on("drag", () => {
+      const ll = draggable.getLatLng();
+      activeDragState.lat = ll.lat;
+      activeDragState.lng = ll.lng;
+      updateBanner();
+    });
+    draggable.on("dragend", () => {
+      const ll = draggable.getLatLng();
+      activeDragState.lat = ll.lat;
+      activeDragState.lng = ll.lng;
+      updateBanner();
+    });
+
+    map.setView(startCoords, Math.max(map.getZoom(), 15));
+    showToast("Pin Unlocked", `Drag the marker for "${s.commonName}" to its exact spot, then click Save Position.`, "info");
+  }
+
+  function saveInlinePinDrag() {
+    if (!activeDragState) return;
+    const s = state.sightings.find((item) => item.id === activeDragState.sightingId);
+    if (!s) {
+      cancelInlinePinDrag();
+      return;
+    }
+    s.lat = Number(activeDragState.lat.toFixed(6));
+    s.lng = Number(activeDragState.lng.toFixed(6));
+    s.coordSource = "pin";
+    cancelInlinePinDrag();
+    saveSightings(true);
+    renderFeedAndMap();
+    refreshRarityForSighting(s.id, true);
+    showToast("Pin Saved", `"${s.commonName}" moved to ${s.lat.toFixed(6)}, ${s.lng.toFixed(6)} — recalculating rarity for this spot.`, "success");
+  }
+
+  // ---------- Contextual Rarity Scoring (Time of Year × Time of Day × Place) ----------
+  function showRarityBreakdownToast(id) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s?.rarity) return;
+    const r = s.rarity;
+    const msg = `${r.placeNote} • ${r.seasonNote} • ${r.timeNote}${r.consPts ? ` • +${r.consPts} conservation bonus` : ""}`;
+    showToast(`${r.tier} (${r.score}/100) — ${s.commonName}`, msg, "info", { duration: 7500 });
+  }
+
+  async function refreshRarityForSighting(id, notify = false) {
+    if (!ECO) return;
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    const resolved = resolveSightingCoords(s);
+    const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
+    const rarity = await ECO.computeContextualRarity(s, coords);
+    s.rarity = rarity;
+    saveSightings(false);
+    renderFeedAndMap();
+    if (notify) {
+      showToast(`Rarity Scored: ${rarity.tier} (${rarity.score}/100)`, `${s.commonName} — ${rarity.placeNote}`, "info", { duration: 5000 });
+    }
+  }
+
+  async function refreshAllRarityRankings(forceAll = false) {
+    if (!ECO || rarityRefreshInFlight) return;
+    rarityRefreshInFlight = true;
+    const btn = $("recalcRarityBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Scoring...";
+    }
+
+    let updated = 0;
+    try {
+      for (const s of state.sightings) {
+        if (!forceAll && s.rarity && s.rarity.v === 2 && s.rarity.computedAt) continue;
+        const resolved = resolveSightingCoords(s);
+        const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
+        const rarity = await ECO.computeContextualRarity(s, coords);
+        s.rarity = rarity;
+        updated++;
+      }
+      if (updated > 0) {
+        saveSightings(false);
+        renderFeedAndMap();
+        if (forceAll) {
+          showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings for season, time of day & place.`, "success");
+        }
+      }
+    } finally {
+      rarityRefreshInFlight = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Score Rarity";
+      }
+    }
+  }
+
+  // ---------- Main Map Range Heatmap & Seasonal Migration Overlay ----------
+  function populateRangeSpeciesSelect() {
+    const sel = $("mapRangeSpeciesSelect");
+    if (!sel) return;
+    const speciesList = getDiscoveredSpeciesList();
+    const curVal = ecoSelectedSpeciesKey || sel.value;
+    const opts = [`<option value="">Select species...</option>`];
+    speciesList.forEach((sp) => {
+      const selectedAttr = sp.key === curVal ? " selected" : "";
+      opts.push(`<option value="${escapeHtml(sp.key)}"${selectedAttr}>${escapeHtml(sp.commonName)}</option>`);
+    });
+    sel.innerHTML = opts.join("");
+    if (!ecoSelectedSpeciesKey && speciesList.length) {
+      // keep unselected until user chooses or clicks Range
+    }
+  }
+
+  function clearEcoMapOverlays() {
+    if (map && rangeTileLayer) {
+      map.removeLayer(rangeTileLayer);
+      rangeTileLayer = null;
+    }
+    if (map && migrationLayer) {
+      map.removeLayer(migrationLayer);
+      migrationLayer = null;
+    }
+  }
+
+  async function renderEcoMapOverlays(shouldFit = false) {
+    if (!map || !ECO) return;
+    clearEcoMapOverlays();
+
+    const pill = $("mapEcoStatusPill");
+    $("toggleRangeLayerBtn").classList.toggle("range-active", rangeLayerEnabled);
+    $("toggleMigrationLayerBtn").classList.toggle("active", migrationLayerEnabled);
+
+    if ((!rangeLayerEnabled && !migrationLayerEnabled) || !ecoSelectedSpeciesKey) {
+      pill.classList.add("hidden");
+      return;
+    }
+
+    const sp = getDiscoveredSpeciesList().find((x) => x.key === ecoSelectedSpeciesKey);
+    if (!sp) {
+      pill.classList.add("hidden");
+      return;
+    }
+
+    pill.textContent = `Loading range & migration for ${sp.commonName}...`;
+    pill.classList.remove("hidden");
+
+    const taxonInfo = await ECO.resolveTaxonId(sp.scientificName, sp.commonName);
+    if (!taxonInfo?.id) {
+      pill.textContent = `No iNaturalist range data found for ${sp.commonName}`;
+      return;
+    }
+
+    if (rangeLayerEnabled) {
+      rangeTileLayer = L.tileLayer(ECO.getRangeTileUrl(taxonInfo.id, "orange"), {
+        opacity: 0.72,
+        maxZoom: 18,
+        attribution: "Range &copy; iNaturalist"
+      }).addTo(map);
+    }
+
+    if (migrationLayerEnabled) {
+      const mig = await ECO.computeSeasonalMigration(taxonInfo.id);
+      if (mig && mig.centroids.length) {
+        migrationLayer = L.layerGroup().addTo(map);
+        const pathPts = mig.centroids.map((c) => [c.lat, c.lng]);
+        if (pathPts.length >= 2) {
+          // Close the annual cycle back to the first season
+          L.polyline([...pathPts, pathPts[0]], {
+            color: "#38bdf8",
+            weight: 2.5,
+            dashArray: "7 6",
+            opacity: 0.88
+          }).addTo(migrationLayer);
+        }
+
+        mig.centroids.forEach((c) => {
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="season-marker-dot" style="background:${c.color};">${c.short}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          L.marker([c.lat, c.lng], { icon })
+            .bindPopup(`
+              <div class="map-popup">
+                <div class="map-popup-common">${escapeHtml(sp.commonName)} — ${escapeHtml(c.label)}</div>
+                <div class="map-popup-meta">
+                  <span>Seasonal median centroid</span>
+                  <span style="font-family:var(--font-mono);font-size:0.68rem;">${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}</span>
+                  <span>${c.totalResults.toLocaleString()} global research-grade obs.</span>
+                </div>
+              </div>
+            `)
+            .addTo(migrationLayer);
+        });
+
+        pill.textContent = `${sp.commonName}: ${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi shift)`;
+        if (shouldFit && pathPts.length >= 1) {
+          map.fitBounds(L.latLngBounds(pathPts), { padding: [55, 55], maxZoom: 6 });
+        }
+      } else {
+        pill.textContent = `${sp.commonName}: Range active (insufficient seasonal points for migration path)`;
+      }
+    } else {
+      pill.textContent = `${sp.commonName}: Global research-grade range heatmap (${taxonInfo.obsCount.toLocaleString()} obs.)`;
+      if (shouldFit) {
+        map.setView([30.2455, -85.6483], 4);
+      }
+    }
+  }
+
+  function openRangeForSighting(id) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    switchPageTab("dashboard");
+    ecoSelectedSpeciesKey = (s.scientificName || s.commonName).trim().toLowerCase();
+    populateRangeSpeciesSelect();
+    $("mapRangeSpeciesSelect").value = ecoSelectedSpeciesKey;
+    rangeLayerEnabled = true;
+    migrationLayerEnabled = true;
+    renderEcoMapOverlays(true);
+    $("worldMap").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function fitMapToBounds(explicitBounds, hasExact = true) {
+    if (!map) return;
+    let pts = explicitBounds;
+    if (!pts) {
+      pts = [];
+      markersLayer.eachLayer((layer) => {
+        if (layer.getLatLng) {
+          const ll = layer.getLatLng();
+          pts.push([ll.lat, ll.lng]);
+        }
+      });
+    }
+    if (!pts.length) {
+      map.setView([30.2455, -85.6483], 5);
+      return;
+    }
+    if (pts.length === 1) {
+      map.setView(pts[0], hasExact ? 15 : 11);
+    } else {
+      map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 15 });
+    }
+  }
+
+  // ---------- Alerts System ----------
+  function renderAlertsModal() {
+    $("alertsMasterToggle").checked = state.alertPrefs.enabled;
+
+    const grid = $("alertRankToggles");
+    grid.innerHTML = Object.values(CONSERVATION_META).map((m) => `
+      <label class="alert-rank-item">
+        <span class="badge ${m.badgeClass}">${m.code}</span>
+        <span style="font-size:0.72rem;color:var(--text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.label)}</span>
+        <input type="checkbox" data-alert-rank="${m.code}" ${state.alertPrefs.rankings[m.code] ? "checked" : ""} />
+      </label>
+    `).join("");
+
+    grid.querySelectorAll("input[data-alert-rank]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        state.alertPrefs.rankings[cb.dataset.alertRank] = cb.checked;
+        saveAlertPrefs();
+      });
+    });
+
+    renderAlertFeed();
+  }
+
+  function renderAlertFeed() {
+    const list = $("alertFeedList");
+    const matching = state.alertFeed.filter((item) => state.alertPrefs.rankings[item.conservation]);
+
+    if (!matching.length) {
+      list.innerHTML = `<div class="empty-state" style="padding:1rem;">No recent alerts match your enabled rankings. Click <strong>Simulate Nearby Sighting</strong> to test.</div>`;
+      return;
+    }
+
+    list.innerHTML = matching.map((item, idx) => {
+      const cm = getConservationMeta(item.conservation);
+      return `
+        <div class="alert-feed-item">
+          <div class="alert-feed-info">
+            <div class="alert-feed-name">
+              <span class="badge ${cm.badgeClass}" style="margin-right:0.35rem;">${cm.code}</span>
+              ${escapeHtml(item.commonName)}
+            </div>
+            <div class="alert-feed-meta">${escapeHtml(item.location)} &bull; ${escapeHtml(item.distance || "Nearby")} &bull; ${escapeHtml(formatDisplayDate(item.timestamp))}</div>
+          </div>
+          ${item.source === "simulated" ? `<button type="button" class="btn-secondary btn-sm" data-log-alert-idx="${idx}">Log</button>` : `<span class="mono-pill">Logged</span>`}
+        </div>
+      `;
+    }).join("");
+
+    list.querySelectorAll("[data-log-alert-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = matching[Number(btn.dataset.logAlertIdx)];
+        if (!item) return;
+        closeModal("alertsModal");
+        openLogModalWithPrefill({
+          ...item.speciesData,
+          location: item.location
+        }, true);
+      });
+    });
+  }
+
+  function updateAlertBadge() {
+    const badge = $("alertUnreadBadge");
+    if (state.unreadAlerts > 0) {
+      badge.textContent = String(state.unreadAlerts);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+
+  function pushNearbyAlert(alertObj, incrementBadge = true) {
+    state.alertFeed.unshift(alertObj);
+    state.alertFeed = state.alertFeed.slice(0, 30);
+    saveAlertFeed();
+
+    if (incrementBadge && $("alertsModal").classList.contains("hidden")) {
+      state.unreadAlerts++;
+      updateAlertBadge();
+    }
+    if (!$("alertsModal").classList.contains("hidden")) {
+      renderAlertFeed();
+    }
+  }
+
+  function simulateNearbySighting() {
+    if (!state.alertPrefs.enabled) {
+      showToast("Alerts Disabled", "Turn on Enable Nearby Notifications to receive alert toasts.", "warn");
+      return;
+    }
+
+    const enabledPool = SIMULATED_NEARBY_POOL.filter((s) => state.alertPrefs.rankings[s.conservation]);
+    const pool = enabledPool.length ? enabledPool : SIMULATED_NEARBY_POOL;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+
+    const alertObj = {
+      id: `sim-${Date.now()}`,
+      commonName: pick.commonName,
+      scientificName: pick.scientificName,
+      conservation: pick.conservation,
+      location: pick.location,
+      distance: pick.distance,
+      timestamp: nowDatetimeLocal(),
+      source: "simulated",
+      speciesData: { ...pick }
+    };
+
+    const matches = Boolean(state.alertPrefs.rankings[pick.conservation]);
+    pushNearbyAlert(alertObj, false);
+
+    if (matches) {
+      showToast(
+        `Nearby ${pick.conservation} Alert: ${pick.commonName}`,
+        `${pick.distance} near ${pick.location}`,
+        "alert",
+        {
+          duration: 6500,
+          actionLabel: "Log It",
+          onAction: () => {
+            closeModal("alertsModal");
+            openLogModalWithPrefill({ ...pick, location: pick.location }, true);
+          }
+        }
+      );
+    } else {
+      showToast("No Matching Ranks Enabled", `Simulated ${pick.commonName} (${pick.conservation}), which is currently toggled off.`, "warn");
+    }
+  }
+
+  // ---------- Smart AI Identification Modal Logic ----------
+  function buildAiTraitTags() {
+    const wrap = $("aiTraitTagList");
+    if (!wrap || !AI) return;
+    wrap.innerHTML = AI.TRAIT_HINT_TAGS.map((tag) =>
+      `<button type="button" class="cond-pill" data-ai-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
+    ).join("");
+
+    wrap.querySelectorAll("[data-ai-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tag = btn.dataset.aiTag;
+        if (aiContext.selectedTags.has(tag)) {
+          aiContext.selectedTags.delete(tag);
+          btn.classList.remove("active");
+        } else {
+          aiContext.selectedTags.add(tag);
+          btn.classList.add("active");
+        }
+      });
+    });
+  }
+
+  function populateAiModelOptions(models, selectedId) {
+    const sel = $("aiModelSelect");
+    const list = Array.isArray(models) && models.length ? models : (AI ? AI.DEFAULT_MODELS : []);
+    sel.innerHTML = list.map((m) =>
+      `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`
+    ).join("");
+    const target = selectedId || (AI ? AI.getModel() : "gemini-flash-latest");
+    if (Array.from(sel.options).some((o) => o.value === target)) {
+      sel.value = target;
+    } else if (sel.options.length) {
+      sel.value = sel.options[0].value;
+      if (AI) AI.saveModel(sel.value);
+    }
+  }
+
+  function updateAiKeyStatusUI() {
+    if (!AI) return;
+    const key = AI.getApiKey();
+    const pill = $("aiKeyStatusPill");
+    if (key) {
+      pill.textContent = "Key Ready — Vision AI";
+      pill.classList.add("ready");
+    } else {
+      pill.textContent = "No Key — Clue Mode";
+      pill.classList.remove("ready");
+    }
+    $("aiApiKeyInput").value = key;
+    const currentModel = AI.getModel();
+    if (!Array.from($("aiModelSelect").options).some((o) => o.value === currentModel)) {
+      const merged = [...AI.DEFAULT_MODELS, { id: currentModel, label: currentModel }];
+      populateAiModelOptions(merged, currentModel);
+    } else {
+      $("aiModelSelect").value = currentModel;
+    }
+  }
+
+  async function refreshLiveAiModels() {
+    if (!AI) return;
+    const key = $("aiApiKeyInput").value.trim() || AI.getApiKey();
+    if (!key) {
+      setAiStatus("Paste your Gemini API key first, then click Refresh Live List.", "warn");
+      $("aiApiKeyInput").focus();
+      return;
+    }
+    const btn = $("refreshAiModelsBtn");
+    btn.textContent = "Loading...";
+    btn.disabled = true;
+    try {
+      const models = await AI.fetchAvailableModels(key);
+      populateAiModelOptions(models, AI.getModel());
+      setAiStatus(`Loaded ${models.length} active Gemini models for your API key.`, "success");
+    } catch (err) {
+      setAiStatus(`Could not load live models: ${err.message}`, "warn");
+    } finally {
+      btn.textContent = "Refresh Live List";
+      btn.disabled = false;
+    }
+  }
+
+  function setAiPhoto(dataUrl) {
+    aiContext.photoDataUrl = dataUrl || "";
+    const img = $("aiPreviewImg");
+    const placeholder = $("aiNoPhotoPlaceholder");
+    const label = $("aiUploadBtnLabel");
+    if (dataUrl) {
+      img.src = dataUrl;
+      img.classList.remove("hidden");
+      placeholder.classList.add("hidden");
+      label.textContent = "Change Photo";
+    } else {
+      img.src = "";
+      img.classList.add("hidden");
+      placeholder.classList.remove("hidden");
+      label.textContent = "Upload Photo";
+    }
+  }
+
+  function setAiStatus(msg, variant = "info") {
+    const el = $("aiStatusBanner");
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.className = `lookup-status ${variant}`;
+  }
+
+  function resetAiResults() {
+    aiContext.lastResult = null;
+    aiContext.lastCandidates = [];
+    $("aiResultsContainer").innerHTML = "";
+    $("aiResultsContainer").classList.add("hidden");
+  }
+
+  function openAiModal({ photoDataUrl = "", location = "", datetime = "", notes = "", sourceMode = "standalone", sightingId = "", hint = "" } = {}) {
+    updateAiKeyStatusUI();
+    aiContext.sourceMode = sourceMode;
+    aiContext.sightingId = sightingId;
+    aiContext.location = location || "";
+    aiContext.datetime = datetime || "";
+    aiContext.notes = notes || "";
+    aiContext.pendingExif = null;
+    aiContext.selectedTags.clear();
+    $("aiTraitTagList").querySelectorAll("[data-ai-tag]").forEach((b) => b.classList.remove("active"));
+    $("aiHintInput").value = hint || "";
+    setAiPhoto(photoDataUrl);
+    setAiStatus("");
+    resetAiResults();
+    $("aiSettingsPanel").classList.add("hidden");
+    $("toggleAiSettingsBtn").textContent = "Configure Key";
+    openModal("aiIdModal");
+  }
+
+  function openAiModalFromLogForm() {
+    openAiModal({
+      photoDataUrl: state.currentPhotoDataUrl || "",
+      location: $("inputLocation").value.trim(),
+      datetime: $("inputDatetime").value.trim(),
+      notes: $("inputNotes").value.trim(),
+      sourceMode: "logForm",
+      sightingId: $("editingSightingId").value.trim(),
+      hint: $("inputCommonName").value.trim()
+    });
+  }
+
+  function openAiModalForSighting(id) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    openAiModal({
+      photoDataUrl: s.photo || "",
+      location: s.location || "",
+      datetime: s.datetime || "",
+      notes: s.notes || "",
+      sourceMode: "card",
+      sightingId: s.id,
+      hint: s.commonName || ""
+    });
+  }
+
+  let aiResultsRenderToken = 0;
+  const refPhotoCache = new Map();
+
+  function openLightboxUrl(url, captionText) {
+    if (!url) return;
+    $("lightboxImg").src = url;
+    $("lightboxImg").alt = captionText || "Reference photo";
+    $("lightboxCaption").textContent = captionText || "";
+    openModal("lightboxModal");
+  }
+
+  async function fetchOnlineReferencePhoto(candidate) {
+    const cacheKey = `${candidate.category || "sp"}|${(candidate.scientificName || "").toLowerCase()}|${(candidate.commonName || "").toLowerCase()}`;
+    if (refPhotoCache.has(cacheKey)) return refPhotoCache.get(cacheKey);
+
+    const tryInat = async (q) => {
+      if (!q || q.length < 2) return null;
+      try {
+        const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        const t = json.results?.[0];
+        const url = t?.default_photo?.medium_url || t?.default_photo?.square_url || "";
+        return url ? { url, fullUrl: t.default_photo?.large_url || t.default_photo?.medium_url || url, source: "iNaturalist" } : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const tryWiki = async (q) => {
+      if (!q || q.length < 2) return null;
+      const w = await fetchWikiSummary(q);
+      if (w?.thumbnail) {
+        return { url: w.thumbnail, fullUrl: w.thumbnail, source: "Wikipedia" };
+      }
+      return null;
+    };
+
+    const commonClean = String(candidate.commonName || "").replace(/\([^)]*\)/g, "").trim();
+    const sciClean = String(candidate.scientificName || "").trim();
+    const sciParts = sciClean.split(/\s+/);
+    const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
+
+    let found = null;
+    // For domestic breeds, prefer Wikipedia by breed common name first so we get the actual breed photo
+    if (candidate.category === "breed" || candidate.origin === "domestic") {
+      found = await tryWiki(commonClean);
+    }
+    if (!found && sciClean) found = await tryInat(sciClean);
+    if (!found && parentBinomial) found = await tryInat(parentBinomial);
+    if (!found && commonClean) found = await tryInat(commonClean);
+    if (!found && sciClean) found = await tryWiki(sciClean);
+    if (!found && parentBinomial) found = await tryWiki(parentBinomial);
+    if (!found && commonClean) found = await tryWiki(commonClean);
+
+    refPhotoCache.set(cacheKey, found);
+    return found;
+  }
+
+  function enrichAiCandidatePhotos(candidates, token) {
+    candidates.forEach((c, idx) => {
+      const hasHttpPhoto = typeof c.thumb === "string" && /^https?:\/\//i.test(c.thumb);
+      if (hasHttpPhoto) return;
+
+      const img = document.querySelector(`[data-ref-img-idx="${idx}"]`);
+      const tag = document.querySelector(`[data-ref-tag-idx="${idx}"]`);
+      if (img) img.classList.add("loading");
+
+      fetchOnlineReferencePhoto(c).then((res) => {
+        if (token !== aiResultsRenderToken) return;
+        const curImg = document.querySelector(`[data-ref-img-idx="${idx}"]`);
+        const curTag = document.querySelector(`[data-ref-tag-idx="${idx}"]`);
+        if (curImg) curImg.classList.remove("loading");
+        if (res && res.url && curImg) {
+          c.thumb = res.url;
+          c.fullThumb = res.fullUrl || res.url;
+          c.refSource = res.source;
+          curImg.src = res.url;
+          curImg.title = `Reference photo (${res.source}) — click to zoom`;
+          curImg.dataset.fullUrl = res.fullUrl || res.url;
+          if (curTag) {
+            curTag.textContent = res.source;
+            curTag.classList.remove("hidden");
+          }
+        }
+      });
+    });
+  }
+
+  function renderAiResults(result, isVisionAi = true) {
+    const wrap = $("aiResultsContainer");
+    const token = ++aiResultsRenderToken;
+    aiContext.lastResult = result;
+    aiContext.lastCandidates = Array.isArray(result?.candidates) ? result.candidates : [];
+
+    if (!aiContext.lastCandidates.length) {
+      wrap.innerHTML = `<div class="empty-state" style="padding:1rem;">No matching candidates found. Try adding visual clues or a clearer photo.</div>`;
+      wrap.classList.remove("hidden");
+      return;
+    }
+
+    const parts = [];
+
+    if (isVisionAi && result.traits) {
+      const t = result.traits;
+      const condMeta = getConditionMeta(t.conditionOrSign);
+      parts.push(`
+        <div class="ai-traits-card">
+          ${result.subjectSummary ? `<p class="ai-traits-summary">${escapeHtml(result.subjectSummary)}</p>` : ""}
+          <div class="ai-traits-grid">
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Breed / Subspecies</div>
+              <div class="ai-trait-val">${escapeHtml(t.breedOrSubspecies || "Not specified")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Morph / Phase</div>
+              <div class="ai-trait-val">${escapeHtml(t.morphOrPhase || "Standard")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Life Stage</div>
+              <div class="ai-trait-val">${escapeHtml(t.lifeStageOrAge || "Unknown")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Approx. Age</div>
+              <div class="ai-trait-val">${escapeHtml(t.estimatedAge || "Unable to estimate")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Sex</div>
+              <div class="ai-trait-val">${escapeHtml(t.sex || "Indeterminate")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Condition / Sign</div>
+              <div class="ai-trait-val">${escapeHtml(condMeta.label)}</div>
+            </div>
+          </div>
+          ${t.keyFieldMarks?.length ? `
+            <div class="ai-marks-list">
+              ${t.keyFieldMarks.map((m) => `<span class="ai-mark-chip">${escapeHtml(m)}</span>`).join("")}
+            </div>
+          ` : ""}
+          ${result.confusingLookAlikes ? `<div class="ai-lookalike-tip"><strong>Look-alike tip:</strong> ${escapeHtml(result.confusingLookAlikes)}</div>` : ""}
+        </div>
+      `);
+    }
+
+    if (isVisionAi && result.health) {
+      const h = result.health;
+      const stLower = String(h.overallStatus || "").toLowerCase();
+      const urgLower = String(h.urgencyLevel || "").toLowerCase();
+      const cardClass = (urgLower.includes("urgent") || stLower.includes("injured") || stLower.includes("sick") || stLower.includes("deceased"))
+        ? "urgent"
+        : (stLower.includes("concern") || stLower.includes("attention") || urgLower.includes("monitor") || urgLower.includes("consult"))
+          ? "concern"
+          : "";
+      const badgeClass = cardClass === "urgent" ? "badge-cr" : (cardClass === "concern" ? "badge-nt" : "badge-lc");
+
+      parts.push(`
+        <div class="ai-health-card ${cardClass}">
+          <div class="ai-health-header">
+            <div class="ai-health-title">
+              <span>Health, Sickness &amp; Needs Check</span>
+              <span class="badge ${badgeClass}">${escapeHtml(h.overallStatus)}</span>
+            </div>
+            <span class="mono-pill">${escapeHtml(h.urgencyLevel)}</span>
+          </div>
+          ${h.observedSigns?.length ? `
+            <div class="ai-marks-list">
+              ${h.observedSigns.map((s) => `<span class="ai-mark-chip">${escapeHtml(s)}</span>`).join("")}
+            </div>
+          ` : ""}
+          ${h.possibleConditions?.length ? `
+            <div>
+              <div class="fieldset-title" style="margin:0.15rem 0 0.35rem;">Possible Sickness / Injury / Issues</div>
+              <div class="ai-cond-grid">
+                ${h.possibleConditions.map((pc) => `
+                  <div class="ai-cond-item">
+                    <strong>
+                      <span>${escapeHtml(pc.name)}</span>
+                      <span class="badge badge-sign">${escapeHtml(pc.likelihood)}</span>
+                    </strong>
+                    ${pc.signsToWatch ? `<div style="color:var(--text-secondary);">Watch for: ${escapeHtml(pc.signsToWatch)}</div>` : ""}
+                    ${pc.notes ? `<div style="color:var(--text-muted);margin-top:2px;">${escapeHtml(pc.notes)}</div>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
+          ${h.whatItNeeds?.length ? `
+            <div>
+              <div class="fieldset-title" style="margin:0.15rem 0 0.3rem;">What It Needs / Safe Next Steps</div>
+              <ul class="ai-needs-list">
+                ${h.whatItNeeds.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}
+              </ul>
+            </div>
+          ` : ""}
+          <div class="ai-health-disclaimer">${escapeHtml(h.safetyNote)}</div>
+        </div>
+      `);
+    }
+
+    const headingLabel = isVisionAi
+      ? `AI Ranked Candidates (${aiContext.lastCandidates.length})`
+      : `Possible Matches from Local DB & iNaturalist (${aiContext.lastCandidates.length})`;
+
+    parts.push(`<div class="fieldset-title" style="margin:0.15rem 0 0;">${headingLabel}</div>`);
+    parts.push(`<div class="ai-candidates-list">`);
+
+    aiContext.lastCandidates.forEach((c, idx) => {
+      const cm = getConservationMeta(c.conservation);
+      const fallbackThumb = getGroupIcon(c.group, c.taxClass);
+      const hasHttp = typeof c.thumb === "string" && /^https?:\/\//i.test(c.thumb);
+      const thumb = c.thumb || fallbackThumb;
+      const categoryTag = String(c.category || "species").toUpperCase();
+      const topClass = idx === 0 && isVisionAi ? "top-match" : "";
+
+      parts.push(`
+        <article class="ai-candidate-card ${topClass}">
+          <div class="ai-cand-top">
+            <div class="ai-cand-head">
+              <div class="ai-cand-thumb-wrap">
+                <img class="ai-cand-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(c.commonName)}" data-fallback="${escapeHtml(fallbackThumb)}" data-ref-img-idx="${idx}" data-full-url="${escapeHtml(c.fullThumb || thumb)}" title="Click to zoom reference photo" />
+                <span class="ai-ref-tag ${hasHttp && c.refSource ? "" : "hidden"}" data-ref-tag-idx="${idx}">${escapeHtml(c.refSource || "")}</span>
+              </div>
+              <div style="min-width:0;">
+                <div class="ai-cand-name">${escapeHtml(c.commonName)}</div>
+                <div class="ai-cand-sci">${escapeHtml(c.scientificName || "Scientific name unspecified")}</div>
+              </div>
+            </div>
+            ${typeof c.confidence === "number" && isVisionAi ? `
+              <div class="ai-cand-conf-col">
+                <span class="ai-cand-conf">${c.confidence}%</span>
+                <div class="ai-conf-bar"><div class="ai-conf-fill" style="width:${c.confidence}%"></div></div>
+              </div>
+            ` : `<span class="mono-pill">${escapeHtml(c.group || c.taxClass || categoryTag)}</span>`}
+          </div>
+
+          ${c.breedMorphDetail ? `<div class="ai-cand-detail">${escapeHtml(c.breedMorphDetail)}</div>` : ""}
+          ${c.reasoning ? `<div class="ai-cand-reason">${escapeHtml(c.reasoning)}</div>` : ""}
+
+          <div class="ai-cand-footer">
+            <div class="ai-cand-badges">
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+              <span class="badge badge-sign">${escapeHtml(categoryTag)}</span>
+              <span class="badge badge-${escapeHtml(c.status || "native")}">${escapeHtml(c.status || "native")}</span>
+              <span class="badge badge-domestic">${escapeHtml(c.origin || "wild")}</span>
+            </div>
+            <button type="button" class="btn-primary btn-sm" data-use-ai-idx="${idx}">Use This ID</button>
+          </div>
+        </article>
+      `);
+    });
+
+    parts.push(`</div>`);
+    wrap.innerHTML = parts.join("");
+    wrap.classList.remove("hidden");
+
+    wrap.querySelectorAll("img[data-fallback]").forEach((img) => {
+      img.addEventListener("error", () => {
+        if (img.dataset.fallback && img.src !== img.dataset.fallback) {
+          img.src = img.dataset.fallback;
+          img.dataset.fullUrl = img.dataset.fallback;
+        }
+      }, { once: true });
+
+      img.addEventListener("click", () => {
+        const idx = Number(img.dataset.refImgIdx);
+        const c = aiContext.lastCandidates[idx];
+        const url = img.dataset.fullUrl || img.src;
+        if (url && !url.startsWith("data:image/svg")) {
+          openLightboxUrl(url, `${c?.commonName || ""} (${c?.scientificName || ""})${c?.refSource ? ` — ${c.refSource}` : ""}`);
+        }
+      });
+    });
+
+    wrap.querySelectorAll("[data-use-ai-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => applyAiCandidate(Number(btn.dataset.useAiIdx)));
+    });
+
+    // Fetch real online reference photos for every candidate in parallel
+    enrichAiCandidatePhotos(aiContext.lastCandidates, token);
+  }
+
+  async function applyAiCandidate(idx) {
+    const candidate = aiContext.lastCandidates[idx];
+    if (!candidate) return;
+
+    let enriched = { ...candidate };
+    // If candidate came from iNaturalist summary search, fetch full ancestors
+    if (candidate.source === "inat" && candidate.inatId) {
+      try {
+        const full = await fetchFullInatTaxon(candidate.inatId);
+        if (full) {
+          const tax = extractTaxonomyFromInat(full);
+          enriched = { ...enriched, ...tax };
+        }
+      } catch {
+        // use summary fields
+      }
+    }
+
+    const appendTraits = $("aiAppendTraitsCheck").checked;
+    const traitNotes = appendTraits && AI ? AI.formatTraitsForNotes(aiContext.lastResult, enriched) : "";
+    const tagSummary = appendTraits && aiContext.selectedTags.size && !traitNotes
+      ? `[Observed Traits] ${Array.from(aiContext.selectedTags).join(", ")}`
+      : "";
+    const extraNote = [traitNotes, tagSummary].filter(Boolean).join("\n");
+
+    const detectedCondition = aiContext.lastResult?.traits?.conditionOrSign;
+
+    closeModal("aiIdModal");
+
+    if (aiContext.sourceMode === "logForm") {
+      applyTaxonomyFields(enriched, true);
+      if (aiContext.photoDataUrl && !state.currentPhotoDataUrl) {
+        setPhotoPreview(aiContext.photoDataUrl);
+      }
+      if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
+        setConditionValue(detectedCondition);
+      }
+      if (extraNote) {
+        const cur = $("inputNotes").value.trim();
+        $("inputNotes").value = cur ? `${cur}\n${extraNote}` : extraNote;
+      }
+      if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
+      if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
+        applyExifCoordsToForm(aiContext.pendingExif.lat, aiContext.pendingExif.lng, $("exifStatusMsg"));
+      }
+      setLookupStatus(`Applied AI ID: "${enriched.commonName}" (review & save when ready).`, "success");
+    } else if (aiContext.sourceMode === "card" && aiContext.sightingId) {
+      openLogModalEdit(aiContext.sightingId);
+      applyTaxonomyFields(enriched, true);
+      if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
+      if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
+        setConditionValue(detectedCondition);
+      }
+      if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
+      if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
+        applyExifCoordsToForm(aiContext.pendingExif.lat, aiContext.pendingExif.lng, $("exifStatusMsg"));
+      }
+      if (extraNote) {
+        const cur = $("inputNotes").value.trim();
+        $("inputNotes").value = cur ? `${cur}\n${extraNote}` : extraNote;
+      }
+      setLookupStatus(`Applied AI ID: "${enriched.commonName}" — click Update Sighting to save.`, "success");
+    } else {
+      openLogModalWithPrefill({
+        ...enriched,
+        location: aiContext.location || DEFAULT_LOCATION,
+        notes: extraNote
+      }, true);
+      if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
+      if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
+        setConditionValue(detectedCondition);
+      }
+      if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
+      if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
+        applyExifCoordsToForm(aiContext.pendingExif.lat, aiContext.pendingExif.lng, $("exifStatusMsg"));
+      }
+    }
+
+    showToast("ID Applied", `Pre-filled "${enriched.commonName}" in the Sighting form.`, "success");
+  }
+
+  async function handleAiPhotoFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAiStatus("Compressing photo & reading EXIF metadata...", "info");
+
+    try {
+      const exifData = await extractExifGpsAndDate(file);
+      aiContext.pendingExif = exifData;
+      if (exifData.datetime) aiContext.datetime = exifData.datetime;
+      if (hasValidCoords(exifData.lat, exifData.lng)) {
+        aiContext.location = `${exifData.lat.toFixed(6)}, ${exifData.lng.toFixed(6)}`;
+        reverseGeocodeCoords(exifData.lat, exifData.lng).then((place) => {
+          if (place && aiContext.pendingExif === exifData) {
+            aiContext.location = place;
+            setAiStatus(`Photo ready! Found exact GPS (${place}). Click "Analyze Photo with AI" or "Search Clues (No Key)".`, "success");
+          }
+        });
+      }
+      const compressed = await compressImageToDataUrl(file, 800, 0.78);
+      setAiPhoto(compressed);
+      setAiStatus(
+        hasValidCoords(exifData.lat, exifData.lng)
+          ? `Photo ready! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
+          : `Photo ready (no EXIF GPS tags found — you can pin the exact spot on the map after applying an ID).`,
+        hasValidCoords(exifData.lat, exifData.lng) ? "success" : "info"
+      );
+    } catch {
+      setAiStatus("Could not process that image file.", "warn");
+    }
+    e.target.value = "";
+  }
+
+  async function runAiVisionAnalysis() {
+    if (!AI) return;
+    const key = AI.getApiKey();
+    if (!key) {
+      $("aiSettingsPanel").classList.remove("hidden");
+      $("toggleAiSettingsBtn").textContent = "Hide Settings";
+      setAiStatus("Add your Gemini API key above to analyze photo pixels directly (or click \"Search Clues (No Key)\" below).", "warn");
+      $("aiApiKeyInput").focus();
+      return;
+    }
+    if (!aiContext.photoDataUrl) {
+      setAiStatus("Upload a photo first so AI can inspect its species, breed, morph, age, and sex.", "warn");
+      return;
+    }
+
+    if (aiAbortController) aiAbortController.abort();
+    aiAbortController = new AbortController();
+
+    $("runAiVisionBtn").disabled = true;
+    $("cancelAiRunBtn").classList.remove("hidden");
+    setAiStatus(`Analyzing photo with ${AI.getModel()} (checking species, breeds, morphs, ages, sexes & field marks)...`, "info");
+
+    try {
+      const result = await AI.identifyPhotoWithGemini({
+        dataUrl: aiContext.photoDataUrl,
+        location: aiContext.location,
+        datetime: aiContext.datetime,
+        notes: aiContext.notes,
+        hint: $("aiHintInput").value.trim(),
+        traitTags: Array.from(aiContext.selectedTags),
+        apiKey: key,
+        model: AI.getModel(),
+        signal: aiAbortController.signal,
+        onProgress: (msg) => setAiStatus(msg, "info")
+      });
+      renderAiResults(result, true);
+      const modelNote = result.usedFallback
+        ? ` (switched automatically to ${result.usedModel} because your primary model was busy)`
+        : ` (${result.usedModel})`;
+      setAiStatus(`Found ${result.candidates.length} ranked possibilities with age, health & trait analysis${modelNote}.`, "success");
+    } catch (err) {
+      if (err.name === "AbortError") {
+        setAiStatus("Analysis cancelled.", "warn");
+      } else {
+        setAiStatus(`AI ID error: ${err.message || "Request failed."}`, "warn");
+      }
+    } finally {
+      $("runAiVisionBtn").disabled = false;
+      $("cancelAiRunBtn").classList.add("hidden");
+      aiAbortController = null;
+    }
+  }
+
+  async function runAiClueSearch() {
+    const query = $("aiHintInput").value.trim();
+    if (!query || query.length < 2) {
+      setAiStatus("Type visual clues or a species name (e.g. \"hawk\", \"alligator\", \"dark morph owl\", \"green frog\") to search possible matches.", "warn");
+      $("aiHintInput").focus();
+      return;
+    }
+
+    if (aiAbortController) aiAbortController.abort();
+    aiAbortController = new AbortController();
+
+    $("runClueSearchBtn").disabled = true;
+    $("cancelAiRunBtn").classList.remove("hidden");
+    setAiStatus(`Searching local DB & iNaturalist taxa for "${query}"...`, "info");
+
+    const localMatches = searchLocalDb(query).map((s) => ({
+      ...s,
+      category: s.scientificName.split(/\s+/).length >= 3 ? "subspecies" : "species",
+      reasoning: "Matched in your local Florida Panhandle quick-search DB.",
+      breedMorphDetail: aiContext.selectedTags.size ? `Selected traits: ${Array.from(aiContext.selectedTags).join(", ")}` : "",
+      source: "local"
+    }));
+
+    let inatMatches = [];
+    try {
+      const url = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&rank=species,subspecies&per_page=10&is_active=true`;
+      const res = await fetch(url, { signal: aiAbortController.signal });
+      if (res.ok) {
+        const json = await res.json();
+        const results = Array.isArray(json.results) ? json.results : [];
+        inatMatches = results.map((t) => {
+          const tax = extractTaxonomyFromInat(t);
+          return {
+            ...tax,
+            inatId: t.id,
+            thumb: t.default_photo?.medium_url || t.default_photo?.square_url || "",
+            fullThumb: t.default_photo?.large_url || t.default_photo?.medium_url || t.default_photo?.square_url || "",
+            refSource: t.default_photo ? "iNaturalist" : "",
+            category: t.rank === "subspecies" ? "subspecies" : "species",
+            reasoning: "Live match from iNaturalist global described taxa.",
+            breedMorphDetail: aiContext.selectedTags.size ? `Selected traits: ${Array.from(aiContext.selectedTags).join(", ")}` : "",
+            source: "inat"
+          };
+        });
+      }
+    } catch (err) {
+      if (err.name === "AbortError") {
+        setAiStatus("Search cancelled.", "warn");
+        $("runClueSearchBtn").disabled = false;
+        $("cancelAiRunBtn").classList.add("hidden");
+        aiAbortController = null;
+        return;
+      }
+    } finally {
+      $("runClueSearchBtn").disabled = false;
+      $("cancelAiRunBtn").classList.add("hidden");
+      aiAbortController = null;
+    }
+
+    // Deduplicate by scientific name
+    const seen = new Set();
+    const combined = [];
+    [...localMatches, ...inatMatches].forEach((c) => {
+      const key = (c.scientificName || c.commonName).toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(c);
+      }
+    });
+
+    renderAiResults({ candidates: combined }, false);
+    setAiStatus(
+      combined.length
+        ? `Showing ${combined.length} possible matches from Local DB & iNaturalist. Add a Gemini API key for full photo vision ID.`
+        : `No matches found for "${query}". Try a broader word or add a Gemini key to analyze the photo directly.`,
+      combined.length ? "success" : "warn"
+    );
+  }
+
+  // ---------- Backup & Restore ----------
+  function refreshBackupStats() {
+    const raw = localStorage.getItem(STORAGE_KEYS.sightings) || "[]";
+    const kb = (raw.length / 1024).toFixed(1);
+    $("backupSightingCount").textContent = String(state.sightings.length);
+    $("backupStorageSize").textContent = `${kb} KB`;
+  }
+
+  function downloadJsonBackup() {
+    const payload = {
+      app: "WildSpot",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      sightings: state.sightings
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "wildspot-backup.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Backup Downloaded", "Saved wildspot-backup.json to your device.", "success");
+  }
+
+  function handleRestoreBackupFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onerror = () => showToast("Restore Failed", "Could not read the selected file.", "error");
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.sightings) ? parsed.sightings : null);
+        if (!incoming) throw new Error("Invalid backup format");
+
+        state.sightings = mergeWithPreloaded(incoming);
+        saveSightings(true);
+        lastFittedOnce = false;
+        renderAll();
+        refreshBackupStats();
+        showToast("Backup Restored", `Loaded ${state.sightings.length} sightings (starter records preserved).`, "success");
+      } catch {
+        showToast("Invalid JSON Backup", "Expected a wildspot-backup.json array or export object.", "error");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  // ---------- Lightbox & Modal Helpers ----------
+  function openModal(id) {
+    $(id).classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal(id) {
+    $(id).classList.add("hidden");
+    const anyOpen = Array.from(document.querySelectorAll(".modal-backdrop, .lightbox-backdrop"))
+      .some((el) => !el.classList.contains("hidden"));
+    if (!anyOpen) document.body.style.overflow = "";
+  }
+
+  function openLightbox(sightingId) {
+    const s = state.sightings.find((item) => item.id === sightingId);
+    if (!s || !s.photo) return;
+    $("lightboxImg").src = s.photo;
+    $("lightboxImg").alt = s.commonName;
+    $("lightboxCaption").textContent = `${s.commonName} (${s.scientificName || "unknown"}) — ${s.location} • ${formatDisplayDate(s.datetime)}`;
+    openModal("lightboxModal");
+  }
+
+  const ENCYC_CACHE_KEY = "wildspot_encyclopedia_cache_v1";
+  let encycCache = {};
+  let encycActiveKey = "";
+  let encycAbortController = null;
+  let activePageTab = "dashboard";
+
+  function loadEncycCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ENCYC_CACHE_KEY) || "{}");
+      if (raw && typeof raw === "object") encycCache = raw;
+    } catch {
+      encycCache = {};
+    }
+  }
+
+  function saveEncycCache() {
+    try {
+      localStorage.setItem(ENCYC_CACHE_KEY, JSON.stringify(encycCache));
+    } catch {
+      // ignore storage quota errors gracefully
+    }
+  }
+
+  function switchPageTab(tab) {
+    activePageTab = tab === "encyclopedia" ? "encyclopedia" : "dashboard";
+    $("tabDashboardBtn").classList.toggle("active", activePageTab === "dashboard");
+    $("tabEncyclopediaBtn").classList.toggle("active", activePageTab === "encyclopedia");
+    $("dashboardView").classList.toggle("hidden", activePageTab !== "dashboard");
+    $("encyclopediaView").classList.toggle("hidden", activePageTab !== "encyclopedia");
+
+    if (activePageTab === "dashboard" && map) {
+      setTimeout(() => map.invalidateSize(), 60);
+    } else if (activePageTab === "encyclopedia") {
+      renderEncyclopediaList();
+      if (!encycActiveKey) {
+        const list = getDiscoveredSpeciesList();
+        if (list[0]) openEncyclopediaSpecies(list[0]);
+      }
+    }
+  }
+
+  function getDiscoveredSpeciesList() {
+    const mapBySpecies = new Map();
+    state.sightings.forEach((s) => {
+      const key = (s.scientificName || s.commonName).trim().toLowerCase();
+      if (!key) return;
+      if (!mapBySpecies.has(key)) {
+        mapBySpecies.set(key, {
+          key,
+          commonName: s.commonName,
+          scientificName: s.scientificName,
+          kingdom: s.kingdom,
+          phylum: s.phylum,
+          taxClass: s.taxClass,
+          order: s.order,
+          group: s.group,
+          family: s.family,
+          genus: s.genus,
+          conservation: s.conservation,
+          photo: s.photo || "",
+          count: 0,
+          firstSeen: s.datetime,
+          lastSeen: s.datetime,
+          locations: new Set()
+        });
+      }
+      const entry = mapBySpecies.get(key);
+      entry.count++;
+      if (!entry.photo && s.photo) entry.photo = s.photo;
+      if (s.datetime && (!entry.firstSeen || s.datetime < entry.firstSeen)) entry.firstSeen = s.datetime;
+      if (s.datetime && (!entry.lastSeen || s.datetime > entry.lastSeen)) entry.lastSeen = s.datetime;
+      if (s.location) entry.locations.add(s.location);
+    });
+    return Array.from(mapBySpecies.values()).sort((a, b) => a.commonName.localeCompare(b.commonName));
+  }
+
+  function renderEncyclopediaList() {
+    const all = getDiscoveredSpeciesList();
+    $("encycSpeciesCount").textContent = String(all.length);
+    $("encycListCount").textContent = String(all.length);
+
+    const q = ($("encycSearchInput")?.value || "").trim().toLowerCase();
+    const filtered = q
+      ? all.filter((s) =>
+          s.commonName.toLowerCase().includes(q) ||
+          (s.scientificName || "").toLowerCase().includes(q) ||
+          (s.group || "").toLowerCase().includes(q) ||
+          (s.family || "").toLowerCase().includes(q)
+        )
+      : all;
+
+    const listEl = $("encycSpeciesList");
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state" style="padding:1rem;">No matching species found.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((s) => {
+      const cm = getConservationMeta(s.conservation);
+      const thumb = s.photo || getGroupIcon(s.group, s.taxClass);
+      const active = encycActiveKey === s.key ? "active" : "";
+      return `
+        <button type="button" class="encyc-species-item ${active}" data-encyc-key="${escapeHtml(s.key)}">
+          <img class="encyc-item-thumb" src="${escapeHtml(thumb)}" alt="" />
+          <div class="encyc-item-meta">
+            <div class="encyc-item-name">${escapeHtml(s.commonName)}</div>
+            <div class="encyc-item-sci">${escapeHtml(s.scientificName || s.group || "—")}</div>
+          </div>
+          <span class="badge ${cm.badgeClass}">${cm.code}</span>
+        </button>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll("[data-encyc-key]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = all.find((x) => x.key === btn.dataset.encycKey);
+        if (picked) openEncyclopediaSpecies(picked);
+      });
+    });
+  }
+
+  async function fetchWikiSummary(query) {
+    if (!query) return null;
+    try {
+      const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query.trim())}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (!json || json.type === "disambiguation" || !json.extract) return null;
+      return {
+        title: json.title || query,
+        description: json.description || "",
+        extract: json.extract || "",
+        thumbnail: json.thumbnail?.source || "",
+        url: json.content_urls?.desktop?.page || ""
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchInatEncycMeta(query) {
+    if (!query) return null;
+    try {
+      const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&per_page=1&is_active=true`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const t = json.results?.[0];
+      if (!t) return null;
+      return {
+        id: t.id,
+        observationsCount: t.observations_count || 0,
+        wikipediaUrl: t.wikipedia_url || "",
+        photo: t.default_photo?.medium_url || t.default_photo?.square_url || "",
+        taxonomy: extractTaxonomyFromInat(t)
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "") {
+    const panel = $("encycDossierPanel");
+    const cm = getConservationMeta(species.conservation || inatData?.taxonomy?.conservation || "DD");
+    const userPhoto = species.photo || "";
+    const refPhoto = wikiData?.thumbnail || inatData?.photo || getGroupIcon(species.group, species.taxClass);
+    const taxChain = [
+      species.kingdom || inatData?.taxonomy?.kingdom,
+      species.phylum || inatData?.taxonomy?.phylum,
+      species.taxClass || inatData?.taxonomy?.taxClass,
+      species.order || inatData?.taxonomy?.order,
+      species.group || inatData?.taxonomy?.group,
+      species.family || inatData?.taxonomy?.family,
+      species.genus || inatData?.taxonomy?.genus
+    ].filter(Boolean);
+
+    const photosHtml = userPhoto
+      ? `<img class="encyc-hero-img" src="${escapeHtml(userPhoto)}" alt="Your photo of ${escapeHtml(species.commonName)}" title="Your sighting photo" />
+         <img class="encyc-hero-img" src="${escapeHtml(refPhoto)}" alt="Reference photo" title="Reference photo" />`
+      : `<img class="encyc-hero-img" src="${escapeHtml(refPhoto)}" alt="${escapeHtml(species.commonName)}" />`;
+
+    const parts = [];
+    parts.push(`
+      <div class="encyc-hero">
+        <div class="encyc-hero-photos">${photosHtml}</div>
+        <div class="encyc-hero-body">
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <span class="badge ${cm.badgeClass}">${cm.code} — ${escapeHtml(cm.label)}</span>
+            ${species.count ? `<span class="mono-pill">Seen ${species.count}x</span>` : `<span class="mono-pill">Reference Lookup</span>`}
+            ${inatData?.observationsCount ? `<span class="mono-pill">${inatData.observationsCount.toLocaleString()} global obs.</span>` : ""}
+          </div>
+          <h2 class="encyc-title">${escapeHtml(aiDossier?.title || species.commonName)}</h2>
+          <div class="encyc-sci">${escapeHtml(species.scientificName || inatData?.taxonomy?.scientificName || "")}</div>
+          ${aiDossier?.tagline ? `<p class="encyc-tagline">${escapeHtml(aiDossier.tagline)}</p>` : (wikiData?.description ? `<p class="encyc-tagline">${escapeHtml(wikiData.description)}</p>` : "")}
+          ${taxChain.length ? `<div class="encyc-tax-strip">${taxChain.map((t) => `<span class="mono-inline" style="font-size:0.66rem;">${escapeHtml(t)}</span>`).join("<span>&rsaquo;</span>")}</div>` : ""}
+          <div class="encyc-hero-actions">
+            <button type="button" id="encycGenerateAiBtn" class="btn-primary btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+              <span>${aiDossier ? "Regenerate Complete Dossier (AI)" : "Generate Complete Dossier (AI)"}</span>
+            </button>
+            ${wikiData?.url ? `<a class="btn-secondary btn-sm" style="text-decoration:none;" href="${escapeHtml(wikiData.url)}" target="_blank" rel="noopener noreferrer">Wikipedia &rarr;</a>` : ""}
+            ${!species.count ? `<button type="button" id="encycLogThisBtn" class="btn-secondary btn-sm">+ Log Sighting</button>` : ""}
+          </div>
+        </div>
+      </div>
+    `);
+
+    if (loadingMsg) {
+      parts.push(`<div class="lookup-status">${escapeHtml(loadingMsg)}</div>`);
+    }
+
+    // Personal sighting stats if user has logged it
+    if (species.count > 0) {
+      const locs = Array.from(species.locations || []).slice(0, 3).join(" • ");
+      parts.push(`
+        <div class="encyc-quick-stats">
+          <div class="encyc-stat-card"><div class="encyc-stat-label">First Seen</div><div class="encyc-stat-val">${escapeHtml(formatDisplayDate(species.firstSeen))}</div></div>
+          <div class="encyc-stat-card"><div class="encyc-stat-label">Last Seen</div><div class="encyc-stat-val">${escapeHtml(formatDisplayDate(species.lastSeen))}</div></div>
+          <div class="encyc-stat-card"><div class="encyc-stat-label">Locations</div><div class="encyc-stat-val">${escapeHtml(locs || "—")}</div></div>
+        </div>
+      `);
+    }
+
+    // Live Wikipedia summary (works with zero API key!)
+    if (wikiData?.extract) {
+      parts.push(`
+        <div class="encyc-section-card">
+          <h3>Encyclopedia Overview (Wikipedia)</h3>
+          <p>${escapeHtml(wikiData.extract)}</p>
+        </div>
+      `);
+    }
+
+    // Embedded Interactive Range Map & Seasonal Migration Path
+    parts.push(`
+      <div class="encyc-section-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <h3 style="margin:0;">Range Map &amp; Seasonal Migration Path</h3>
+          <span id="encycMigBadge" class="mono-pill">Loading range data...</span>
+        </div>
+        <div id="encycMiniMap" class="encyc-mini-map"></div>
+        <div class="encyc-migration-legend">
+          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>W = Winter</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>Sp = Spring</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Su = Summer</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#fb7185"></span>F = Fall</span>
+          <span style="margin-left:auto;color:var(--text-muted);">Heatmap &copy; iNaturalist Research-Grade Obs.</span>
+        </div>
+      </div>
+    `);
+
+    // Full AI Dossier (Facts + Health + Scientific Theories & Mysteries)
+    if (aiDossier) {
+      if (aiDossier.quickFacts?.length) {
+        parts.push(`
+          <div class="encyc-quick-stats">
+            ${aiDossier.quickFacts.map((q) => `
+              <div class="encyc-stat-card">
+                <div class="encyc-stat-label">${escapeHtml(q.label)}</div>
+                <div class="encyc-stat-val">${escapeHtml(q.value)}</div>
+              </div>
+            `).join("")}
+          </div>
+        `);
+      }
+
+      if (aiDossier.sections?.length) {
+        aiDossier.sections.forEach((sec) => {
+          parts.push(`
+            <div class="encyc-section-card">
+              <h3>${escapeHtml(sec.heading)}</h3>
+              ${sec.content ? `<p>${escapeHtml(sec.content)}</p>` : ""}
+              ${Array.isArray(sec.bullets) && sec.bullets.length ? `<ul class="encyc-bullet-list">${sec.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>` : ""}
+            </div>
+          `);
+        });
+      }
+
+      if (aiDossier.theoriesAndMysteries?.length) {
+        parts.push(`
+          <div class="encyc-section-card">
+            <h3>Scientific Theories, Debates &amp; Open Mysteries</h3>
+            <div class="encyc-theory-grid">
+              ${aiDossier.theoriesAndMysteries.map((th) => `
+                <div class="encyc-theory-card">
+                  <div class="encyc-theory-top">
+                    <div class="encyc-theory-title">${escapeHtml(th.title)}</div>
+                    <span class="badge badge-sign">${escapeHtml(th.status || "Hypothesis")}</span>
+                  </div>
+                  <p>${escapeHtml(th.summary)}</p>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `);
+      }
+
+      if (aiDossier.surprisingFacts?.length) {
+        parts.push(`
+          <div class="encyc-section-card">
+            <h3>Notable &amp; Surprising Facts</h3>
+            <ul class="encyc-bullet-list">${aiDossier.surprisingFacts.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>
+          </div>
+        `);
+      }
+
+      if (aiDossier.lookAlikes?.length) {
+        parts.push(`
+          <div class="encyc-section-card">
+            <h3>Key Look-Alikes</h3>
+            <ul class="encyc-bullet-list">${aiDossier.lookAlikes.map((la) => `<li><strong>${escapeHtml(la.name)}:</strong> ${escapeHtml(la.howToDistinguish)}</li>`).join("")}</ul>
+          </div>
+        `);
+      }
+
+      parts.push(`<div class="ai-health-disclaimer">AI-compiled dossier (${escapeHtml(aiDossier.model || "")}) cached locally. Scientific theories and hypotheses represent current research discussions and may evolve over time.</div>`);
+    } else if (!loadingMsg) {
+      parts.push(`
+        <div class="encyc-section-card" style="border-style:dashed;">
+          <h3>Unlock All Known Facts, Health Guide &amp; Scientific Theories</h3>
+          <p>Click <strong>Generate Complete Dossier (AI)</strong> above (uses your saved Gemini key in Smart AI ID) to compile evolutionary history, breeds/morphs, diet, lifespan, diseases &amp; care needs, look-alikes, and active scientific theories — cached locally so it opens instantly next time.</p>
+        </div>
+      `);
+    }
+
+    panel.innerHTML = parts.join("");
+
+    const genBtn = $("encycGenerateAiBtn");
+    if (genBtn) {
+      genBtn.addEventListener("click", async () => {
+        if (!AI || !AI.getApiKey()) {
+          openAiModal({ sourceMode: "standalone", hint: species.commonName });
+          $("aiSettingsPanel").classList.remove("hidden");
+          $("toggleAiSettingsBtn").textContent = "Hide Settings";
+          setAiStatus("Paste your Gemini API key above, save it, then click Generate Complete Dossier in the Encyclopedia tab.", "warn");
+          return;
+        }
+        if (encycAbortController) encycAbortController.abort();
+        encycAbortController = new AbortController();
+        renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Compiling complete encyclopedia dossier with ${AI.getModel()} (facts, health & scientific theories)...`);
+        try {
+          const dossier = await AI.generateEncyclopediaDossier({
+            commonName: species.commonName,
+            scientificName: species.scientificName || inatData?.taxonomy?.scientificName || "",
+            taxonomy: {
+              kingdom: species.kingdom || inatData?.taxonomy?.kingdom,
+              phylum: species.phylum || inatData?.taxonomy?.phylum,
+              taxClass: species.taxClass || inatData?.taxonomy?.taxClass,
+              order: species.order || inatData?.taxonomy?.order,
+              group: species.group || inatData?.taxonomy?.group,
+              family: species.family || inatData?.taxonomy?.family,
+              genus: species.genus || inatData?.taxonomy?.genus
+            },
+            location: species.locations ? Array.from(species.locations)[0] : "",
+            apiKey: AI.getApiKey(),
+            model: AI.getModel(),
+            signal: encycAbortController.signal,
+            onProgress: (msg) => renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, msg)
+          });
+          encycCache[species.key] = dossier;
+          saveEncycCache();
+          renderEncyclopediaDossier(species, wikiData, inatData, dossier, "");
+          showToast("Dossier Ready", `Saved full encyclopedia entry for ${species.commonName}.`, "success");
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Error: ${err.message}`);
+          }
+        } finally {
+          encycAbortController = null;
+        }
+      });
+    }
+
+    const logBtn = $("encycLogThisBtn");
+    if (logBtn) {
+      logBtn.addEventListener("click", () => {
+        openLogModalWithPrefill({
+          commonName: species.commonName,
+          scientificName: species.scientificName || inatData?.taxonomy?.scientificName || "",
+          ...(inatData?.taxonomy || {})
+        }, true);
+      });
+    }
+
+    // Hydrate embedded mini Range & Migration Map
+    initEncycMiniMap(species, inatData?.id || null);
+  }
+
+  async function initEncycMiniMap(species, knownTaxonId) {
+    const container = $("encycMiniMap");
+    const badge = $("encycMigBadge");
+    if (!container || typeof window.L === "undefined" || !ECO) return;
+
+    if (encycMiniMap) {
+      try { encycMiniMap.remove(); } catch { /* ignore */ }
+      encycMiniMap = null;
+    }
+
+    const mm = L.map(container, { center: [30.2455, -85.6483], zoom: 4 });
+    encycMiniMap = mm;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 18,
+      className: "dark-osm-tiles"
+    }).addTo(mm);
+
+    setTimeout(() => { if (encycMiniMap === mm) mm.invalidateSize(); }, 80);
+
+    let taxonId = knownTaxonId;
+    if (!taxonId) {
+      const resolved = await ECO.resolveTaxonId(species.scientificName, species.commonName);
+      taxonId = resolved?.id || null;
+    }
+    if (encycMiniMap !== mm) return;
+    if (!taxonId) {
+      if (badge) badge.textContent = "Range unavailable";
+      return;
+    }
+
+    L.tileLayer(ECO.getRangeTileUrl(taxonId, "orange"), { opacity: 0.72, maxZoom: 18 }).addTo(mm);
+
+    const mig = await ECO.computeSeasonalMigration(taxonId);
+    if (encycMiniMap !== mm) return;
+    if (mig && mig.centroids.length) {
+      const pts = mig.centroids.map((c) => [c.lat, c.lng]);
+      if (pts.length >= 2) {
+        L.polyline([...pts, pts[0]], { color: "#38bdf8", weight: 2.2, dashArray: "6 5", opacity: 0.9 }).addTo(mm);
+      }
+      mig.centroids.forEach((c) => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="season-marker-dot" style="background:${c.color};width:22px;height:22px;font-size:0.6rem;">${c.short}</div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        L.marker([c.lat, c.lng], { icon }).bindPopup(`${escapeHtml(c.label)} (${c.totalResults.toLocaleString()} obs.)`).addTo(mm);
+      });
+      if (pts.length >= 1) mm.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 6 });
+      if (badge) badge.textContent = `${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi)`;
+    } else if (badge) {
+      badge.textContent = "Global Range Active";
+    }
+  }
+
+  async function openEncyclopediaSpecies(species) {
+    encycActiveKey = species.key;
+    renderEncyclopediaList();
+
+    const cachedDossier = encycCache[species.key] || null;
+    renderEncyclopediaDossier(species, null, null, cachedDossier, "Loading live Wikipedia & iNaturalist facts...");
+
+    const sciQuery = species.scientificName || "";
+    const sciParts = sciQuery.trim().split(/\s+/);
+    const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
+    const [wikiBySci, inatData] = await Promise.all([
+      sciQuery ? fetchWikiSummary(sciQuery) : Promise.resolve(null),
+      fetchInatEncycMeta(sciQuery || species.commonName)
+    ]);
+
+    let wikiData = wikiBySci;
+    if (!wikiData && parentBinomial) {
+      wikiData = await fetchWikiSummary(parentBinomial);
+    }
+    if (!wikiData && inatData?.wikipediaUrl) {
+      const slug = inatData.wikipediaUrl.split("/wiki/")[1];
+      if (slug) wikiData = await fetchWikiSummary(decodeURIComponent(slug));
+    }
+    if (!wikiData && species.commonName) {
+      wikiData = await fetchWikiSummary(species.commonName);
+    }
+
+    if (encycActiveKey === species.key) {
+      renderEncyclopediaDossier(species, wikiData, inatData, cachedDossier, "");
+    }
+  }
+
+  function openEncyclopediaForSighting(id) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    const all = getDiscoveredSpeciesList();
+    const key = (s.scientificName || s.commonName).trim().toLowerCase();
+    const entry = all.find((x) => x.key === key) || {
+      key, ...s, count: 1, firstSeen: s.datetime, lastSeen: s.datetime, locations: new Set([s.location])
+    };
+    switchPageTab("encyclopedia");
+    openEncyclopediaSpecies(entry);
+  }
+
+  async function openEncyclopediaBySearch() {
+    const q = $("encycAnyInput").value.trim();
+    if (!q) return;
+    const entry = {
+      key: q.toLowerCase(),
+      commonName: q,
+      scientificName: "",
+      conservation: "DD",
+      count: 0,
+      locations: new Set()
+    };
+    switchPageTab("encyclopedia");
+    openEncyclopediaSpecies(entry);
+  }
+
+  // ---------- Master Render ----------
+  function renderFeedAndMap() {
+    const filtered = getFilteredSightings();
+    renderFeed(filtered);
+
+    populateMapFilterControls(filtered);
+    const { items: mapItems, hiddenOld } = applyMapFilters(filtered);
+    const hiddenBadge = $("mapHiddenOldBadge");
+    if (hiddenOld > 0) {
+      hiddenBadge.textContent = `${hiddenOld} older hidden`;
+      hiddenBadge.classList.remove("hidden");
+    } else {
+      hiddenBadge.classList.add("hidden");
+    }
+
+    renderMapPins(mapItems);
+  }
+
+  function renderAll() {
+    const badges = computeFirstDiscoveryBadges();
+    renderKPIs(badges);
+    renderTaxonomySidebar();
+    populateRangeSpeciesSelect();
+    renderFeedAndMap();
+    const uniqueCount = getDiscoveredSpeciesList().length;
+    if ($("encycSpeciesCount")) $("encycSpeciesCount").textContent = String(uniqueCount);
+    if (activePageTab === "encyclopedia") renderEncyclopediaList();
+  }
+
+  // ---------- Event Wiring ----------
+  function bindEvents() {
+    // Primary page tabs (Dashboard | Encyclopedia)
+    $("tabDashboardBtn").addEventListener("click", () => switchPageTab("dashboard"));
+    $("tabEncyclopediaBtn").addEventListener("click", () => switchPageTab("encyclopedia"));
+    $("encycSearchInput").addEventListener("input", renderEncyclopediaList);
+    $("encycAnyBtn").addEventListener("click", openEncyclopediaBySearch);
+    $("encycAnyInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        openEncyclopediaBySearch();
+      }
+    });
+
+    // Header search
+    const searchInput = $("globalSearchInput");
+    searchInput.addEventListener("input", handleGlobalSearchInput);
+    searchInput.addEventListener("focus", () => {
+      if (!$("globalSearchDropdown").innerHTML.trim() || !searchInput.value.trim()) {
+        renderSearchDropdown(searchInput.value, searchLocalDb(searchInput.value), [], false, false);
+      } else {
+        $("globalSearchDropdown").classList.remove("hidden");
+        searchInput.setAttribute("aria-expanded", "true");
+      }
+    });
+    $("globalSearchClear").addEventListener("click", () => {
+      searchInput.value = "";
+      $("globalSearchClear").classList.add("hidden");
+      closeSearchDropdown();
+      searchInput.focus();
+    });
+    document.addEventListener("click", (e) => {
+      if (!$("globalSearchWrap").contains(e.target)) {
+        closeSearchDropdown();
+      }
+    });
+
+    // Header buttons
+    $("openLogModalBtn").addEventListener("click", openLogModalNew);
+    $("openTrophiesBtn").addEventListener("click", () => {
+      renderTrophyCase();
+      openModal("trophyModal");
+    });
+    $("sidebarTrophiesLink").addEventListener("click", () => {
+      renderTrophyCase();
+      openModal("trophyModal");
+    });
+    $("openBackupBtn").addEventListener("click", () => {
+      refreshBackupStats();
+      openModal("backupModal");
+    });
+    $("installAppBtn").addEventListener("click", handleInstallButtonClick);
+    $("nativeInstallBtn").addEventListener("click", triggerNativeInstall);
+    $("backupStatusPill").addEventListener("click", () => {
+      refreshBackupStats();
+      openModal("backupModal");
+    });
+    $("openAlertsBtn").addEventListener("click", () => {
+      state.unreadAlerts = 0;
+      updateAlertBadge();
+      renderAlertsModal();
+      openModal("alertsModal");
+    });
+
+    // Map controls
+    $("fitAllPinsBtn").addEventListener("click", () => fitMapToBounds());
+    $("cancelDragPinBtn").addEventListener("click", cancelInlinePinDrag);
+    $("saveDragPinBtn").addEventListener("click", saveInlinePinDrag);
+    $("mapApiKeyInput").addEventListener("change", (e) => {
+      try {
+        localStorage.setItem(STORAGE_KEYS.mapKey, e.target.value.trim());
+        showToast("Map Key Saved", "Stored locally for future custom tile providers. Default map needs no key.", "info");
+      } catch {
+        // ignore
+      }
+    });
+
+    // Map taxonomic filters & custom deadline cutoff
+    document.querySelectorAll("[data-map-rank]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        state.mapFilters[sel.dataset.mapRank] = sel.value;
+        saveMapFilters();
+        renderFeedAndMap();
+        if (sel.value !== "all") fitMapToBounds();
+      });
+    });
+
+    $("mapDeadlinePreset").addEventListener("change", (e) => {
+      const val = e.target.value;
+      state.mapFilters.deadlinePreset = val;
+      if (val === "custom" && !state.mapFilters.deadlineDate) {
+        const d = new Date(Date.now() - 30 * 86400000);
+        const pad = (n) => String(n).padStart(2, "0");
+        state.mapFilters.deadlineDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      }
+      saveMapFilters();
+      renderFeedAndMap();
+    });
+
+    $("mapDeadlineDate").addEventListener("change", (e) => {
+      state.mapFilters.deadlinePreset = "custom";
+      state.mapFilters.deadlineDate = e.target.value;
+      saveMapFilters();
+      renderFeedAndMap();
+    });
+
+    $("mapPinSort").addEventListener("change", (e) => {
+      state.mapFilters.pinSort = e.target.value;
+      saveMapFilters();
+      renderFeedAndMap();
+    });
+
+    $("resetMapFiltersBtn").addEventListener("click", resetMapFilters);
+
+    // Range Map & Migration Path overlay controls
+    $("mapRangeSpeciesSelect").addEventListener("change", (e) => {
+      ecoSelectedSpeciesKey = e.target.value;
+      if (ecoSelectedSpeciesKey && !rangeLayerEnabled && !migrationLayerEnabled) {
+        rangeLayerEnabled = true;
+        migrationLayerEnabled = true;
+      }
+      renderEcoMapOverlays(Boolean(ecoSelectedSpeciesKey));
+    });
+    $("toggleRangeLayerBtn").addEventListener("click", () => {
+      if (!ecoSelectedSpeciesKey) {
+        const list = getDiscoveredSpeciesList();
+        if (list[0]) {
+          ecoSelectedSpeciesKey = list[0].key;
+          $("mapRangeSpeciesSelect").value = ecoSelectedSpeciesKey;
+        }
+      }
+      rangeLayerEnabled = !rangeLayerEnabled;
+      renderEcoMapOverlays(rangeLayerEnabled);
+    });
+    $("toggleMigrationLayerBtn").addEventListener("click", () => {
+      if (!ecoSelectedSpeciesKey) {
+        const list = getDiscoveredSpeciesList();
+        if (list[0]) {
+          ecoSelectedSpeciesKey = list[0].key;
+          $("mapRangeSpeciesSelect").value = ecoSelectedSpeciesKey;
+        }
+      }
+      migrationLayerEnabled = !migrationLayerEnabled;
+      renderEcoMapOverlays(migrationLayerEnabled);
+    });
+
+    // Taxonomy rank tabs
+    $("taxonomyRankTabs").querySelectorAll(".rank-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        $("taxonomyRankTabs").querySelectorAll(".rank-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        state.taxonomyRankTab = tab.dataset.rank;
+        renderTaxonomySidebar();
+      });
+    });
+
+    // Trophy rank tabs
+    $("trophyRankTabs").querySelectorAll(".rank-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        $("trophyRankTabs").querySelectorAll(".rank-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        state.trophyRankTab = tab.dataset.trophyRank;
+        renderTrophyCase();
+      });
+    });
+
+    // Feed view toggle
+    $("viewCardsBtn").addEventListener("click", () => {
+      state.viewMode = "cards";
+      $("viewCardsBtn").classList.add("active");
+      $("viewTableBtn").classList.remove("active");
+      renderFeed(getFilteredSightings());
+    });
+    $("viewTableBtn").addEventListener("click", () => {
+      state.viewMode = "table";
+      $("viewTableBtn").classList.add("active");
+      $("viewCardsBtn").classList.remove("active");
+      renderFeed(getFilteredSightings());
+    });
+
+    // Feed toolbar filters
+    $("feedSearchInput").addEventListener("input", renderFeedAndMap);
+    $("filterCondition").addEventListener("change", renderFeedAndMap);
+    $("filterConservation").addEventListener("change", renderFeedAndMap);
+    $("filterStatus").addEventListener("change", renderFeedAndMap);
+    $("filterRarity").addEventListener("change", renderFeedAndMap);
+    $("feedSortSelect").addEventListener("change", renderFeedAndMap);
+    $("recalcRarityBtn").addEventListener("click", () => refreshAllRarityRankings(true));
+    $("activeTaxonChip").addEventListener("click", () => {
+      state.selectedTaxonFilter = null;
+      renderTaxonomySidebar();
+      renderFeedAndMap();
+    });
+    $("clearFiltersBtn").addEventListener("click", () => {
+      $("feedSearchInput").value = "";
+      $("filterCondition").value = "all";
+      $("filterConservation").value = "all";
+      $("filterStatus").value = "all";
+      $("filterRarity").value = "all";
+      $("feedSortSelect").value = "newest";
+      state.selectedTaxonFilter = null;
+      renderTaxonomySidebar();
+      renderFeedAndMap();
+    });
+
+    // Sighting form submit & non-aggressive Enter/blur auto-fill
+    $("sightingForm").addEventListener("submit", handleSightingSubmit);
+
+    const commonInput = $("inputCommonName");
+    const sciInput = $("inputScientificName");
+    let lastEnterAt = 0;
+
+    const handleSpeciesEnter = (source, e) => {
+      if (e.key === "Enter" || e.keyCode === 13) {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastEnterAt > 250) {
+          lastEnterAt = now;
+          runManualSpeciesLookup(source, true);
+        }
+      }
+    };
+
+    commonInput.addEventListener("keydown", (e) => handleSpeciesEnter("common", e));
+    commonInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) e.preventDefault();
+    });
+    commonInput.addEventListener("change", () => runManualSpeciesLookup("common", false));
+
+    sciInput.addEventListener("keydown", (e) => handleSpeciesEnter("sci", e));
+    sciInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) e.preventDefault();
+    });
+    sciInput.addEventListener("change", () => runManualSpeciesLookup("sci", false));
+
+    $("sightingForm").addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.keyCode === 13) && (e.target === commonInput || e.target === sciInput)) {
+        e.preventDefault();
+      }
+    });
+
+    // Sync condition dropdown <-> pills
+    $("inputCondition").addEventListener("change", (e) => setConditionValue(e.target.value));
+
+    // Manual override indicator on conservation dropdown
+    $("inputConservation").addEventListener("change", () => {
+      if (state.autoScoredRank) {
+        setAutoScoredBadge("manual");
+      }
+    });
+
+    // Photo upload & remove
+    $("inputPhotoFile").addEventListener("change", handlePhotoUpload);
+    $("gpsOnlyFileInput").addEventListener("change", handleGpsOnlyUpload);
+    $("removePhotoBtn").addEventListener("click", () => {
+      setPhotoPreview("");
+      $("exifStatusMsg").classList.add("hidden");
+    });
+
+    // Exact GPS coordinates & interactive pin picker
+    $("togglePinPickerBtn").addEventListener("click", () => {
+      if ($("pinPickerWrap").classList.contains("hidden")) showPinPicker();
+      else hidePinPicker();
+    });
+    $("useMyGpsBtn").addEventListener("click", useDeviceGps);
+    $("clearCoordsBtn").addEventListener("click", () => clearFormCoords(true));
+    const handleSmartCoordPaste = (rawValue) => {
+      const parsed = parseCoordsString(rawValue);
+      if (parsed) {
+        setFormCoords(parsed[0], parsed[1], "manual", true);
+        showToast("Coordinates Parsed", `Set exact spot to ${parsed[0].toFixed(6)}, ${parsed[1].toFixed(6)}.`, "info");
+        return true;
+      }
+      return false;
+    };
+    const onManualCoordInput = (e) => {
+      if (e?.target?.value && handleSmartCoordPaste(e.target.value)) return;
+      const lat = $("inputLat").value.trim();
+      const lng = $("inputLng").value.trim();
+      if (hasValidCoords(lat, lng)) {
+        state.currentCoordSource = "manual";
+        updateCoordSourceBadge();
+        if (pinPickerMap) {
+          setFormCoords(Number(lat), Number(lng), "manual", true);
+        }
+      } else {
+        updateCoordSourceBadge();
+      }
+    };
+    $("inputLat").addEventListener("change", onManualCoordInput);
+    $("inputLng").addEventListener("change", onManualCoordInput);
+    $("inputLat").addEventListener("paste", (e) => {
+      const text = e.clipboardData?.getData("text") || "";
+      if (parseCoordsString(text)) {
+        e.preventDefault();
+        handleSmartCoordPaste(text);
+      }
+    });
+    $("inputLng").addEventListener("paste", (e) => {
+      const text = e.clipboardData?.getData("text") || "";
+      if (parseCoordsString(text)) {
+        e.preventDefault();
+        handleSmartCoordPaste(text);
+      }
+    });
+
+    // Smart AI Identification modal events
+    $("openAiIdBtn").addEventListener("click", () => openAiModal({ sourceMode: "standalone" }));
+    $("openAiFromLogBtn").addEventListener("click", openAiModalFromLogForm);
+    $("toggleAiSettingsBtn").addEventListener("click", () => {
+      const panel = $("aiSettingsPanel");
+      const hidden = panel.classList.toggle("hidden");
+      $("toggleAiSettingsBtn").textContent = hidden ? "Configure Key" : "Hide Settings";
+    });
+    $("saveAiKeyBtn").addEventListener("click", () => {
+      if (!AI) return;
+      AI.saveApiKey($("aiApiKeyInput").value);
+      AI.saveModel($("aiModelSelect").value);
+      updateAiKeyStatusUI();
+      showToast("AI Settings Saved", AI.getApiKey() ? "Gemini Vision key saved locally." : "API key cleared.", "success");
+      if (AI.getApiKey()) refreshLiveAiModels();
+    });
+    $("refreshAiModelsBtn").addEventListener("click", refreshLiveAiModels);
+    $("clearAiKeyBtn").addEventListener("click", () => {
+      if (!AI) return;
+      AI.saveApiKey("");
+      updateAiKeyStatusUI();
+      showToast("API Key Cleared", "Switched back to No-Key Clue Search mode.", "info");
+    });
+    $("aiModelSelect").addEventListener("change", (e) => {
+      if (AI) AI.saveModel(e.target.value);
+    });
+    $("aiPhotoFileInput").addEventListener("change", handleAiPhotoFileChange);
+    $("runAiVisionBtn").addEventListener("click", runAiVisionAnalysis);
+    $("runClueSearchBtn").addEventListener("click", runAiClueSearch);
+    $("aiHintInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (AI && AI.getApiKey() && aiContext.photoDataUrl) runAiVisionAnalysis();
+        else runAiClueSearch();
+      }
+    });
+    $("cancelAiRunBtn").addEventListener("click", () => {
+      if (aiAbortController) aiAbortController.abort();
+    });
+
+    // Backup & Restore
+    $("downloadBackupBtn").addEventListener("click", downloadJsonBackup);
+    $("restoreBackupInput").addEventListener("change", handleRestoreBackupFile);
+
+    // Alerts modal controls
+    $("alertsMasterToggle").addEventListener("change", (e) => {
+      state.alertPrefs.enabled = e.target.checked;
+      saveAlertPrefs();
+    });
+    $("alertsAllOnBtn").addEventListener("click", () => {
+      Object.keys(CONSERVATION_META).forEach((k) => { state.alertPrefs.rankings[k] = true; });
+      saveAlertPrefs();
+      renderAlertsModal();
+    });
+    $("alertsAllOffBtn").addEventListener("click", () => {
+      Object.keys(CONSERVATION_META).forEach((k) => { state.alertPrefs.rankings[k] = false; });
+      saveAlertPrefs();
+      renderAlertsModal();
+    });
+    $("simulateAlertBtn").addEventListener("click", simulateNearbySighting);
+
+    // Close modals via buttons or backdrop click
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeModal(backdrop.id);
+      });
+    });
+
+    // Lightbox close
+    $("lightboxCloseBtn").addEventListener("click", () => closeModal("lightboxModal"));
+    $("lightboxModal").addEventListener("click", (e) => {
+      if (e.target === $("lightboxModal")) closeModal("lightboxModal");
+    });
+
+    // Global Escape key
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (!$("lightboxModal").classList.contains("hidden")) closeModal("lightboxModal");
+      else if (!$("installModal").classList.contains("hidden")) closeModal("installModal");
+      else if (!$("aiIdModal").classList.contains("hidden")) closeModal("aiIdModal");
+      else if (!$("logModal").classList.contains("hidden")) closeModal("logModal");
+      else if (!$("trophyModal").classList.contains("hidden")) closeModal("trophyModal");
+      else if (!$("backupModal").classList.contains("hidden")) closeModal("backupModal");
+      else if (!$("alertsModal").classList.contains("hidden")) closeModal("alertsModal");
+      else closeSearchDropdown();
+    });
+  }
+
+  // ---------- PWA Install & Offline Service Worker ----------
+  let deferredInstallPrompt = null;
+
+  function isStandaloneApp() {
+    return window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+  }
+
+  function updateInstallModalUI() {
+    const title = $("installStatusTitle");
+    const desc = $("installStatusDesc");
+    const nativeBtn = $("nativeInstallBtn");
+    if (!title || !desc || !nativeBtn) return;
+
+    if (isStandaloneApp()) {
+      title.textContent = "Already Installed";
+      desc.textContent = "WildSpot is running in standalone app mode right now.";
+      nativeBtn.classList.add("hidden");
+    } else if (deferredInstallPrompt) {
+      title.textContent = "Ready for 1-Click Install";
+      desc.textContent = "Click Install Now to add WildSpot directly to your taskbar or home screen.";
+      nativeBtn.classList.remove("hidden");
+    } else {
+      title.textContent = "Install via Browser Menu";
+      desc.textContent = "Follow the quick 2-step guide below for Windows, iPhone/iPad, or Android.";
+      nativeBtn.classList.add("hidden");
+    }
+  }
+
+  async function triggerNativeInstall() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    updateInstallModalUI();
+    if (choice?.outcome === "accepted") {
+      closeModal("installModal");
+      showToast("App Installed!", "WildSpot has been added to your device. Pin it to your taskbar or home screen anytime.", "success");
+    }
+  }
+
+  function handleInstallButtonClick() {
+    updateInstallModalUI();
+    openModal("installModal");
+  }
+
+  function initPwa() {
+    if (isStandaloneApp()) {
+      $("installAppBtn")?.classList.add("hidden");
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallModalUI();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      $("installAppBtn")?.classList.add("hidden");
+      showToast("WildSpot Installed", "You can now launch WildSpot right from your taskbar or home screen.", "success");
+    });
+
+    if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        // Non-fatal if offline or unsupported
+      });
+    }
+  }
+
+  // ---------- Initialize App ----------
+  function init() {
+    buildConditionPills();
+    buildAiTraitTags();
+    loadEncycCache();
+    loadAllStorage();
+    updateAiKeyStatusUI();
+    initMap();
+    bindEvents();
+    renderAll();
+    updateAlertBadge();
+    initPwa();
+    // Automatically compute contextual rarity rankings for any existing un-scored sightings
+    setTimeout(() => refreshAllRarityRankings(false), 350);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
