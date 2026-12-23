@@ -1,0 +1,662 @@
+/* ==========================================================================
+   WildSpot — Smart AI Identification Engine (Gemini Vision + No-Key Clue Search)
+   ========================================================================== */
+
+window.WILDSPOT_AI = (() => {
+  "use strict";
+
+  const AI_KEY_STORAGE = "wildspot_ai_key_v1";
+  const AI_MODEL_STORAGE = "wildspot_ai_model_v1";
+  const AI_LIVE_MODELS_STORAGE = "wildspot_ai_live_models_v1";
+  const DEFAULT_MODEL = "gemini-flash-latest";
+
+  const DEFAULT_MODELS = [
+    { id: "gemini-flash-latest", label: "Gemini Flash Latest (Auto-updated, Fast)" },
+    { id: "gemini-pro-latest", label: "Gemini Pro Latest (Deep Morph / Breed ID)" },
+    { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+    { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" }
+  ];
+
+  const LEGACY_MODEL_MAP = {
+    "gemini-2.5-flash": "gemini-flash-latest",
+    "gemini-2.5-pro": "gemini-pro-latest",
+    "gemini-2.5-flash-preview": "gemini-flash-latest",
+    "gemini-2.0-flash": "gemini-flash-latest",
+    "gemini-1.5-flash": "gemini-flash-latest",
+    "gemini-1.5-pro": "gemini-pro-latest"
+  };
+
+  const VALID_CONDITIONS = new Set([
+    "alive", "tracks", "scat", "shed", "eggs", "antlers", "remains", "feather", "deceased", "other_sign"
+  ]);
+  const VALID_CONSERVATION = new Set(["CR", "EN", "VU", "NT", "LC", "INV", "DD"]);
+  const VALID_ORIGINS = new Set(["wild", "domestic"]);
+  const VALID_STATUSES = new Set(["native", "invasive", "domestic"]);
+
+  const TRAIT_HINT_TAGS = [
+    "Adult",
+    "Juvenile / Young",
+    "Larva / Nymph",
+    "Male",
+    "Female",
+    "Breed / Domestic",
+    "Subspecies",
+    "Color Morph",
+    "Breeding Plumage",
+    "Melanistic / Dark",
+    "Leucistic / Pale",
+    "Tracks / Scat",
+    "Feather / Shed",
+    "Shell / Bone"
+  ];
+
+  function getApiKey() {
+    try {
+      return (localStorage.getItem(AI_KEY_STORAGE) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  function saveApiKey(key) {
+    try {
+      const clean = String(key || "").trim();
+      if (clean) localStorage.setItem(AI_KEY_STORAGE, clean);
+      else localStorage.removeItem(AI_KEY_STORAGE);
+    } catch {
+      // ignore
+    }
+  }
+
+  function getModel() {
+    try {
+      const saved = (localStorage.getItem(AI_MODEL_STORAGE) || "").trim();
+      if (!saved) return DEFAULT_MODEL;
+      if (LEGACY_MODEL_MAP[saved]) {
+        const migrated = LEGACY_MODEL_MAP[saved];
+        localStorage.setItem(AI_MODEL_STORAGE, migrated);
+        return migrated;
+      }
+      return saved;
+    } catch {
+      return DEFAULT_MODEL;
+    }
+  }
+
+  function saveModel(model) {
+    try {
+      localStorage.setItem(AI_MODEL_STORAGE, model || DEFAULT_MODEL);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchAvailableModels(apiKey) {
+    const key = String(apiKey || getApiKey()).trim();
+    if (!key) throw new Error("Enter a Gemini API key first to load your live model list.");
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    if (!res.ok) {
+      let msg = `Could not fetch models (HTTP ${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.error?.message) msg = err.error.message;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+
+    const json = await res.json();
+    const list = Array.isArray(json.models) ? json.models : [];
+    const excludedRe = /embedding|imagen|veo|lyria|tts|audio-only|whisper|aqa/i;
+
+    const liveModels = list
+      .filter((m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes("generateContent") &&
+        /^models\/gemini/i.test(m.name || "") &&
+        !excludedRe.test(m.name || "")
+      )
+      .map((m) => {
+        const id = String(m.name).replace(/^models\//, "");
+        return {
+          id,
+          label: m.displayName ? `${m.displayName} (${id})` : id
+        };
+      })
+      .sort((a, b) => {
+        // Keep latest aliases first, then newest versions first
+        const aAlias = a.id.includes("latest") ? 0 : 1;
+        const bAlias = b.id.includes("latest") ? 0 : 1;
+        if (aAlias !== bAlias) return aAlias - bAlias;
+        return b.id.localeCompare(a.id);
+      });
+
+    const resultModels = liveModels.length ? liveModels : DEFAULT_MODELS;
+    try {
+      localStorage.setItem(AI_LIVE_MODELS_STORAGE, JSON.stringify(resultModels));
+    } catch {
+      // ignore
+    }
+    return resultModels;
+  }
+
+  function getFallbackModelQueue(primaryModel) {
+    const queue = [];
+    const seen = new Set();
+    const push = (id) => {
+      const clean = String(id || "").trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      queue.push(clean);
+    };
+
+    // 1. User's selected model first
+    push(primaryModel || getModel() || DEFAULT_MODEL);
+
+    // 2. Built-in modern diverse fallbacks (Flash, Flash-Lite, Pro aliases)
+    [
+      "gemini-flash-latest",
+      "gemini-flash-lite-latest",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-pro-preview",
+      "gemini-pro-latest"
+    ].forEach(push);
+
+    // 3. Cached live models enabled on the user's exact API key
+    try {
+      const cached = JSON.parse(localStorage.getItem(AI_LIVE_MODELS_STORAGE) || "[]");
+      if (Array.isArray(cached)) {
+        cached.forEach((m) => {
+          if (m && m.id && !/live|audio|tts|image-generation/i.test(m.id)) {
+            push(m.id);
+          }
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    return queue.slice(0, 6);
+  }
+
+  function isRetryableModelError(status, msg) {
+    if ([404, 429, 500, 502, 503, 504].includes(status)) return true;
+    return /high demand|overloaded|unavailable|try again|capacity|rate.?limit|quota|not found|no longer available|deprecated/i.test(String(msg || ""));
+  }
+
+  function abortableDelay(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        reject(err);
+        return;
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        reject(err);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async function callGeminiWithFallback({ key, primaryModel, bodyObj, signal, onProgress }) {
+    const queue = getFallbackModelQueue(primaryModel);
+    const errors = [];
+
+    for (let i = 0; i < queue.length; i++) {
+      const candidateModel = queue[i];
+      if (i > 0 && typeof onProgress === "function") {
+        onProgress(`Previous model is busy — automatically trying ${candidateModel} (${i + 1}/${queue.length})...`);
+      }
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify(bodyObj)
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        return { json, usedModel: candidateModel, usedFallback: i > 0 };
+      }
+
+      let errMsg = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error?.message) errMsg = errJson.error.message;
+      } catch {
+        // keep HTTP status
+      }
+
+      // Bad API key or auth error: stop immediately
+      if (res.status === 401 || res.status === 403 || /api key not valid|invalid api key/i.test(errMsg)) {
+        throw new Error(errMsg);
+      }
+
+      errors.push(`${candidateModel}: ${errMsg}`);
+
+      if (!isRetryableModelError(res.status, errMsg) || i === queue.length - 1) {
+        break;
+      }
+
+      await abortableDelay(850, signal);
+    }
+
+    throw new Error(`All tried models are currently busy or unavailable. (${errors[0] || "Try again in a moment."}) Click "Refresh Live List" in Configure Key to load alternate models for your key.`);
+  }
+
+  function parseDataUrl(dataUrl) {
+    const m = String(dataUrl || "").match(/^data:([^;]+);base64,(.+)$/);
+    if (!m) return null;
+    return { mimeType: m[1], base64: m[2] };
+  }
+
+  function stripCodeFences(text) {
+    return String(text || "")
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+  }
+
+  function normalizeCandidate(raw) {
+    const c = raw && typeof raw === "object" ? raw : {};
+    const confNum = Number(c.confidence);
+    const confidence = Number.isFinite(confNum)
+      ? Math.max(0, Math.min(100, Math.round(confNum)))
+      : 50;
+
+    const categoryRaw = String(c.category || "species").toLowerCase();
+    const category = ["species", "subspecies", "breed", "morph"].includes(categoryRaw)
+      ? categoryRaw
+      : "species";
+
+    const origin = VALID_ORIGINS.has(String(c.origin || "").toLowerCase())
+      ? String(c.origin).toLowerCase()
+      : "wild";
+
+    const status = VALID_STATUSES.has(String(c.status || "").toLowerCase())
+      ? String(c.status).toLowerCase()
+      : (origin === "domestic" ? "domestic" : "native");
+
+    const cons = String(c.conservation || "DD").toUpperCase();
+    const conservation = VALID_CONSERVATION.has(cons) ? cons : "DD";
+
+    return {
+      commonName: String(c.commonName || "Unknown").trim(),
+      scientificName: String(c.scientificName || "").trim(),
+      confidence,
+      category,
+      breedMorphDetail: String(c.breedMorphDetail || "").trim(),
+      reasoning: String(c.reasoning || "").trim(),
+      origin,
+      status,
+      conservation,
+      kingdom: String(c.kingdom || "").trim(),
+      phylum: String(c.phylum || "").trim(),
+      taxClass: String(c.taxClass || "").trim(),
+      order: String(c.order || "").trim(),
+      group: String(c.group || "").trim(),
+      family: String(c.family || "").trim(),
+      genus: String(c.genus || "").trim(),
+      source: "ai"
+    };
+  }
+
+  function normalizeAiResponse(parsed) {
+    const traitsRaw = parsed?.traits && typeof parsed.traits === "object" ? parsed.traits : {};
+    const condRaw = String(traitsRaw.conditionOrSign || "alive").toLowerCase();
+    const conditionOrSign = VALID_CONDITIONS.has(condRaw) ? condRaw : "alive";
+    const keyFieldMarks = Array.isArray(traitsRaw.keyFieldMarks)
+      ? traitsRaw.keyFieldMarks.map((m) => String(m).trim()).filter(Boolean).slice(0, 8)
+      : [];
+
+    const rawCandidates = Array.isArray(parsed?.candidates) ? parsed.candidates : [];
+    const candidates = rawCandidates
+      .map(normalizeCandidate)
+      .filter((c) => c.commonName && c.commonName !== "Unknown")
+      .sort((a, b) => b.confidence - a.confidence);
+
+    const healthRaw = parsed?.health && typeof parsed.health === "object" ? parsed.health : {};
+    const healthConf = Number(healthRaw.confidence);
+    const observedSigns = Array.isArray(healthRaw.observedSigns)
+      ? healthRaw.observedSigns.map((s) => String(s).trim()).filter(Boolean).slice(0, 8)
+      : [];
+    const possibleConditions = Array.isArray(healthRaw.possibleConditions)
+      ? healthRaw.possibleConditions
+          .filter((p) => p && typeof p === "object" && p.name)
+          .map((p) => ({
+            name: String(p.name).trim(),
+            likelihood: String(p.likelihood || "Possible").trim(),
+            signsToWatch: String(p.signsToWatch || "").trim(),
+            notes: String(p.notes || "").trim()
+          }))
+          .slice(0, 6)
+      : [];
+    const whatItNeeds = Array.isArray(healthRaw.whatItNeeds)
+      ? healthRaw.whatItNeeds.map((w) => String(w).trim()).filter(Boolean).slice(0, 8)
+      : [];
+
+    return {
+      subjectSummary: String(parsed?.subjectSummary || "").trim(),
+      traits: {
+        breedOrSubspecies: String(traitsRaw.breedOrSubspecies || "").trim(),
+        morphOrPhase: String(traitsRaw.morphOrPhase || "").trim(),
+        lifeStageOrAge: String(traitsRaw.lifeStageOrAge || "").trim(),
+        estimatedAge: String(traitsRaw.estimatedAge || "").trim(),
+        sex: String(traitsRaw.sex || "").trim(),
+        conditionOrSign,
+        keyFieldMarks
+      },
+      health: {
+        overallStatus: String(healthRaw.overallStatus || "Cannot Assess").trim(),
+        urgencyLevel: String(healthRaw.urgencyLevel || "None — Leave Be").trim(),
+        confidence: Number.isFinite(healthConf) ? Math.max(0, Math.min(100, Math.round(healthConf))) : 0,
+        observedSigns,
+        possibleConditions,
+        whatItNeeds,
+        safetyNote: String(healthRaw.safetyNote || "Photo-based assessment is informational only and cannot replace a veterinarian or licensed wildlife rehabilitator.").trim()
+      },
+      confusingLookAlikes: String(parsed?.confusingLookAlikes || "").trim(),
+      candidates
+    };
+  }
+
+  function buildPrompt({ location, datetime, notes, hint, traitTags }) {
+    const contextLines = [];
+    if (location) contextLines.push(`Location: ${location}`);
+    if (datetime) contextLines.push(`Date/Time: ${datetime}`);
+    if (notes) contextLines.push(`Existing field notes: ${notes}`);
+    if (hint) contextLines.push(`User visual clue / hint: ${hint}`);
+    if (Array.isArray(traitTags) && traitTags.length) {
+      contextLines.push(`User-flagged traits to pay extra attention to: ${traitTags.join(", ")}`);
+    }
+
+    return [
+      "You are an expert field biologist, taxonomist, ornithologist, entomologist, herpetologist, botanist, and domestic animal breed specialist.",
+      "Carefully inspect the uploaded image to identify ALL plausible organisms, breeds, subspecies, morphs, life stages (ages), sexes, or wildlife signs (tracks, scat, shed skin, eggs, antlers, remains/shell/bone, feathers/fur, deceased).",
+      "Pay close attention to:",
+      "- Specific breeds (for domestic or feral animals like dogs, cats, horses, cattle, pigeons, chickens, ducks, rabbits, etc.).",
+      "- Subspecies & regional races matching the sighting location.",
+      "- Color morphs, phases, and plumage variations (melanistic, leucistic, albino, piebald, dark/light/rufous morph, erythrism, breeding vs non-breeding, winter vs summer).",
+      "- Age / life stage (adult, subadult/immature, juvenile, chick/hatchling, caterpillar/larva/nymph, seedling/flowering/fruiting), PLUS an approximate age estimate range when visually feasible (e.g. '~3–6 months (juvenile)', '~2+ years (adult)').",
+      "- Sex / sexual dimorphism (male vs female coloration, crests, horns, body shape, eye color, dimorphic markings; say Indeterminate if not reliably distinguishable).",
+      "- Subtle diagnostic field marks (beak/bill shape, leg color, wing bars, leaf margins, venation, shell pattern, dorsal striping, eye ring, scale count impressions).",
+      "- Health, possible sickness/injury/parasites, and practical needs: inspect posture, plumage/fur/scale/shell/leaf integrity, eye clarity, discharge, wounds, swelling, emaciation, fungal/bacterial spots, mites/ticks, wilting, or nutritional stress. Suggest plausible sicknesses/injuries cautiously (never claim certainty) and clear safe next steps / what it needs (leave undisturbed if healthy wild animal, keep pets back, contact licensed wildlife rehabber/vet if injured/sick, or care notes for domestic species/plants).",
+      "",
+      contextLines.length ? `Sighting Context:\n${contextLines.join("\n")}\n` : "",
+      "Return ONLY valid JSON matching this exact schema (include 5 to 8 ranked candidates from most likely to plausible look-alikes):",
+      `{
+  "subjectSummary": "1-2 concise sentences describing what is visible in the photo.",
+  "traits": {
+    "breedOrSubspecies": "Specific breed, subspecies, or regional race if relevant, else 'Wild-type / Not applicable'",
+    "morphOrPhase": "Color morph, seasonal phase, breeding plumage, or 'Standard'",
+    "lifeStageOrAge": "Adult | Subadult / Immature | Juvenile | Larva / Nymph | Unknown",
+    "estimatedAge": "Approximate age range (e.g., '~6–12 months', 'Mature adult (2+ yrs)', 'Early seedling (~2–4 weeks)', or 'Unable to estimate')",
+    "sex": "Male | Female | Indeterminate",
+    "conditionOrSign": "alive | tracks | scat | shed | eggs | antlers | remains | feather | deceased | other_sign",
+    "keyFieldMarks": ["diagnostic mark 1", "diagnostic mark 2", "diagnostic mark 3"]
+  },
+  "health": {
+    "overallStatus": "Healthy | Mild Concern | Needs Attention | Injured / Sick | Deceased | Cannot Assess",
+    "urgencyLevel": "None — Leave Be | Monitor | Consult Vet / Rehab | Urgent Care Recommended",
+    "confidence": 68,
+    "observedSigns": ["visible health clue 1", "visible health clue 2"],
+    "possibleConditions": [
+      {
+        "name": "Possible sickness, parasite, injury, or deficiency (empty array if appears completely healthy)",
+        "likelihood": "Low | Possible | Moderate | High",
+        "signsToWatch": "What confirms or rules this out",
+        "notes": "Brief calm explanation"
+      }
+    ],
+    "whatItNeeds": ["Safe practical action or habitat/care need 1", "Action 2"],
+    "safetyNote": "Short reminder that photo checks cannot replace a vet or licensed wildlife rehabilitator."
+  },
+  "confusingLookAlikes": "Brief tip explaining what subtle detail separates the top 2-3 candidates.",
+  "candidates": [
+    {
+      "commonName": "Common Name (include breed/morph if relevant)",
+      "scientificName": "Genus species subspecies",
+      "confidence": 82,
+      "category": "species | subspecies | breed | morph",
+      "breedMorphDetail": "Concise breed, morph, age, or sex nuance for this candidate",
+      "reasoning": "Why this photo fits this candidate.",
+      "origin": "wild | domestic",
+      "status": "native | invasive | domestic",
+      "conservation": "CR | EN | VU | NT | LC | INV | DD",
+      "kingdom": "Animalia",
+      "phylum": "Chordata",
+      "taxClass": "Aves",
+      "order": "Accipitriformes",
+      "group": "Birds",
+      "family": "Accipitridae",
+      "genus": "Buteo"
+    }
+  ]
+}`
+    ].join("\n");
+  }
+
+  async function identifyPhotoWithGemini({
+    dataUrl,
+    location = "",
+    datetime = "",
+    notes = "",
+    hint = "",
+    traitTags = [],
+    apiKey = "",
+    model = DEFAULT_MODEL,
+    signal,
+    onProgress
+  }) {
+    const key = String(apiKey || getApiKey()).trim();
+    if (!key) {
+      throw new Error("Please enter your Gemini API key first to analyze photo pixels.");
+    }
+    const imgParts = parseDataUrl(dataUrl);
+    if (!imgParts) {
+      throw new Error("Please upload or attach a sighting photo first.");
+    }
+
+    const prompt = buildPrompt({ location, datetime, notes, hint, traitTags });
+    const { json, usedModel, usedFallback } = await callGeminiWithFallback({
+      key,
+      primaryModel: model || DEFAULT_MODEL,
+      signal,
+      onProgress,
+      bodyObj: {
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: imgParts.mimeType, data: imgParts.base64 } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: "application/json"
+        }
+      }
+    });
+
+    const rawText = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+    if (!rawText) {
+      throw new Error("Gemini returned an empty response. Try again with a clearer photo or hint.");
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(stripCodeFences(rawText));
+    } catch {
+      throw new Error("Could not parse structured AI identification response. Please try again.");
+    }
+
+    const normalized = normalizeAiResponse(parsed);
+    normalized.usedModel = usedModel;
+    normalized.usedFallback = usedFallback;
+    return normalized;
+  }
+
+  async function generateEncyclopediaDossier({
+    commonName = "",
+    scientificName = "",
+    taxonomy = {},
+    location = "",
+    apiKey = "",
+    model = DEFAULT_MODEL,
+    signal,
+    onProgress
+  }) {
+    const key = String(apiKey || getApiKey()).trim();
+    if (!key) {
+      throw new Error("Add a Gemini API key in Smart AI ID settings to generate the complete dossier.");
+    }
+
+    const taxSummary = [
+      taxonomy.kingdom, taxonomy.phylum, taxonomy.taxClass,
+      taxonomy.order, taxonomy.group, taxonomy.family, taxonomy.genus
+    ].filter(Boolean).join(" > ");
+
+    const prompt = [
+      "You are an encyclopedic biologist, evolutionary theorist, ecologist, and field naturalist.",
+      `Compile a comprehensive, accurate, deeply informative species encyclopedia entry for: ${commonName}${scientificName ? ` (${scientificName})` : ""}.`,
+      taxSummary ? `Known taxonomy: ${taxSummary}` : "",
+      location ? `User observed near: ${location}` : "",
+      "Cover all well-established scientific facts AND clearly label scientific theories, hypotheses, evolutionary debates, and open mysteries.",
+      "Do NOT invent fake citations or pretend unproven hypotheses are established fact.",
+      "Return ONLY valid JSON matching this exact schema:",
+      `{
+  "title": "${commonName || scientificName}",
+  "scientificName": "${scientificName}",
+  "tagline": "One crisp sentence capturing what makes this organism extraordinary.",
+  "quickFacts": [
+    { "label": "Lifespan", "value": "..." },
+    { "label": "Size / Weight", "value": "..." },
+    { "label": "Activity", "value": "Diurnal / Nocturnal / Crepuscular" },
+    { "label": "Social", "value": "Solitary / Pairs / Colonial / etc." },
+    { "label": "Diet Type", "value": "..." },
+    { "label": "Global Range", "value": "..." }
+  ],
+  "sections": [
+    { "heading": "Overview & Evolutionary Story", "content": "Detailed multi-sentence narrative.", "bullets": ["Key fact 1", "Key fact 2"] },
+    { "heading": "Identification, Breeds, Subspecies & Morphs", "content": "...", "bullets": ["..."] },
+    { "heading": "Habitat, Range & Micro-Ecology", "content": "...", "bullets": ["..."] },
+    { "heading": "Diet, Hunting / Foraging & Ecological Role", "content": "...", "bullets": ["..."] },
+    { "heading": "Behavior, Communication & Intelligence", "content": "...", "bullets": ["..."] },
+    { "heading": "Life Cycle, Aging & Reproduction", "content": "...", "bullets": ["..."] },
+    { "heading": "Health, Parasites, Diseases & Needs", "content": "...", "bullets": ["..."] },
+    { "heading": "Conservation Status, Threats & Protection", "content": "...", "bullets": ["..."] }
+  ],
+  "theoriesAndMysteries": [
+    {
+      "title": "Name of scientific theory, evolutionary hypothesis, or open research debate",
+      "status": "Widely Supported | Active Debate | Working Hypothesis | Unsolved Mystery",
+      "summary": "Clear explanation of the theory, evidence for/against, and what researchers are still investigating."
+    }
+  ],
+  "surprisingFacts": ["Surprising verified fact 1", "Fact 2", "Fact 3", "Fact 4"],
+  "lookAlikes": [
+    { "name": "Similar Species", "howToDistinguish": "Key separating trait" }
+  ]
+}`
+    ].filter(Boolean).join("\n");
+
+    const { json, usedModel } = await callGeminiWithFallback({
+      key,
+      primaryModel: model || DEFAULT_MODEL,
+      signal,
+      onProgress,
+      bodyObj: {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: "application/json"
+        }
+      }
+    });
+
+    const rawText = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+    if (!rawText) throw new Error("Empty encyclopedia response received.");
+
+    let parsed;
+    try {
+      parsed = JSON.parse(stripCodeFences(rawText));
+    } catch {
+      throw new Error("Could not parse encyclopedia dossier JSON.");
+    }
+
+    return {
+      title: String(parsed?.title || commonName || scientificName).trim(),
+      scientificName: String(parsed?.scientificName || scientificName).trim(),
+      tagline: String(parsed?.tagline || "").trim(),
+      quickFacts: Array.isArray(parsed?.quickFacts) ? parsed.quickFacts : [],
+      sections: Array.isArray(parsed?.sections) ? parsed.sections : [],
+      theoriesAndMysteries: Array.isArray(parsed?.theoriesAndMysteries) ? parsed.theoriesAndMysteries : [],
+      surprisingFacts: Array.isArray(parsed?.surprisingFacts) ? parsed.surprisingFacts : [],
+      lookAlikes: Array.isArray(parsed?.lookAlikes) ? parsed.lookAlikes : [],
+      generatedAt: new Date().toISOString(),
+      model: usedModel || model || DEFAULT_MODEL
+    };
+  }
+
+  function formatTraitsForNotes(result, candidate) {
+    const lines = [];
+    if (result?.traits) {
+      const t = result.traits;
+      const parts = [];
+      if (t.breedOrSubspecies && !/not applicable/i.test(t.breedOrSubspecies)) parts.push(`Breed/Subspecies: ${t.breedOrSubspecies}`);
+      if (t.morphOrPhase && t.morphOrPhase.toLowerCase() !== "standard") parts.push(`Morph/Phase: ${t.morphOrPhase}`);
+      if (t.lifeStageOrAge && t.lifeStageOrAge.toLowerCase() !== "unknown") parts.push(`Stage: ${t.lifeStageOrAge}`);
+      if (t.estimatedAge && !/unable to estimate/i.test(t.estimatedAge)) parts.push(`Approx Age: ${t.estimatedAge}`);
+      if (t.sex && t.sex.toLowerCase() !== "indeterminate") parts.push(`Sex: ${t.sex}`);
+      if (parts.length) lines.push(`[AI Traits] ${parts.join(" | ")}`);
+      if (t.keyFieldMarks?.length) lines.push(`[Field Marks] ${t.keyFieldMarks.join(", ")}`);
+    }
+    if (result?.health) {
+      const h = result.health;
+      if (h.overallStatus && h.overallStatus !== "Cannot Assess") {
+        lines.push(`[Health Check] ${h.overallStatus} (${h.urgencyLevel || "Monitor"})`);
+      }
+      if (h.possibleConditions?.length) {
+        const condNames = h.possibleConditions.map((c) => `${c.name} (${c.likelihood})`).join(", ");
+        lines.push(`[Possible Issues] ${condNames}`);
+      }
+      if (h.whatItNeeds?.length) {
+        lines.push(`[Needs / Next Steps] ${h.whatItNeeds.join("; ")}`);
+      }
+    }
+    if (candidate?.breedMorphDetail) {
+      lines.push(`[Candidate Detail] ${candidate.breedMorphDetail}`);
+    }
+    return lines.join("\n");
+  }
+
+  return {
+    AI_KEY_STORAGE,
+    AI_MODEL_STORAGE,
+    DEFAULT_MODEL,
+    DEFAULT_MODELS,
+    TRAIT_HINT_TAGS,
+    getApiKey,
+    saveApiKey,
+    getModel,
+    saveModel,
+    fetchAvailableModels,
+    identifyPhotoWithGemini,
+    generateEncyclopediaDossier,
+    formatTraitsForNotes
+  };
+})();
