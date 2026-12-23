@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WildSpot — Personal Life List &amp; Wildlife Tracker</title>
+  <meta name="description" content="Record every life form you see, track taxonomic completion, earn First-Discovery badges, explore sightings on a live world map, and customize nearby wildlife alerts." />
+
+  <!-- PWA / Installable App Metadata -->
+  <meta name="theme-color" content="#800000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="WildSpot" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet (Live World Map — no API key required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Header -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2C7.5 6 4 10.2 4 14a8 8 0 0 0 16 0c0-3.8-3.5-8-8-12Z" />
+            <circle cx="12" cy="14" r="2.6" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">WildSpot</div>
+          <div class="brand-sub">Life List &amp; Wildlife Tracker</div>
+        </div>
+      </div>
+
+      <!-- Universal Species Search -->
+      <div class="header-search-wrap" id="globalSearchWrap">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          type="text"
+          id="globalSearchInput"
+          class="header-search-input"
+          placeholder="Search all species (local DB + iNaturalist)..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Universal species search"
+          aria-expanded="false"
+          aria-controls="globalSearchDropdown"
+        />
+        <button type="button" id="globalSearchClear" class="search-clear-btn hidden" title="Clear search" aria-label="Clear search">&times;</button>
+        <div id="globalSearchDropdown" class="search-dropdown hidden" role="listbox" aria-label="Species search results"></div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="header-actions">
+        <button type="button" id="backupStatusPill" class="status-pill" title="Manage local backup &amp; JSON restore">
+          <span class="status-dot"></span>
+          <span id="backupStatusText">Local Backup Ready</span>
+        </button>
+
+        <button type="button" id="openTrophiesBtn" class="icon-btn" title="Trophy Case — First-Discovery Badges" aria-label="Open Trophy Case">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+          </svg>
+          <span class="btn-badge" id="trophyCountBadge">0</span>
+        </button>
+
+        <button type="button" id="openAlertsBtn" class="icon-btn" title="Nearby Sighting Alerts" aria-label="Open Nearby Sighting Alerts">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span class="btn-badge badge-sky hidden" id="alertUnreadBadge">0</span>
+        </button>
+
+        <button type="button" id="openAiIdBtn" class="icon-btn ai-header-btn" title="Smart AI Identification (Species, Breeds, Morphs, Age &amp; Sex)" aria-label="Open Smart AI Identification">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+          </svg>
+        </button>
+
+        <button type="button" id="installAppBtn" class="icon-btn install-btn" title="Install WildSpot to Taskbar or Home Screen" aria-label="Install WildSpot App">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+            <path d="M12 18h.01" />
+            <path d="M12 7v6" />
+            <path d="m9 10 3 3 3-3" />
+          </svg>
+        </button>
+
+        <button type="button" id="openBackupBtn" class="icon-btn" title="Backup &amp; Restore JSON" aria-label="Open Backup and Restore">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+        </button>
+
+        <button type="button" id="openLogModalBtn" class="btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+          <span>Log Sighting</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Primary Page Tabs: Dashboard | Encyclopedia -->
+    <nav class="page-tabs" aria-label="WildSpot workspace views">
+      <button type="button" id="tabDashboardBtn" class="page-tab active" data-page-tab="dashboard">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button type="button" id="tabEncyclopediaBtn" class="page-tab" data-page-tab="encyclopedia">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Encyclopedia</span>
+        <span class="mono-pill tab-count-pill" id="encycSpeciesCount">0</span>
+      </button>
+    </nav>
+
+    <div id="dashboardView" class="page-view">
+    <!-- 4 KPI Stat Cards -->
+    <section class="kpi-grid" aria-label="Key wildlife statistics">
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Total Sightings</span>
+          <span class="kpi-icon kpi-accent">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiTotalSightings">0</div>
+        <div class="kpi-sub" id="kpiUniqueSpecies">0 unique species logged</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Wild Native Life List</span>
+          <span class="kpi-icon kpi-emerald">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiWildNative">0</div>
+        <div class="kpi-sub" id="kpiGroupsCount">Across 0 taxonomic groups</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">First-Discovery Badges</span>
+          <span class="kpi-icon kpi-amber">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiBadges">0</div>
+        <div class="kpi-sub" id="kpiBadgesSub">7 taxonomic ranks tracked</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Notable &amp; Threatened</span>
+          <span class="kpi-icon kpi-rose">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiNotable">0</div>
+        <div class="kpi-sub" id="kpiNotableSub">CR, EN, VU, NT &amp; invasive</div>
+      </div>
+    </section>
+
+    <!-- Full-Width Interactive World Map -->
+    <section class="panel map-panel" aria-label="Global sightings map">
+      <div class="panel-header map-header">
+        <div class="panel-title-group">
+          <h2 class="panel-title">Global Sightings Map</h2>
+          <span class="mono-pill" id="mapPinCount">0 Pins</span>
+          <span class="map-free-note">No API key required (OpenStreetMap Dark)</span>
+        </div>
+        <div class="map-controls">
+          <div class="map-key-wrap" title="Optional API key or PIN reserved for future custom tile providers">
+            <input
+              type="password"
+              id="mapApiKeyInput"
+              class="map-key-input"
+              placeholder="API Key / PIN (optional)"
+              autocomplete="off"
+              aria-label="Optional map API Key or PIN"
+            />
+          </div>
+          <button type="button" id="fitAllPinsBtn" class="btn-secondary btn-sm">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
+            <span>Fit All</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Map Taxonomic Filters & Custom Deadline Bar -->
+      <div class="map-filter-bar" aria-label="Filter and sort map pins by taxonomy and date cutoff">
+        <div class="map-taxonomy-grid">
+          <div class="map-filter-item">
+            <label for="mapFilterKingdom">Kingdom</label>
+            <select id="mapFilterKingdom" class="map-select" data-map-rank="kingdom">
+              <option value="all">All Kingdoms</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterPhylum">Phylum</label>
+            <select id="mapFilterPhylum" class="map-select" data-map-rank="phylum">
+              <option value="all">All Phyla</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterClass">Class</label>
+            <select id="mapFilterClass" class="map-select" data-map-rank="taxClass">
+              <option value="all">All Classes</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterOrder">Order</label>
+            <select id="mapFilterOrder" class="map-select" data-map-rank="order">
+              <option value="all">All Orders</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterGroup">Group</label>
+            <select id="mapFilterGroup" class="map-select" data-map-rank="group">
+              <option value="all">All Groups</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterFamily">Family</label>
+            <select id="mapFilterFamily" class="map-select" data-map-rank="family">
+              <option value="all">All Families</option>
+            </select>
+          </div>
+          <div class="map-filter-item">
+            <label for="mapFilterGenus">Genus</label>
+            <select id="mapFilterGenus" class="map-select" data-map-rank="genus">
+              <option value="all">All Genera</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="map-time-row">
+          <div class="map-inline-field">
+            <label for="mapDeadlinePreset">Date Cutoff</label>
+            <select id="mapDeadlinePreset" class="map-select">
+              <option value="all">All Time</option>
+              <option value="1">Last 24 Hours</option>
+              <option value="7">Last 7 Days</option>
+              <option value="30">Last 30 Days</option>
+              <option value="90">Last 90 Days</option>
+              <option value="365">Last 1 Year</option>
+              <option value="custom">Custom Date...</option>
+            </select>
+          </div>
+
+          <div class="map-inline-field hidden" id="mapCustomDateWrap">
+            <label for="mapDeadlineDate">Hide Before</label>
+            <input type="date" id="mapDeadlineDate" class="map-date-input" aria-label="Custom deadline cutoff date" />
+          </div>
+
+          <div class="map-inline-field">
+            <label for="mapPinSort">Pin Order</label>
+            <select id="mapPinSort" class="map-select">
+              <option value="newest">Newest on top</option>
+              <option value="oldest">Oldest on top</option>
+              <option value="rank">Rank (CR &rarr; DD)</option>
+              <option value="name">Name (A &ndash; Z)</option>
+            </select>
+          </div>
+
+          <span id="mapHiddenOldBadge" class="mono-pill hidden" style="color:#fbbf24;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);"></span>
+
+          <span class="map-time-spacer"></span>
+
+          <button type="button" id="resetMapFiltersBtn" class="btn-ghost btn-sm hidden">Reset Map Filters</button>
+        </div>
+
+        <!-- Live Range Map & Seasonal Migration Path Overlay Controls -->
+        <div class="map-eco-row">
+          <div class="map-inline-field">
+            <label for="mapRangeSpeciesSelect">Range / Migration</label>
+            <select id="mapRangeSpeciesSelect" class="map-select" style="min-width:175px;">
+              <option value="">Select species...</option>
+            </select>
+          </div>
+
+          <button type="button" id="toggleRangeLayerBtn" class="eco-toggle-btn" title="Show real research-grade occurrence heatmap from iNaturalist">
+            Range Map
+          </button>
+          <button type="button" id="toggleMigrationLayerBtn" class="eco-toggle-btn" title="Show seasonal migration centroids &amp; trajectory (Winter → Spring → Summer → Fall)">
+            Migration Path
+          </button>
+          <span id="mapEcoStatusPill" class="mono-pill hidden"></span>
+        </div>
+      </div>
+
+      <div class="map-wrap-rel">
+        <div id="worldMap" class="world-map" role="region" aria-label="Interactive world map of sightings"></div>
+        <div id="mapDragBanner" class="map-drag-banner hidden" role="status" aria-live="polite">
+          <div class="map-drag-info">
+            <strong id="mapDragLabel">Dragging pin...</strong>
+            <span id="mapDragCoords" class="mono-inline">—</span>
+          </div>
+          <div class="map-drag-actions">
+            <button type="button" id="cancelDragPinBtn" class="btn-secondary btn-sm">Cancel</button>
+            <button type="button" id="saveDragPinBtn" class="btn-primary btn-sm">Save Position</button>
+          </div>
+        </div>
+      </div>
+      <div class="map-legend">
+        <span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>CR</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#ef4444"></span>EN</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#f97316"></span>VU</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>NT</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>LC</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#a855f7"></span>INV</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#94a3b8"></span>DD</span>
+        <span class="legend-spacer"></span>
+        <span class="legend-hint" id="mapStatusHint">Click any marker to inspect sighting details</span>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace: 1/3 Taxonomic Completion Sidebar, 2/3 Sightings Feed -->
+    <div class="workspace-grid">
+      <!-- Left Column: Taxonomic Completion -->
+      <aside class="panel taxonomy-panel" aria-label="Taxonomic completion progress">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2 class="panel-title">Taxonomic Completion</h2>
+          </div>
+          <button type="button" id="sidebarTrophiesLink" class="link-btn">Trophies &rarr;</button>
+        </div>
+        <p class="panel-caption">Wild Native sightings counted against global described species. Sorted closest to 100%.</p>
+
+        <div class="rank-tabs" id="taxonomyRankTabs" role="tablist" aria-label="Filter taxonomic rank">
+          <button type="button" class="rank-tab active" data-rank="all">All</button>
+          <button type="button" class="rank-tab" data-rank="genus">Genus</button>
+          <button type="button" class="rank-tab" data-rank="family">Family</button>
+          <button type="button" class="rank-tab" data-rank="order">Order</button>
+          <button type="button" class="rank-tab" data-rank="group">Group</button>
+          <button type="button" class="rank-tab" data-rank="taxClass">Class</button>
+          <button type="button" class="rank-tab" data-rank="phylum">Phylum</button>
+          <button type="button" class="rank-tab" data-rank="kingdom">Kingdom</button>
+        </div>
+
+        <div id="taxonomyCompletionList" class="taxonomy-list"></div>
+      </aside>
+
+      <!-- Right Column: Sightings Feed -->
+      <section class="panel feed-panel" aria-label="Sightings feed">
+        <div class="panel-header feed-header">
+          <div class="panel-title-group">
+            <h2 class="panel-title">Sightings Feed</h2>
+            <span class="mono-pill" id="feedCountBadge">0</span>
+            <button type="button" id="activeTaxonChip" class="active-filter-chip hidden" title="Clear taxonomic filter">
+              <span id="activeTaxonChipText"></span>
+              <span>&times;</span>
+            </button>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Feed view mode">
+            <button type="button" id="viewCardsBtn" class="toggle-btn active" title="Cards view">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+              <span>Cards</span>
+            </button>
+            <button type="button" id="viewTableBtn" class="toggle-btn" title="Table view">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>
+              <span>Table</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Feed Toolbar Filters -->
+        <div class="feed-toolbar">
+          <input
+            type="text"
+            id="feedSearchInput"
+            class="toolbar-input"
+            placeholder="Filter logged sightings..."
+            aria-label="Filter logged sightings"
+          />
+
+          <select id="filterCondition" class="toolbar-select" aria-label="Filter by condition or sign">
+            <option value="all">All Conditions / Signs</option>
+            <option value="alive">Alive (Direct)</option>
+            <option value="tracks">Tracks / Prints</option>
+            <option value="scat">Scat / Droppings</option>
+            <option value="shed">Shed Skin / Shell</option>
+            <option value="eggs">Eggs / Nest</option>
+            <option value="antlers">Antlers / Horns</option>
+            <option value="remains">Remains (Shell / Bone)</option>
+            <option value="feather">Feathers / Fur</option>
+            <option value="deceased">Deceased</option>
+            <option value="other_sign">Other Sign</option>
+          </select>
+
+          <select id="filterConservation" class="toolbar-select" aria-label="Filter by conservation ranking">
+            <option value="all">All Rankings</option>
+            <option value="CR">CR — Critically Endangered</option>
+            <option value="EN">EN — Endangered</option>
+            <option value="VU">VU — Vulnerable</option>
+            <option value="NT">NT — Near Threatened</option>
+            <option value="LC">LC — Least Concern</option>
+            <option value="INV">INV — Invasive</option>
+            <option value="DD">DD — Data Deficient</option>
+          </select>
+
+          <select id="filterStatus" class="toolbar-select" aria-label="Filter by native or invasive status">
+            <option value="all">All Statuses</option>
+            <option value="native">Native</option>
+            <option value="invasive">Invasive</option>
+            <option value="domestic">Domestic</option>
+          </select>
+
+          <select id="filterRarity" class="toolbar-select" aria-label="Filter by contextual rarity tier">
+            <option value="all">All Rarity Tiers</option>
+            <option value="Mythic">Mythic (90–100)</option>
+            <option value="Very Rare">Very Rare (75–89)</option>
+            <option value="Rare">Rare (60–74)</option>
+            <option value="Uncommon">Uncommon (40–59)</option>
+            <option value="Common">Common (20–39)</option>
+            <option value="Abundant">Abundant (0–19)</option>
+          </select>
+
+          <select id="feedSortSelect" class="toolbar-select" aria-label="Sort sightings feed">
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="rarity_desc">Sort: Rarest First</option>
+            <option value="name">Sort: Name A–Z</option>
+          </select>
+
+          <button type="button" id="recalcRarityBtn" class="btn-secondary btn-sm" title="Refresh contextual rarity scores using iNaturalist seasonality, time of day, and location">Score Rarity</button>
+
+          <button type="button" id="clearFiltersBtn" class="btn-ghost btn-sm hidden">Reset</button>
+        </div>
+
+        <div id="sightingsFeedContainer" class="feed-container"></div>
+      </section>
+    </div>
+    </div> <!-- /dashboardView -->
+
+    <!-- ==================== VIEW: Encyclopedia Tab ==================== -->
+    <section id="encyclopediaView" class="page-view hidden" aria-label="Species Encyclopedia">
+      <div class="encyc-layout">
+        <!-- Left: Species Directory -->
+        <aside class="panel encyc-sidebar">
+          <div class="panel-header">
+            <h2 class="panel-title">Your Species</h2>
+            <span class="mono-pill" id="encycListCount">0</span>
+          </div>
+          <div class="encyc-search-wrap">
+            <input type="text" id="encycSearchInput" class="toolbar-input" style="width:100%;" placeholder="Filter your species..." aria-label="Filter encyclopedia species" />
+          </div>
+          <div id="encycSpeciesList" class="encyc-species-list"></div>
+
+          <div class="encyc-lookup-box">
+            <div class="fieldset-title" style="margin:0 0 0.4rem;">Look Up Any Species</div>
+            <div class="encyc-any-row">
+              <input type="text" id="encycAnyInput" class="toolbar-input" style="flex:1;min-width:0;" placeholder="e.g. Painted Bunting..." aria-label="Look up any species in Encyclopedia" />
+              <button type="button" id="encycAnyBtn" class="btn-secondary btn-sm">Open</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right: Full Species Dossier -->
+        <div id="encycDossierPanel" class="panel encyc-dossier">
+          <div class="empty-state" style="padding:3.5rem 1.5rem;">
+            <h4>Select a species to explore its full dossier</h4>
+            <p>Pulls live Wikipedia &amp; iNaturalist facts automatically — plus optional Gemini AI dossiers covering all known facts, health, and scientific theories.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>WildSpot — Stored locally in your browser via <code class="mono-inline">localStorage</code></span>
+    <span class="footer-sep">&bull;</span>
+    <span>Taxonomy &amp; search powered by iNaturalist API &amp; OpenStreetMap Nominatim</span>
+  </footer>
+
+  <!-- ==================== MODAL: Log / Edit Sighting ==================== -->
+  <div id="logModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="logModalTitle" class="modal-title">Log Sighting</h3>
+          <p class="modal-subtitle">Press Enter or leave the species name field to auto-fill taxonomy &amp; conservation status.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="logModal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form id="sightingForm" class="modal-body" novalidate>
+        <input type="hidden" id="editingSightingId" />
+
+        <!-- Species Identity -->
+        <div class="form-row form-row-2">
+          <div class="form-field">
+            <label for="inputCommonName">Common Name <span class="req">*</span></label>
+            <input type="text" id="inputCommonName" required placeholder="e.g. Gopher Tortoise" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="inputScientificName">Scientific Name <span class="mono-hint">(binomial)</span></label>
+            <input type="text" id="inputScientificName" class="mono-input italic-input" placeholder="e.g. Gopherus polyphemus" autocomplete="off" />
+          </div>
+        </div>
+        <div id="lookupStatusBar" class="lookup-status hidden" role="status" aria-live="polite"></div>
+
+        <!-- Condition & Wildlife Signs (Select + Quick Pills) -->
+        <div class="form-section">
+          <div class="form-row form-row-2">
+            <div class="form-field">
+              <label for="inputCondition">Condition / Wildlife Sign</label>
+              <select id="inputCondition">
+                <option value="alive">Alive (Direct Sighting)</option>
+                <option value="tracks">Tracks / Footprints</option>
+                <option value="scat">Scat / Droppings</option>
+                <option value="shed">Shed Skin / Exoskeleton</option>
+                <option value="eggs">Eggs / Nest</option>
+                <option value="antlers">Antlers / Horns</option>
+                <option value="remains">Remains (Shell / Bone)</option>
+                <option value="feather">Feathers / Fur</option>
+                <option value="deceased">Deceased</option>
+                <option value="other_sign">Other Sign</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="inputConservation" class="label-with-badge">
+                <span>Conservation Ranking</span>
+                <span id="autoScoredBadge" class="auto-badge hidden">AUTO-SCORED</span>
+              </label>
+              <select id="inputConservation">
+                <option value="LC">LC — Least Concern</option>
+                <option value="NT">NT — Near Threatened</option>
+                <option value="VU">VU — Vulnerable</option>
+                <option value="EN">EN — Endangered</option>
+                <option value="CR">CR — Critically Endangered</option>
+                <option value="INV">INV — Invasive</option>
+                <option value="DD">DD — Data Deficient</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="condition-pills" id="conditionPills" aria-label="Quick-select wildlife sign"></div>
+        </div>
+
+        <!-- Origin, Status, DateTime, Location -->
+        <div class="form-row form-row-2">
+          <div class="form-field">
+            <label for="inputOrigin">Origin</label>
+            <select id="inputOrigin">
+              <option value="wild">Wild</option>
+              <option value="domestic">Domestic</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="inputStatus">Ecological Status</label>
+            <select id="inputStatus">
+              <option value="native">Native</option>
+              <option value="invasive">Invasive</option>
+              <option value="domestic">Domestic</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row form-row-2">
+          <div class="form-field">
+            <label for="inputLocation">Location Label</label>
+            <input type="text" id="inputLocation" placeholder="Lynn Haven, FL, USA" />
+          </div>
+          <div class="form-field">
+            <label for="inputDatetime">Date &amp; Time</label>
+            <input type="datetime-local" id="inputDatetime" />
+          </div>
+        </div>
+
+        <!-- Exact GPS Coordinates & Interactive Pin Picker -->
+        <div class="form-section coord-section">
+          <div class="coord-header">
+            <div class="coord-title-wrap">
+              <span class="fieldset-title" style="margin:0;">Exact Map Coordinates</span>
+              <span id="coordSourceBadge" class="coord-source-badge">Approx. city</span>
+            </div>
+            <div class="coord-actions">
+              <label class="btn-secondary btn-sm file-label-btn" title="Pull exact EXIF GPS from the original photo without replacing your saved image">
+                <span>Read GPS Only</span>
+                <input type="file" id="gpsOnlyFileInput" accept="image/*" class="sr-only" />
+              </label>
+              <button type="button" id="useMyGpsBtn" class="btn-secondary btn-sm" title="Use device GPS location">My GPS</button>
+              <button type="button" id="togglePinPickerBtn" class="btn-secondary btn-sm" title="Pick exact spot on map">Pick on Map</button>
+              <button type="button" id="clearCoordsBtn" class="btn-ghost btn-sm hidden" title="Clear exact coordinates">Clear</button>
+            </div>
+          </div>
+          <div class="form-row form-row-2" style="margin-top:0.55rem;">
+            <div class="form-field">
+              <label for="inputLat">Latitude <span class="mono-hint">(decimal)</span></label>
+              <input type="text" id="inputLat" class="mono-input" inputmode="decimal" placeholder="e.g. 30.245512" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label for="inputLng">Longitude <span class="mono-hint">(decimal)</span></label>
+              <input type="text" id="inputLng" class="mono-input" inputmode="decimal" placeholder="e.g. -85.648319" autocomplete="off" />
+            </div>
+          </div>
+          <div id="pinPickerWrap" class="pin-picker-wrap hidden">
+            <div id="pinPickerMap" class="pin-picker-map" aria-label="Click or drag pin to exact sighting location"></div>
+            <div class="pin-picker-hint">Click anywhere on the map or drag the pin to place the exact spot where you saw it.</div>
+          </div>
+        </div>
+
+        <!-- Taxonomy Hierarchy -->
+        <div class="form-section taxonomy-fieldset">
+          <div class="fieldset-title">Taxonomic Classification</div>
+          <div class="form-row form-row-3">
+            <div class="form-field">
+              <label for="inputKingdom">Kingdom</label>
+              <input type="text" id="inputKingdom" class="mono-input" placeholder="Animalia" />
+            </div>
+            <div class="form-field">
+              <label for="inputPhylum">Phylum</label>
+              <input type="text" id="inputPhylum" class="mono-input" placeholder="Chordata" />
+            </div>
+            <div class="form-field">
+              <label for="inputTaxClass">Class</label>
+              <input type="text" id="inputTaxClass" class="mono-input" placeholder="Aves" />
+            </div>
+            <div class="form-field">
+              <label for="inputOrder">Order</label>
+              <input type="text" id="inputOrder" class="mono-input" placeholder="Accipitriformes" />
+            </div>
+            <div class="form-field">
+              <label for="inputGroup">Group</label>
+              <input type="text" id="inputGroup" placeholder="Birds" />
+            </div>
+            <div class="form-field">
+              <label for="inputFamily">Family</label>
+              <input type="text" id="inputFamily" class="mono-input" placeholder="Accipitridae" />
+            </div>
+          </div>
+          <div class="form-row form-row-2" style="margin-top:0.65rem;">
+            <div class="form-field">
+              <label for="inputGenus">Genus</label>
+              <input type="text" id="inputGenus" class="mono-input italic-input" placeholder="Buteo" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Photo Upload & EXIF Auto-Fill -->
+        <div class="form-section">
+          <div class="photo-section-header">
+            <div class="fieldset-title" style="margin:0;">Photo &amp; EXIF Metadata Auto-Fill</div>
+            <button type="button" id="openAiFromLogBtn" class="btn-ai-inline">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+              <span>Smart AI Identify</span>
+            </button>
+          </div>
+          <div class="photo-upload-row" style="margin-top:0.6rem;">
+            <label class="photo-dropzone" for="inputPhotoFile">
+              <input type="file" id="inputPhotoFile" accept="image/*" class="sr-only" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              <span>Upload photo (auto-reads date &amp; GPS, compresses to &le;800px JPEG)</span>
+            </label>
+            <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+              <img id="photoPreviewImg" src="" alt="Sighting preview" />
+              <button type="button" id="removePhotoBtn" class="photo-remove-btn" title="Remove photo">&times;</button>
+            </div>
+          </div>
+          <div id="exifStatusMsg" class="exif-status hidden" role="status"></div>
+        </div>
+
+        <!-- Notes -->
+        <div class="form-field">
+          <label for="inputNotes">Field Notes</label>
+          <textarea id="inputNotes" rows="3" placeholder="Behavior, habitat, weather, vocalizations, companion species..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal="logModal">Cancel</button>
+          <button type="submit" id="saveSightingBtn" class="btn-primary">Save Sighting</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Trophy Case ==================== -->
+  <div id="trophyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="trophyModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="trophyModalTitle" class="modal-title">Trophy Case — First-Discovery Badges</h3>
+          <p class="modal-subtitle" id="trophySummaryText">Unlocked across every unique Kingdom, Phylum, Class, Order, Group, Family, and Genus.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="trophyModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="rank-tabs" id="trophyRankTabs">
+          <button type="button" class="rank-tab active" data-trophy-rank="all">All Ranks</button>
+          <button type="button" class="rank-tab" data-trophy-rank="kingdom">Kingdom</button>
+          <button type="button" class="rank-tab" data-trophy-rank="phylum">Phylum</button>
+          <button type="button" class="rank-tab" data-trophy-rank="taxClass">Class</button>
+          <button type="button" class="rank-tab" data-trophy-rank="order">Order</button>
+          <button type="button" class="rank-tab" data-trophy-rank="group">Group</button>
+          <button type="button" class="rank-tab" data-trophy-rank="family">Family</button>
+          <button type="button" class="rank-tab" data-trophy-rank="genus">Genus</button>
+        </div>
+        <div id="trophyGrid" class="trophy-grid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="trophyModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Backup & Restore ==================== -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="backupModalTitle" class="modal-title">Backup &amp; Restore</h3>
+          <p class="modal-subtitle">Every change auto-saves to <code class="mono-inline">wildspot_local_backup_v1</code> in your browser.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="backupModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body backup-body">
+        <div class="backup-stat-row">
+          <div>
+            <div class="backup-stat-label">Stored Sightings</div>
+            <div class="backup-stat-val" id="backupSightingCount">0</div>
+          </div>
+          <div>
+            <div class="backup-stat-label">Estimated Storage</div>
+            <div class="backup-stat-val" id="backupStorageSize">0 KB</div>
+          </div>
+        </div>
+
+        <div class="backup-action-card">
+          <div>
+            <h4>Download JSON Backup</h4>
+            <p>Export all sightings (including compressed photos) to <code class="mono-inline">wildspot-backup.json</code>.</p>
+          </div>
+          <button type="button" id="downloadBackupBtn" class="btn-primary">Download JSON</button>
+        </div>
+
+        <div class="backup-action-card">
+          <div>
+            <h4>Restore from JSON Backup</h4>
+            <p>Load a previously exported backup file. Pre-loaded starter records are always preserved.</p>
+          </div>
+          <label class="btn-secondary file-label-btn">
+            <span>Choose JSON File</span>
+            <input type="file" id="restoreBackupInput" accept="application/json,.json" class="sr-only" />
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="backupModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Nearby Sighting Alerts ==================== -->
+  <div id="alertsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="alertsModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="alertsModalTitle" class="modal-title">Nearby Sighting Alerts</h3>
+          <p class="modal-subtitle">Customize which conservation rankings trigger toast notifications.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="alertsModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert-master-row">
+          <div>
+            <div class="alert-master-title">Enable Nearby Notifications</div>
+            <div class="alert-master-desc">Receive alerts when matching wildlife is detected or logged.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="alertsMasterToggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="alert-ranks-header">
+          <span class="fieldset-title" style="margin:0;">Conservation Rankings</span>
+          <div class="alert-bulk-btns">
+            <button type="button" id="alertsAllOnBtn" class="btn-ghost btn-sm">All On</button>
+            <button type="button" id="alertsAllOffBtn" class="btn-ghost btn-sm">All Off</button>
+          </div>
+        </div>
+
+        <div id="alertRankToggles" class="alert-rank-grid"></div>
+
+        <div class="alert-feed-header">
+          <span class="fieldset-title" style="margin:0;">Recent Matching Nearby Alerts</span>
+          <button type="button" id="simulateAlertBtn" class="btn-secondary btn-sm">
+            Simulate Nearby Sighting
+          </button>
+        </div>
+        <div id="alertFeedList" class="alert-feed-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="alertsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Smart AI Identification ==================== -->
+  <div id="aiIdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="aiIdModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="aiIdModalTitle" class="modal-title ai-modal-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            <span>Smart AI Identification</span>
+          </h3>
+          <p class="modal-subtitle">Suggests multiple candidate species, breeds, subspecies, color morphs, ages, sexes, and field marks.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="aiIdModal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-body ai-modal-body">
+        <!-- Vision API Settings Bar -->
+        <div class="ai-settings-card">
+          <div class="ai-settings-top">
+            <div class="ai-settings-status-group">
+              <span class="fieldset-title" style="margin:0;">Gemini Vision AI</span>
+              <span id="aiKeyStatusPill" class="mono-pill ai-key-pill">No Key — Clue Mode</span>
+            </div>
+            <button type="button" id="toggleAiSettingsBtn" class="btn-ghost btn-sm">Configure Key</button>
+          </div>
+
+          <div id="aiSettingsPanel" class="ai-settings-panel hidden">
+            <div class="form-row form-row-2" style="margin-top:0.55rem;">
+              <div class="form-field">
+                <label for="aiApiKeyInput">Gemini API Key <span class="mono-hint">(localStorage only)</span></label>
+                <input type="password" id="aiApiKeyInput" class="mono-input" placeholder="AIza..." autocomplete="off" />
+              </div>
+              <div class="form-field">
+                <label for="aiModelSelect" class="label-with-badge">
+                  <span>Vision Model</span>
+                  <button type="button" id="refreshAiModelsBtn" class="link-btn" style="font-size:0.68rem;padding:0;" title="Fetch active Gemini models for your API key">Refresh Live List</button>
+                </label>
+                <select id="aiModelSelect">
+                  <option value="gemini-flash-latest">Gemini Flash Latest (Auto-updated, Fast)</option>
+                  <option value="gemini-pro-latest">Gemini Pro Latest (Deep Morph / Breed ID)</option>
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                  <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview</option>
+                </select>
+              </div>
+            </div>
+            <div class="ai-settings-actions">
+              <span class="ai-privacy-note">Stored only in your browser (<code class="mono-inline">wildspot_ai_key_v1</code>). Get a key at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</span>
+              <div style="display:flex;gap:0.4rem;">
+                <button type="button" id="clearAiKeyBtn" class="btn-ghost btn-sm">Clear</button>
+                <button type="button" id="saveAiKeyBtn" class="btn-secondary btn-sm">Save Key</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Photo & Visual Hints Row -->
+        <div class="ai-input-grid">
+          <div class="ai-photo-box">
+            <img id="aiPreviewImg" class="hidden" src="" alt="Photo to identify" />
+            <div id="aiNoPhotoPlaceholder" class="ai-no-photo">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span>No photo loaded</span>
+            </div>
+            <label class="btn-secondary btn-sm ai-upload-btn" for="aiPhotoFileInput">
+              <span id="aiUploadBtnLabel">Upload Photo</span>
+              <input type="file" id="aiPhotoFileInput" accept="image/*" class="sr-only" />
+            </label>
+          </div>
+
+          <div class="ai-clues-col">
+            <div class="form-field">
+              <label for="aiHintInput">Visual Clues / Focus Hint <span class="mono-hint">(optional)</span></label>
+              <input type="text" id="aiHintInput" placeholder="e.g. dark morph, spotted juvenile, orange assassin bug, brindle coat..." autocomplete="off" />
+            </div>
+
+            <div>
+              <div class="fieldset-title" style="margin:0 0 0.35rem;">Focus Traits (Optional)</div>
+              <div id="aiTraitTagList" class="condition-pills" style="margin-top:0;"></div>
+            </div>
+
+            <label class="ai-checkbox-row">
+              <input type="checkbox" id="aiAppendTraitsCheck" checked />
+              <span>Append detected breed, morph, age, health, needs &amp; field marks to Field Notes</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="ai-run-row">
+          <button type="button" id="runAiVisionBtn" class="btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            <span>Analyze Photo with AI</span>
+          </button>
+          <button type="button" id="runClueSearchBtn" class="btn-secondary">
+            <span>Search Clues (No Key)</span>
+          </button>
+          <button type="button" id="cancelAiRunBtn" class="btn-ghost btn-sm hidden">Cancel</button>
+        </div>
+
+        <div id="aiStatusBanner" class="lookup-status hidden" role="status" aria-live="polite"></div>
+
+        <!-- Results Area -->
+        <div id="aiResultsContainer" class="ai-results-container hidden"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="aiIdModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Install App (Taskbar / Home Screen) ==================== -->
+  <div id="installModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:0.75rem;">
+          <img src="./icons/icon-192.png" alt="WildSpot Icon" style="width:42px;height:42px;border-radius:10px;border:1px solid var(--border-strong);" />
+          <div>
+            <h3 id="installModalTitle" class="modal-title">Install WildSpot</h3>
+            <p class="modal-subtitle">Add WildSpot to your taskbar, dock, or phone home screen.</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="installModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:0.75rem;">
+        <div id="installStatusCard" class="backup-action-card" style="background:rgba(165,28,48,0.1);border-color:rgba(165,28,48,0.35);">
+          <div>
+            <h4 id="installStatusTitle">Ready to Install as App</h4>
+            <p id="installStatusDesc">Opens in its own clean window with offline support and keeps all your sightings saved.</p>
+          </div>
+          <button type="button" id="nativeInstallBtn" class="btn-primary hidden">Install Now</button>
+        </div>
+
+        <div class="install-guide-card">
+          <h4>Windows Taskbar / Start Menu (Edge or Chrome)</h4>
+          <ol>
+            <li>Look at the right edge of your browser address bar and click the <strong>Install WildSpot</strong> icon (computer with arrow).</li>
+            <li>Or open browser menu <strong>(&hellip; or &#8942;) &rarr; Apps &rarr; Install this site as an app</strong>.</li>
+            <li>Once it opens in its own window, right-click the WildSpot icon in your taskbar &rarr; <strong>Pin to taskbar</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="install-guide-card">
+          <h4>iPhone / iPad Home Screen (Safari)</h4>
+          <ol>
+            <li>Open your hosted WildSpot link in <strong>Safari</strong>.</li>
+            <li>Tap the <strong>Share</strong> icon (square with arrow up) &rarr; <strong>Add to Home Screen</strong> &rarr; <strong>Add</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="install-guide-card">
+          <h4>Android Home Screen (Chrome)</h4>
+          <ol>
+            <li>Open your hosted WildSpot link in <strong>Chrome</strong>.</li>
+            <li>Tap menu <strong>(&#8942;) &rarr; Install app</strong> (or <strong>Add to Home screen</strong>).</li>
+          </ol>
+        </div>
+
+        <p class="ai-privacy-note" style="margin:0;">Tip: For phones (iPhone/Android) or opening without starting the local server, host the <code class="mono-inline">wildspot</code> folder free on GitHub Pages, Netlify, or Vercel to get a permanent HTTPS link.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="installModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Fullscreen Lightbox ==================== -->
+  <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Fullscreen sighting photo">
+    <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="Close lightbox">&times;</button>
+    <div class="lightbox-content">
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- External Libraries (CDN) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+
+  <!-- App Scripts -->
+  <script src="data.js"></script>
+  <script src="geo-ecology.js"></script>
+  <script src="ai-id.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
