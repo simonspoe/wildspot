@@ -1,0 +1,524 @@
+/* ==========================================================================
+   WildSpot — Pre-Loaded Data, Local Florida Panhandle DB & Taxonomic Constants
+   ========================================================================== */
+
+window.WILDSPOT_DATA = (() => {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    sightings: "wildspot_local_backup_v1",
+    alertPrefs: "wildspot_alert_prefs_v1",
+    alertFeed: "wildspot_nearby_feed_v1",
+    geocodeCache: "wildspot_geocode_cache_v1",
+    mapKey: "wildspot_map_key_v1"
+  };
+
+  const DEFAULT_LOCATION = "Lynn Haven, FL, USA";
+
+  const CONSERVATION_META = {
+    CR: { code: "CR", label: "Critically Endangered", color: "#f43f5e", badgeClass: "badge-cr" },
+    EN: { code: "EN", label: "Endangered", color: "#ef4444", badgeClass: "badge-en" },
+    VU: { code: "VU", label: "Vulnerable", color: "#f97316", badgeClass: "badge-vu" },
+    NT: { code: "NT", label: "Near Threatened", color: "#f59e0b", badgeClass: "badge-nt" },
+    LC: { code: "LC", label: "Least Concern", color: "#10b981", badgeClass: "badge-lc" },
+    INV: { code: "INV", label: "Invasive", color: "#a855f7", badgeClass: "badge-inv" },
+    DD: { code: "DD", label: "Data Deficient", color: "#94a3b8", badgeClass: "badge-dd" }
+  };
+
+  const CONDITION_OPTIONS = [
+    { value: "alive", label: "Alive", fullLabel: "Alive (Direct Sighting)", badgeClass: "badge-alive" },
+    { value: "tracks", label: "Tracks", fullLabel: "Tracks / Footprints", badgeClass: "badge-sign" },
+    { value: "scat", label: "Scat", fullLabel: "Scat / Droppings", badgeClass: "badge-sign" },
+    { value: "shed", label: "Shed", fullLabel: "Shed Skin / Shell", badgeClass: "badge-sign" },
+    { value: "eggs", label: "Eggs", fullLabel: "Eggs / Nest", badgeClass: "badge-sign" },
+    { value: "antlers", label: "Antlers", fullLabel: "Antlers / Horns", badgeClass: "badge-sign" },
+    { value: "remains", label: "Remains", fullLabel: "Remains (Shell / Bone)", badgeClass: "badge-remains" },
+    { value: "feather", label: "Feathers / Fur", fullLabel: "Feathers / Fur", badgeClass: "badge-sign" },
+    { value: "deceased", label: "Deceased", fullLabel: "Deceased", badgeClass: "badge-deceased" },
+    { value: "other_sign", label: "Other Sign", fullLabel: "Other Sign", badgeClass: "badge-sign" }
+  ];
+
+  const TAXON_RANKS = [
+    { key: "kingdom", label: "Kingdom" },
+    { key: "phylum", label: "Phylum" },
+    { key: "taxClass", label: "Class" },
+    { key: "order", label: "Order" },
+    { key: "group", label: "Group" },
+    { key: "family", label: "Family" },
+    { key: "genus", label: "Genus" }
+  ];
+
+  // Offline-safe crisp SVG species badge generator (zero broken image links)
+  function makeSpeciesIcon(emoji, c1, c2, tag) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c1}"/>
+          <stop offset="100%" stop-color="${c2}"/>
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="22" fill="url(#g)"/>
+      <rect x="4" y="4" width="112" height="112" rx="18" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+      <text x="60" y="66" text-anchor="middle" dominant-baseline="middle" font-size="48">${emoji}</text>
+      <text x="60" y="102" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="rgba(255,255,255,0.8)" letter-spacing="1">${tag}</text>
+    </svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+
+  function getGroupIcon(groupName, taxClass) {
+    const g = `${groupName || ""} ${taxClass || ""}`.toLowerCase();
+    if (g.includes("bird") || g.includes("aves")) return makeSpeciesIcon("🦅", "#5a1420", "#1e1b2e", "AVES");
+    if (g.includes("insect") || g.includes("bug")) return makeSpeciesIcon("🪲", "#1b3b2c", "#141c24", "INSECTA");
+    if (g.includes("reptil") || g.includes("snake") || g.includes("turtle") || g.includes("lizard")) return makeSpeciesIcon("🦎", "#1f3a2e", "#18241d", "REPTILIA");
+    if (g.includes("amphib") || g.includes("frog")) return makeSpeciesIcon("🐸", "#164e3d", "#0f2027", "AMPHIBIA");
+    if (g.includes("mammal")) return makeSpeciesIcon("🦌", "#4b2c20", "#1c1917", "MAMMALIA");
+    if (g.includes("fish") || g.includes("actinopterygii")) return makeSpeciesIcon("🐟", "#123456", "#0f172a", "PISCES");
+    if (g.includes("plant") || g.includes("magnoliopsida")) return makeSpeciesIcon("🌿", "#14452f", "#0d1f18", "PLANTAE");
+    if (g.includes("fung") || g.includes("mushroom")) return makeSpeciesIcon("🍄", "#5b2333", "#1e1418", "FUNGI");
+    if (g.includes("arachn") || g.includes("spider")) return makeSpeciesIcon("🕷️", "#3b1d2a", "#17131a", "ARACHNIDA");
+    if (g.includes("mollus")) return makeSpeciesIcon("🐚", "#273b4a", "#121a21", "MOLLUSCA");
+    return makeSpeciesIcon("🧬", "#4c1420", "#14141b", "TAXON");
+  }
+
+  // Required Pre-Loaded Sightings (always merged so they never disappear)
+  const PRELOADED_SIGHTINGS = [
+    {
+      id: "seed-red-shouldered-hawk",
+      commonName: "Florida Red-shouldered Hawk",
+      scientificName: "Buteo lineatus extimus",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Accipitriformes",
+      group: "Birds",
+      family: "Accipitridae",
+      genus: "Buteo",
+      location: "Lynn Haven, FL, USA",
+      datetime: "2026-04-12T08:40",
+      notes: "Subspecies endemic to peninsular and panhandle Florida; spotted perched along a pine-cypress edge calling repeatedly.",
+      origin: "wild",
+      condition: "alive",
+      conservation: "LC",
+      status: "native",
+      photo: ""
+    },
+    {
+      id: "seed-milkweed-assassin-bug",
+      commonName: "Milkweed Assassin Bug",
+      scientificName: "Zelus longipes",
+      kingdom: "Animalia",
+      phylum: "Arthropoda",
+      taxClass: "Insecta",
+      order: "Hemiptera",
+      group: "Insects",
+      family: "Reduviidae",
+      genus: "Zelus",
+      location: "Lynn Haven, FL, USA",
+      datetime: "2026-04-15T14:15",
+      notes: "Bright orange-and-black ambush predator resting on garden foliage near milkweed stems.",
+      origin: "wild",
+      condition: "alive",
+      conservation: "LC",
+      status: "native",
+      photo: ""
+    }
+  ];
+
+  // Fast Local Quick-Search DB (11 required Florida Panhandle species)
+  const LOCAL_SPECIES_DB = [
+    {
+      commonName: "Florida Red-shouldered Hawk",
+      scientificName: "Buteo lineatus extimus",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Accipitriformes",
+      group: "Birds",
+      family: "Accipitridae",
+      genus: "Buteo",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🦅", "#7c1d26", "#231116", "HAWK")
+    },
+    {
+      commonName: "Milkweed Assassin Bug",
+      scientificName: "Zelus longipes",
+      kingdom: "Animalia",
+      phylum: "Arthropoda",
+      taxClass: "Insecta",
+      order: "Hemiptera",
+      group: "Insects",
+      family: "Reduviidae",
+      genus: "Zelus",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🪲", "#7c2d12", "#1c130e", "BUG")
+    },
+    {
+      commonName: "American Alligator",
+      scientificName: "Alligator mississippiensis",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Reptilia",
+      order: "Crocodilia",
+      group: "Reptiles",
+      family: "Alligatoridae",
+      genus: "Alligator",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐊", "#14532d", "#0b1f14", "GATOR")
+    },
+    {
+      commonName: "Green Anole",
+      scientificName: "Anolis carolinensis",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Reptilia",
+      order: "Squamata",
+      group: "Reptiles",
+      family: "Dactyloidae",
+      genus: "Anolis",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🦎", "#15803d", "#0e2217", "ANOLE")
+    },
+    {
+      commonName: "Green Tree Frog",
+      scientificName: "Hyla cinerea",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Amphibia",
+      order: "Anura",
+      group: "Amphibians",
+      family: "Hylidae",
+      genus: "Hyla",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐸", "#166534", "#0f2419", "FROG")
+    },
+    {
+      commonName: "Osprey",
+      scientificName: "Pandion haliaetus",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Accipitriformes",
+      group: "Birds",
+      family: "Pandionidae",
+      genus: "Pandion",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🦅", "#1d4ed8", "#101b33", "OSPREY")
+    },
+    {
+      commonName: "Eastern Indigo Snake",
+      scientificName: "Drymarchon couperi",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Reptilia",
+      order: "Squamata",
+      group: "Reptiles",
+      family: "Colubridae",
+      genus: "Drymarchon",
+      conservation: "VU",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐍", "#312e81", "#121226", "INDIGO")
+    },
+    {
+      commonName: "Barred Owl",
+      scientificName: "Strix varia",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Strigiformes",
+      group: "Birds",
+      family: "Strigidae",
+      genus: "Strix",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🦉", "#52525b", "#18181b", "OWL")
+    },
+    {
+      commonName: "Cedar Waxwing",
+      scientificName: "Bombycilla cedrorum",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Passeriformes",
+      group: "Birds",
+      family: "Bombycillidae",
+      genus: "Bombycilla",
+      conservation: "LC",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐦", "#92400e", "#22160c", "WAXWING")
+    },
+    {
+      commonName: "Gopher Tortoise",
+      scientificName: "Gopherus polyphemus",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Reptilia",
+      order: "Testudines",
+      group: "Reptiles",
+      family: "Testudinidae",
+      genus: "Gopherus",
+      conservation: "VU",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐢", "#78350f", "#1e1610", "TORTOISE")
+    },
+    {
+      commonName: "Red-cockaded Woodpecker",
+      scientificName: "Dryobates borealis",
+      kingdom: "Animalia",
+      phylum: "Chordata",
+      taxClass: "Aves",
+      order: "Piciformes",
+      group: "Birds",
+      family: "Picidae",
+      genus: "Dryobates",
+      conservation: "NT",
+      status: "native",
+      origin: "wild",
+      thumb: makeSpeciesIcon("🐦", "#991b1b", "#1f1012", "RCW")
+    }
+  ];
+
+  // Approximate global described species counts for Taxonomic Completion %
+  const GLOBAL_SPECIES_COUNTS = {
+    // Kingdoms
+    Animalia: 1550000,
+    Plantae: 390000,
+    Fungi: 150000,
+    Chromista: 25000,
+    Protozoa: 15000,
+    Bacteria: 10000,
+    // Phyla
+    Chordata: 75000,
+    Arthropoda: 1250000,
+    Mollusca: 85000,
+    Tracheophyta: 320000,
+    Cnidaria: 12000,
+    Annelida: 22000,
+    Basidiomycota: 50000,
+    Ascomycota: 90000,
+    // Classes
+    Aves: 11100,
+    Mammalia: 6600,
+    Reptilia: 12000,
+    Amphibia: 8800,
+    Insecta: 1050000,
+    Arachnida: 110000,
+    Actinopterygii: 34000,
+    Magnoliopsida: 240000,
+    Liliopsida: 70000,
+    Gastropoda: 65000,
+    // Groups
+    Birds: 11100,
+    Mammals: 6600,
+    Reptiles: 12000,
+    Amphibians: 8800,
+    Insects: 1050000,
+    Arachnids: 110000,
+    Fish: 36000,
+    Plants: 390000,
+    Mollusks: 85000,
+    // Orders
+    Accipitriformes: 266,
+    Strigiformes: 250,
+    Passeriformes: 6600,
+    Piciformes: 450,
+    Crocodilia: 27,
+    Squamata: 11500,
+    Testudines: 360,
+    Anura: 7600,
+    Hemiptera: 104000,
+    Lepidoptera: 180000,
+    Coleoptera: 400000,
+    Hymenoptera: 153000,
+    Odonata: 6400,
+    Carnivora: 300,
+    Rodentia: 2600,
+    Artiodactyla: 340,
+    // Families
+    Accipitridae: 255,
+    Pandionidae: 1,
+    Strigidae: 230,
+    Bombycillidae: 3,
+    Picidae: 240,
+    Reduviidae: 7000,
+    Alligatoridae: 8,
+    Dactyloidae: 430,
+    Hylidae: 1050,
+    Colubridae: 2050,
+    Testudinidae: 65,
+    // Genera
+    Buteo: 29,
+    Zelus: 71,
+    Alligator: 2,
+    Anolis: 430,
+    Hyla: 17,
+    Pandion: 1,
+    Drymarchon: 5,
+    Strix: 22,
+    Bombycilla: 3,
+    Gopherus: 6,
+    Dryobates: 5
+  };
+
+  const RANK_FALLBACK_COUNTS = {
+    kingdom: 200000,
+    phylum: 50000,
+    taxClass: 15000,
+    order: 1200,
+    group: 15000,
+    family: 120,
+    genus: 12
+  };
+
+  // Built-in coordinate dictionary (zero network delay for common US / FL / global cities)
+  const CITY_COORDS = {
+    "lynn haven, fl, usa": [30.2455, -85.6483],
+    "lynn haven, fl": [30.2455, -85.6483],
+    "panama city, fl, usa": [30.1588, -85.6602],
+    "panama city beach, fl, usa": [30.1766, -85.8055],
+    "destin, fl, usa": [30.3935, -86.4958],
+    "pensacola, fl, usa": [30.4213, -87.2169],
+    "tallahassee, fl, usa": [30.4383, -84.2807],
+    "apalachicola, fl, usa": [29.7258, -84.9832],
+    "st. marks, fl, usa": [30.1608, -84.2063],
+    "gainesville, fl, usa": [29.6516, -82.3248],
+    "jacksonville, fl, usa": [30.3322, -81.6557],
+    "orlando, fl, usa": [28.5383, -81.3792],
+    "tampa, fl, usa": [27.9506, -82.4572],
+    "miami, fl, usa": [25.7617, -80.1918],
+    "everglades, fl, usa": [25.2866, -80.8987],
+    "key west, fl, usa": [24.5551, -81.78],
+    "atlanta, ga, usa": [33.749, -84.388],
+    "savannah, ga, usa": [32.0809, -81.0912],
+    "mobile, al, usa": [30.6954, -88.0399],
+    "new orleans, la, usa": [29.9511, -90.0715],
+    "houston, tx, usa": [29.7604, -95.3698],
+    "austin, tx, usa": [30.2672, -97.7431],
+    "dallas, tx, usa": [32.7767, -96.797],
+    "new york, ny, usa": [40.7128, -74.006],
+    "washington, dc, usa": [38.9072, -77.0369],
+    "boston, ma, usa": [42.3601, -71.0589],
+    "chicago, il, usa": [41.8781, -87.6298],
+    "denver, co, usa": [39.7392, -104.9903],
+    "phoenix, az, usa": [33.4484, -112.074],
+    "los angeles, ca, usa": [34.0522, -118.2437],
+    "san francisco, ca, usa": [37.7749, -122.4194],
+    "seattle, wa, usa": [47.6062, -122.3321],
+    "yellowstone, wy, usa": [44.428, -110.5885],
+    "honolulu, hi, usa": [21.3069, -157.8583],
+    "anchorage, ak, usa": [61.2181, -149.9003],
+    "london, uk": [51.5072, -0.1276],
+    "paris, france": [48.8566, 2.3522],
+    "tokyo, japan": [35.6762, 139.6503],
+    "sydney, australia": [-33.8688, 151.2093],
+    "toronto, canada": [43.6532, -79.3832],
+    "san jose, costa rica": [9.9281, -84.0907]
+  };
+
+  // Pool for "Simulate Nearby Sighting" Alerts test button
+  const SIMULATED_NEARBY_POOL = [
+    {
+      commonName: "Gopher Tortoise",
+      scientificName: "Gopherus polyphemus",
+      conservation: "VU",
+      status: "native",
+      location: "Panama City, FL, USA",
+      distance: "4.2 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Reptilia", order: "Testudines", group: "Reptiles", family: "Testudinidae", genus: "Gopherus"
+    },
+    {
+      commonName: "Red-cockaded Woodpecker",
+      scientificName: "Dryobates borealis",
+      conservation: "NT",
+      status: "native",
+      location: "Tallahassee, FL, USA",
+      distance: "6.8 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Aves", order: "Piciformes", group: "Birds", family: "Picidae", genus: "Dryobates"
+    },
+    {
+      commonName: "Florida Panther",
+      scientificName: "Puma concolor coryi",
+      conservation: "CR",
+      status: "native",
+      location: "Apalachicola, FL, USA",
+      distance: "14.5 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Mammalia", order: "Carnivora", group: "Mammals", family: "Felidae", genus: "Puma"
+    },
+    {
+      commonName: "Kemp's Ridley Sea Turtle",
+      scientificName: "Lepidochelys kempii",
+      conservation: "CR",
+      status: "native",
+      location: "Panama City Beach, FL, USA",
+      distance: "8.1 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Reptilia", order: "Testudines", group: "Reptiles", family: "Cheloniidae", genus: "Lepidochelys"
+    },
+    {
+      commonName: "Smalltooth Sawfish",
+      scientificName: "Pristis pectinata",
+      conservation: "EN",
+      status: "native",
+      location: "St. Marks, FL, USA",
+      distance: "11.3 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Elasmobranchii", order: "Rhinopristiformes", group: "Fish", family: "Pristidae", genus: "Pristis"
+    },
+    {
+      commonName: "Cuban Brown Anole",
+      scientificName: "Anolis sagrei",
+      conservation: "INV",
+      status: "invasive",
+      location: "Lynn Haven, FL, USA",
+      distance: "1.1 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Reptilia", order: "Squamata", group: "Reptiles", family: "Dactyloidae", genus: "Anolis"
+    },
+    {
+      commonName: "Osprey",
+      scientificName: "Pandion haliaetus",
+      conservation: "LC",
+      status: "native",
+      location: "Lynn Haven, FL, USA",
+      distance: "0.9 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Aves", order: "Accipitriformes", group: "Birds", family: "Pandionidae", genus: "Pandion"
+    },
+    {
+      commonName: "Gulf Salt Marsh Snake",
+      scientificName: "Nerodia clarkii clarkii",
+      conservation: "DD",
+      status: "native",
+      location: "Panama City, FL, USA",
+      distance: "5.4 mi away",
+      kingdom: "Animalia", phylum: "Chordata", taxClass: "Reptilia", order: "Squamata", group: "Reptiles", family: "Natricidae", genus: "Nerodia"
+    }
+  ];
+
+  return {
+    STORAGE_KEYS,
+    DEFAULT_LOCATION,
+    CONSERVATION_META,
+    CONDITION_OPTIONS,
+    TAXON_RANKS,
+    PRELOADED_SIGHTINGS,
+    LOCAL_SPECIES_DB,
+    GLOBAL_SPECIES_COUNTS,
+    RANK_FALLBACK_COUNTS,
+    CITY_COORDS,
+    SIMULATED_NEARBY_POOL,
+    makeSpeciesIcon,
+    getGroupIcon
+  };
+})();
