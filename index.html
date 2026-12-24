@@ -342,6 +342,9 @@
           <button type="button" id="toggleMigrationLayerBtn" class="eco-toggle-btn" title="Show seasonal migration centroids &amp; trajectory (Winter → Spring → Summer → Fall)">
             Migration Path
           </button>
+          <button type="button" id="toggleFriendsPinsBtn" class="eco-toggle-btn active" title="Show accepted friends' sightings on the map (read-only sky-blue pins)">
+            Friends' Pins
+          </button>
           <span id="mapEcoStatusPill" class="mono-pill hidden"></span>
         </div>
       </div>
@@ -374,6 +377,7 @@
         <span class="legend-item" title="Approximate city center"><span class="legend-ring legend-approx"></span>Approx. City</span>
         <span class="legend-item" title="Rare, Very Rare, or Mythic find"><span class="legend-ring legend-pulse"></span>Rare+ Pulse</span>
         <span class="legend-item" title="Rare color variant or mutation (+bonus points)"><span class="legend-ring legend-mutation">&#10024;</span>Variant / Mutation</span>
+        <span class="legend-item" title="Sighting logged by an accepted friend (read-only)"><span class="legend-ring legend-friend"></span>Friend's Pin</span>
         <span class="legend-spacer"></span>
         <span class="legend-hint" id="mapStatusHint">Click any marker to inspect sighting details</span>
       </div>
@@ -967,6 +971,7 @@
       <div class="modal-body">
         <div class="rank-tabs" id="trophyRankTabs">
           <button type="button" class="rank-tab active" data-trophy-rank="all">All Completed</button>
+          <button type="button" class="rank-tab" data-trophy-rank="challenge">Challenges</button>
           <button type="button" class="rank-tab" data-trophy-rank="genus">Genus</button>
           <button type="button" class="rank-tab" data-trophy-rank="family">Family</button>
           <button type="button" class="rank-tab" data-trophy-rank="order">Order</button>
