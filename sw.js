@@ -2,7 +2,7 @@
    WildSpot — Offline-Ready Service Worker (App Shell Caching)
    ========================================================================== */
 
-const CACHE_NAME = "wildspot-shell-v15";
+const CACHE_NAME = "wildspot-shell-v16";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,11 +13,11 @@ const APP_SHELL = [
   "./supabase-cloud.js",
   "./friends-social.js",
   "./app.js",
-  "./manifest.webmanifest",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/icon-512-maskable.png",
-  "./icons/apple-touch-icon.png"
+  "./manifest.webmanifest?v=cobra2",
+  "./icons/icon-192.png?v=cobra2",
+  "./icons/icon-512.png?v=cobra2",
+  "./icons/icon-512-maskable.png?v=cobra2",
+  "./icons/apple-touch-icon.png?v=cobra2"
 ];
 
 self.addEventListener("install", (event) => {
