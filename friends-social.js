@@ -282,7 +282,7 @@ window.WILDSPOT_FRIENDS = (() => {
 
     const { data, error } = await client
       .from("sightings")
-      .select("id, user_id, common_name, scientific_name, condition, conservation, rarity, datetime")
+      .select("id, user_id, common_name, scientific_name, condition, variant, conservation, rarity, datetime, notes")
       .neq("user_id", user.id)
       .order("datetime", { ascending: false })
       .limit(limit);
@@ -291,7 +291,51 @@ window.WILDSPOT_FRIENDS = (() => {
     return data || [];
   }
 
-  // Rarity-based points engine (Living sightings only; rarer finds earn exponentially more points!)
+  // Rare Color Variant / Mutation Bonus Table (single source of truth from data.js with fallback)
+  function getVariantOptions() {
+    return window.WILDSPOT_DATA?.VARIANT_MUTATION_OPTIONS || [
+      { key: "standard", label: "Standard / Wild-Type", bonus: 0, tier: "Standard", badgeClass: "badge-lc" }
+    ];
+  }
+
+  const VARIANT_DETECT_PATTERNS = [
+    ["gynandromorph", /\bgynandromorph|bilateral (male|female)|half[- ]male\b/i],
+    ["calico_chimaera", /\bchimera|chimaera|genetic mosaic|split coloration\b/i],
+    ["albino", /\balbino|albinism|amelanistic|amelanism\b/i],
+    ["leucistic", /\bleucistic|leucism\b/i],
+    ["axanthic", /\baxanthic|axanthism|blue[- ]phase mutation\b/i],
+    ["erythristic", /\berythristic|erythrism|xanthic|xanthism|golden morph\b/i],
+    ["melanistic", /\bmelanistic|melanism|black phase|all[- ]black morph\b/i],
+    ["piebald", /\bpiebald|partial leucistic|skewbald\b/i],
+    ["dark_light_morph", /\bdark morph|light morph|rufous morph|pale morph|sooty morph\b/i],
+    ["color_morph_common", /\bcolor morph|phase morph|blue morph|white morph|red morph\b/i],
+    ["seasonal_plumage", /\bbreeding plumage|nuptial plumage|winter coat|summer phase\b/i]
+  ];
+
+  function getVariantMeta(sighting) {
+    const opts = getVariantOptions();
+    const explicitKey = String(sighting?.variant || "").trim().toLowerCase();
+    if (explicitKey && explicitKey !== "standard") {
+      const match = opts.find((o) => o.key === explicitKey);
+      if (match) return { ...match, autoDetected: false };
+    }
+    // Smart auto-detection so sightings mentioning "melanistic", "albino", etc. still earn their mutation bonus!
+    const hay = [
+      sighting?.commonName, sighting?.common_name,
+      sighting?.notes
+    ].filter(Boolean).join(" ");
+    if (hay) {
+      for (const [key, re] of VARIANT_DETECT_PATTERNS) {
+        if (re.test(hay)) {
+          const match = opts.find((o) => o.key === key);
+          if (match) return { ...match, autoDetected: true };
+        }
+      }
+    }
+    return opts[0];
+  }
+
+  // Rarity-based points engine (Living sightings only; rarer finds & mutations earn way more points!)
   const RARITY_TIER_BASE_POINTS = {
     "Mythic": 500,
     "Very Rare": 250,
@@ -301,46 +345,62 @@ window.WILDSPOT_FRIENDS = (() => {
     "Abundant": 10
   };
 
-  function getSightingPoints(sighting) {
-    if (!sighting) return 0;
-    if (String(sighting.condition || "alive").toLowerCase() !== "alive") return 0;
+  function getSightingPointsBreakdown(sighting) {
+    if (!sighting || String(sighting.condition || "alive").toLowerCase() !== "alive") {
+      return { total: 0, base: 0, variantBonus: 0, variant: getVariantOptions()[0] };
+    }
     const r = sighting.rarity;
+    let base = 15;
     if (r && typeof r === "object") {
       const score = Number.isFinite(Number(r.score)) ? Math.max(0, Math.min(100, Math.round(Number(r.score)))) : 0;
       const tier = String(r.tier || "");
-      const base = RARITY_TIER_BASE_POINTS[tier] ?? (
+      const tierBase = RARITY_TIER_BASE_POINTS[tier] ?? (
         score >= 90 ? 500 :
         score >= 75 ? 250 :
         score >= 60 ? 120 :
         score >= 40 ? 50 :
         score >= 20 ? 20 : 10
       );
-      return base + score;
+      base = tierBase + score;
     }
-    // Unscored living sighting fallback until contextual rarity is computed
-    return 15;
+    const variant = getVariantMeta(sighting);
+    const variantBonus = Math.max(0, Number(variant?.bonus) || 0);
+    return {
+      total: base + variantBonus,
+      base,
+      variantBonus,
+      variant
+    };
+  }
+
+  function getSightingPoints(sighting) {
+    return getSightingPointsBreakdown(sighting).total;
   }
 
   function computeUserScoreSummary(sightings) {
     let totalPoints = 0;
     let livingCount = 0;
     let scoredCount = 0;
+    let mutationCount = 0;
     let bestFind = null;
     let bestPoints = 0;
 
     (sightings || []).forEach((s) => {
       if (String(s.condition || "alive").toLowerCase() !== "alive") return;
       livingCount++;
-      const pts = getSightingPoints(s);
-      totalPoints += pts;
+      const bd = getSightingPointsBreakdown(s);
+      totalPoints += bd.total;
       if (s.rarity && typeof s.rarity === "object") scoredCount++;
-      if (pts > bestPoints) {
-        bestPoints = pts;
+      if (bd.variantBonus > 0) mutationCount++;
+      if (bd.total > bestPoints) {
+        bestPoints = bd.total;
         bestFind = {
           name: s.commonName || s.common_name || "Unknown",
           tier: s.rarity?.tier || "Unscored",
           score: Number(s.rarity?.score) || 0,
-          points: pts
+          variantLabel: bd.variantBonus > 0 ? bd.variant.label.split("(")[0].trim() : "",
+          variantBonus: bd.variantBonus,
+          points: bd.total
         };
       }
     });
@@ -349,6 +409,7 @@ window.WILDSPOT_FRIENDS = (() => {
       totalPoints,
       livingCount,
       scoredCount,
+      mutationCount,
       avgPoints: livingCount > 0 ? Math.round((totalPoints / livingCount) * 10) / 10 : 0,
       bestFind
     };
@@ -731,6 +792,8 @@ window.WILDSPOT_FRIENDS = (() => {
     fetchFriendsSightings,
     fetchFriendsScoreSightings,
     RARITY_TIER_BASE_POINTS,
+    getVariantMeta,
+    getSightingPointsBreakdown,
     getSightingPoints,
     computeUserScoreSummary,
     fetchNotifications,
