@@ -34,6 +34,9 @@
     trophyRankTab: "all",
     alertPrefs: {
       enabled: true,
+      mode: "in_app", // "off" | "in_app" (default) | "device"
+      deviceEnabled: false, // STRICTLY OFF BY DEFAULT — user must opt in!
+      friendCats: { sighting: true, badge: true, message: true, social: true },
       rankings: { CR: true, EN: true, VU: true, NT: true, LC: false, INV: true, DD: false }
     },
     alertFeed: [],
@@ -303,6 +306,15 @@
       const prefs = JSON.parse(localStorage.getItem(STORAGE_KEYS.alertPrefs) || "null");
       if (prefs && typeof prefs === "object") {
         state.alertPrefs.enabled = Boolean(prefs.enabled);
+        if (["off", "in_app", "device"].includes(prefs.mode)) {
+          state.alertPrefs.mode = prefs.mode;
+        }
+        state.alertPrefs.deviceEnabled = Boolean(prefs.deviceEnabled === true && prefs.mode === "device");
+        if (prefs.friendCats && typeof prefs.friendCats === "object") {
+          ["sighting", "badge", "message", "social"].forEach((k) => {
+            if (typeof prefs.friendCats[k] === "boolean") state.alertPrefs.friendCats[k] = prefs.friendCats[k];
+          });
+        }
         Object.keys(CONSERVATION_META).forEach((code) => {
           if (typeof prefs.rankings?.[code] === "boolean") {
             state.alertPrefs.rankings[code] = prefs.rankings[code];
@@ -3382,9 +3394,135 @@
     }
   }
 
-  // ---------- Alerts System ----------
+  // ---------- Alerts & Device Notifications System ----------
+  function isFriendNotifCategoryEnabled(type) {
+    const cats = state.alertPrefs.friendCats || {};
+    if (type === "sighting") return cats.sighting !== false;
+    if (type === "badge") return cats.badge !== false;
+    if (type === "message") return cats.message !== false;
+    return cats.social !== false; // friend_request, friend_accepted, challenge_invite, challenge_progress
+  }
+
+  async function showDeviceOsNotification(title, body, tag = "wildspot-alert") {
+    if (!state.alertPrefs.deviceEnabled || state.alertPrefs.mode !== "device") return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+
+    const opts = {
+      body: String(body || ""),
+      icon: "./icons/icon-192.png?v=cobra2",
+      badge: "./icons/icon-192.png?v=cobra2",
+      tag: String(tag || "wildspot-alert")
+    };
+
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === "function") {
+          await reg.showNotification(title, opts);
+          return;
+        }
+      }
+      new Notification(title, opts);
+    } catch {
+      // non-fatal if OS/browser suppresses popup
+    }
+  }
+
+  function deliverAlertNotification({ title, body = "", toastKind = "info", category = "", tag = "wildspot-alert", duration = 5800 }) {
+    const mode = state.alertPrefs.mode || "in_app";
+    if (mode === "off") return;
+    if (category && !isFriendNotifCategoryEnabled(category)) return;
+
+    // 1. In-app toast notification
+    showToast(title, body, toastKind, { duration });
+
+    // 2. Optional Device / OS notification (ONLY if user explicitly enabled it!)
+    if (mode === "device" && state.alertPrefs.deviceEnabled) {
+      showDeviceOsNotification(title, body, tag);
+    }
+  }
+
+  async function setNotificationMode(nextMode) {
+    const statusLine = $("deviceNotifStatusLine");
+    if (nextMode === "device") {
+      if (typeof Notification === "undefined") {
+        state.alertPrefs.mode = "in_app";
+        state.alertPrefs.deviceEnabled = false;
+        saveAlertPrefs();
+        renderAlertsModal();
+        showToast("Not Supported", "This browser doesn't support device notifications — staying in In-App Only mode.", "warn");
+        return;
+      }
+      let perm = Notification.permission;
+      if (perm === "default") {
+        try {
+          perm = await Notification.requestPermission();
+        } catch {
+          perm = "denied";
+        }
+      }
+      if (perm !== "granted") {
+        state.alertPrefs.mode = "in_app";
+        state.alertPrefs.deviceEnabled = false;
+        saveAlertPrefs();
+        renderAlertsModal();
+        if (statusLine) {
+          statusLine.innerHTML = `Device permission was <strong>blocked/dismissed</strong>. Allow notifications in your browser settings to enable OS popups.`;
+        }
+        showToast("Permission Needed", "Device notifications stay OFF until allowed in your browser.", "warn");
+        return;
+      }
+      state.alertPrefs.mode = "device";
+      state.alertPrefs.deviceEnabled = true;
+      saveAlertPrefs();
+      renderAlertsModal();
+      showDeviceOsNotification("WildSpot Device Alerts Enabled", "You'll now receive device alerts for matching sightings, badges & messages.", "wildspot-enabled");
+      showToast("Device Notifications On", "Alerts will appear both in-app and on your device.", "success");
+      return;
+    }
+
+    state.alertPrefs.mode = nextMode === "off" ? "off" : "in_app";
+    state.alertPrefs.deviceEnabled = false;
+    saveAlertPrefs();
+    renderAlertsModal();
+    if (nextMode === "off") {
+      showToast("Notifications Silenced", "Popup alerts turned off. You can still view inbox items in Friends.", "info");
+    }
+  }
+
   function renderAlertsModal() {
+    const mode = state.alertPrefs.mode || "in_app";
     $("alertsMasterToggle").checked = state.alertPrefs.enabled;
+    if ($("deviceNotifToggle")) {
+      $("deviceNotifToggle").checked = Boolean(mode === "device" && state.alertPrefs.deviceEnabled);
+    }
+
+    $("notifModeGroup")?.querySelectorAll("[data-notif-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.notifMode === mode);
+    });
+
+    const statusLine = $("deviceNotifStatusLine");
+    if (statusLine) {
+      if (mode === "off") {
+        statusLine.innerHTML = `All popup &amp; device notifications are <strong>OFF</strong>. Your Friends inbox still updates quietly.`;
+      } else if (mode === "device" && state.alertPrefs.deviceEnabled) {
+        statusLine.innerHTML = `Active: <strong>In-App + Device Popups</strong> (toggle off anytime to silence OS popups).`;
+      } else if (typeof Notification !== "undefined" && Notification.permission === "denied") {
+        statusLine.innerHTML = `In-App Only. Device notifications are blocked in your browser site settings.`;
+      } else {
+        statusLine.innerHTML = `Active: <strong>In-App Only</strong>. Device popups are <strong>OFF by default</strong>.`;
+      }
+    }
+
+    $("friendNotifTypeToggles")?.querySelectorAll("input[data-fn-cat]").forEach((cb) => {
+      const k = cb.dataset.fnCat;
+      cb.checked = state.alertPrefs.friendCats?.[k] !== false;
+      cb.onchange = () => {
+        if (!state.alertPrefs.friendCats) state.alertPrefs.friendCats = {};
+        state.alertPrefs.friendCats[k] = cb.checked;
+        saveAlertPrefs();
+      };
+    });
 
     const grid = $("alertRankToggles");
     grid.innerHTML = Object.values(CONSERVATION_META).map((m) => `
@@ -5938,6 +6076,18 @@
       state.alertPrefs.enabled = e.target.checked;
       saveAlertPrefs();
     });
+    $("deviceNotifToggle")?.addEventListener("change", (e) => {
+      setNotificationMode(e.target.checked ? "device" : "in_app");
+    });
+    $("notifModeGroup")?.querySelectorAll("[data-notif-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setNotificationMode(btn.dataset.notifMode));
+    });
+    $("openNotifSettingsFromFriendsBtn")?.addEventListener("click", () => {
+      state.unreadAlerts = 0;
+      updateAlertBadge();
+      renderAlertsModal();
+      openModal("alertsModal");
+    });
     $("alertsAllOnBtn").addEventListener("click", () => {
       Object.keys(CONSERVATION_META).forEach((k) => { state.alertPrefs.rankings[k] = true; });
       saveAlertPrefs();
@@ -7146,7 +7296,14 @@
           const senderProf = friendsCache.profileMap[msg.sender_id];
           const senderName = senderProf?.display_name || senderProf?.username || "A friend";
           const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
-          showToast(`Message from ${senderName}`, preview, "info", { duration: 5500 });
+          deliverAlertNotification({
+            title: `Message from ${senderName}`,
+            body: preview,
+            toastKind: "info",
+            category: "message",
+            tag: `ws-msg-${msg.sender_id}`,
+            duration: 5500
+          });
         }
       },
       (deletedId) => {
@@ -7163,10 +7320,17 @@
           renderFriendNotificationsPanel();
           updateFriendsTabBadge();
         }
-        // Avoid double toast for chat messages (chat subscription already shows a toast)
+        // Avoid double toast for chat messages (chat subscription already notifies)
         if (notif.type !== "message") {
           const toastKind = notif.type === "badge" ? "success" : "info";
-          showToast(notif.title || "Friend Update", notif.body || "", toastKind, { duration: 6000 });
+          deliverAlertNotification({
+            title: notif.title || "Friend Update",
+            body: notif.body || "",
+            toastKind,
+            category: notif.type,
+            tag: `ws-notif-${notif.id}`,
+            duration: 6000
+          });
         }
       });
     }
