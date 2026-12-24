@@ -635,6 +635,16 @@
               <span class="points-legend-chip tier-abundant">Abundant 10–29</span>
               <span class="points-legend-note">(Base + Rarity Score)</span>
             </div>
+            <div class="points-legend-bar" aria-label="Rare mutation and color variant bonuses">
+              <span class="points-legend-note" style="margin-left:0;font-weight:600;color:var(--text-secondary);">Mutation / Variant Bonuses:</span>
+              <span class="points-legend-chip tier-uncommon">Rare Morph +150</span>
+              <span class="points-legend-chip tier-vrare">Piebald +350</span>
+              <span class="points-legend-chip tier-vrare">Melanistic +500</span>
+              <span class="points-legend-chip tier-rare">Erythristic/Xanthic +650</span>
+              <span class="points-legend-chip tier-mythic">Leucistic +800</span>
+              <span class="points-legend-chip tier-mythic">Albino +1,000</span>
+              <span class="points-legend-chip tier-mythic">Gynandromorph +1,500</span>
+            </div>
 
             <div class="leaderboard-split-grid">
               <!-- Total Points Ranking -->
@@ -770,8 +780,8 @@
           <div class="condition-pills" id="conditionPills" aria-label="Quick-select wildlife sign"></div>
         </div>
 
-        <!-- Origin, Status, DateTime, Location -->
-        <div class="form-row form-row-2">
+        <!-- Origin, Status, Color Variant / Mutation -->
+        <div class="form-row form-row-3">
           <div class="form-field">
             <label for="inputOrigin">Origin</label>
             <select id="inputOrigin">
@@ -785,6 +795,12 @@
               <option value="native">Native</option>
               <option value="invasive">Invasive</option>
               <option value="domestic">Domestic</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="inputVariant">Color Variant / Mutation</label>
+            <select id="inputVariant">
+              <option value="standard">Standard / Wild-Type (+0 pts)</option>
             </select>
           </div>
         </div>
@@ -833,9 +849,9 @@
           </div>
         </div>
 
-        <!-- Taxonomy Hierarchy -->
-        <div class="form-section taxonomy-fieldset">
-          <div class="fieldset-title">Taxonomic Classification</div>
+        <!-- Taxonomy Hierarchy (collapsible to keep Log Sighting modal compact) -->
+        <details class="form-section taxonomy-fieldset">
+          <summary class="form-details-summary">Taxonomic Classification (Auto-Filled)</summary>
           <div class="form-row form-row-3">
             <div class="form-field">
               <label for="inputKingdom">Kingdom</label>
@@ -862,13 +878,13 @@
               <input type="text" id="inputFamily" class="mono-input" placeholder="Accipitridae" />
             </div>
           </div>
-          <div class="form-row form-row-2" style="margin-top:0.65rem;">
+          <div class="form-row form-row-2" style="margin-top:0.55rem;">
             <div class="form-field">
               <label for="inputGenus">Genus</label>
               <input type="text" id="inputGenus" class="mono-input italic-input" placeholder="Buteo" />
             </div>
           </div>
-        </div>
+        </details>
 
         <!-- Photo Upload & EXIF Auto-Fill -->
         <div class="form-section">
