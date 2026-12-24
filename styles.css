@@ -3591,7 +3591,7 @@ details[open] > .form-details-summary {
   box-shadow: 0 0 14px rgba(0, 0, 0, 0.7);
 }
 
-/* Custom WildSpot Photo / Emblem Teardrop Map Pins */
+/* Custom WildSpot Photo / Emblem Teardrop Map Pins (HiDPI crisp — no parent filter/double-rotate blur!) */
 .ws-pin-wrapper {
   background: transparent !important;
   border: none !important;
@@ -3599,15 +3599,14 @@ details[open] > .form-details-summary {
 
 .ws-map-pin {
   position: relative;
-  width: 38px;
-  height: 46px;
+  width: 44px;
+  height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   cursor: pointer;
   transform-origin: 50% 96%;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+  transition: transform 0.14s ease;
 }
 
 .ws-pin-wrapper:hover {
@@ -3615,23 +3614,28 @@ details[open] > .form-details-summary {
 }
 
 .ws-pin-wrapper:hover .ws-map-pin {
-  transform: scale(1.22) translateY(-3px);
-  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85));
+  transform: scale(1.16) translateY(-2px);
 }
 
 .ws-pin-head {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--pin-color, #10b981);
   padding: 2.5px;
-  box-shadow: 0 0 0 1.5px rgba(9, 9, 11, 0.9), 0 0 12px color-mix(in srgb, var(--pin-color, #10b981) 48%, transparent);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.72),
+    0 0 0 1.5px rgba(9, 9, 11, 0.92),
+    0 0 12px color-mix(in srgb, var(--pin-color, #10b981) 42%, transparent);
   z-index: 2;
 }
 
 .ws-map-pin.is-exact .ws-pin-head {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.88), 0 0 14px color-mix(in srgb, var(--pin-color, #10b981) 55%, transparent);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.75),
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 12px color-mix(in srgb, var(--pin-color, #10b981) 48%, transparent);
 }
 
 .ws-map-pin.is-approx .ws-pin-head {
@@ -3639,15 +3643,19 @@ details[open] > .form-details-summary {
   outline-offset: 2px;
 }
 
+/* Diamond shape via clip-path so the photo inside stays 100% unrotated & razor-sharp! */
 .ws-map-pin.is-sign .ws-pin-head {
-  border-radius: 10px;
-  transform: rotate(45deg) scale(0.86);
-  margin-top: 2px;
+  border-radius: 0;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  padding: 3px;
+  width: 42px;
+  height: 42px;
+  box-shadow: none;
 }
 
 .ws-map-pin.is-sign .ws-pin-inner {
-  border-radius: 7px;
-  transform: rotate(-45deg);
+  border-radius: 0;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
 }
 
 .ws-map-pin.is-sign .ws-pin-tip {
@@ -3673,10 +3681,13 @@ details[open] > .form-details-summary {
   height: 100%;
   object-fit: cover;
   display: block;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: auto;
+  backface-visibility: hidden;
 }
 
 .ws-pin-glyph {
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1;
 }
 
