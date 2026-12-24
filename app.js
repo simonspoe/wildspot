@@ -1273,49 +1273,58 @@
     if (file.size && file.size > 40 * 1024 * 1024) {
       throw new Error("That file is over 40 MB. Try taking a screenshot or saving a smaller JPEG/WebP copy.");
     }
-    const timeoutMsg = "Photo took too long to load (if it's in iCloud/Google Photos or .HEIC format, save it to your device as JPEG or paste a screenshot).";
+    const timeoutMsg = "Photo took too long to load (on Pixel/Android or iPhone, if it's stored in Google Photos/iCloud, tap Download first or attach a screenshot).";
 
-    // 1. Best path: createImageBitmap with streaming downsample (prevents 48 MP mobile RAM spikes!)
+    // 1. Fast streaming decode via createImageBitmap — bail IMMEDIATELY to ObjectURL if it times out
+    //    (prevents 3× nested waits on Pixel Ultra HDR / cloud-backed photos!)
     if (typeof createImageBitmap === "function") {
+      let bmp = null;
+      let timedOut = false;
+      const TIMED_OUT_ERR = "__WS_BMP_TIMEOUT__";
+      const raceBmp = (p, ms) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { timedOut = true; reject(new Error(TIMED_OUT_ERR)); }, ms);
+        p.then(
+          (val) => { clearTimeout(timer); resolve(val); },
+          (err) => { clearTimeout(timer); reject(err); }
+        );
+      });
+
       try {
-        let bmp = null;
+        const t0 = Date.now();
         try {
-          // Downsample at decode time when supported so a 48 MP phone photo never allocates ~192 MB
-          bmp = await withTimeoutReject(
+          // Downsample during decode so a 50 MP Pixel photo doesn't allocate ~200 MB of RAM
+          bmp = await raceBmp(
             createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: 1024, resizeQuality: "medium" }),
-            6000,
-            timeoutMsg
+            4000
           );
-        } catch {
-          try {
-            bmp = await withTimeoutReject(
-              createImageBitmap(file, { imageOrientation: "from-image" }),
-              6000,
-              timeoutMsg
-            );
-          } catch {
-            bmp = await withTimeoutReject(createImageBitmap(file), 6000, timeoutMsg);
+        } catch (firstErr) {
+          // Only retry plain createImageBitmap if options failed FAST (<250ms, e.g. unsupported browser option)
+          if (!timedOut && firstErr?.message !== TIMED_OUT_ERR && (Date.now() - t0) < 250) {
+            bmp = await raceBmp(createImageBitmap(file), 3500);
           }
         }
-        try {
-          return encodeCanvasCompact(bmp, maxDim, quality);
-        } finally {
-          if (bmp && typeof bmp.close === "function") bmp.close();
+        if (bmp) {
+          try {
+            return encodeCanvasCompact(bmp, maxDim, quality);
+          } finally {
+            if (typeof bmp.close === "function") bmp.close();
+          }
         }
       } catch {
-        // fall through to Object URL path below
+        // fall through cleanly to Object URL path below
       }
     }
 
-    // 2. Fallback: Object URL with strict 6s timeout (far leaner in RAM than FileReader.readAsDataURL!)
+    // 2. Cross-platform fallback: Object URL + async Image decode (works cleanly on Android Chrome, iOS Safari, Firefox, Edge!)
     const objUrl = URL.createObjectURL(file);
     let el = null;
     try {
       const img = await withTimeoutReject(
         new Promise((resolve, reject) => {
           el = new Image();
+          el.decoding = "async";
           el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error("Could not decode image format (if it's an iPhone .HEIC or RAW file, try saving as JPEG or pasting a screenshot)."));
+          el.onerror = () => reject(new Error("Could not decode image format (if it's .HEIC/RAW, save as JPEG or paste a screenshot)."));
           el.src = objUrl;
         }),
         6000,
@@ -5546,12 +5555,16 @@
   }
 
   function switchPageTab(tab) {
-    activePageTab = tab === "encyclopedia" ? "encyclopedia" : (tab === "friends" ? "friends" : "dashboard");
+    activePageTab = tab === "encyclopedia"
+      ? "encyclopedia"
+      : (tab === "collective" ? "collective" : (tab === "friends" ? "friends" : "dashboard"));
     $("tabDashboardBtn").classList.toggle("active", activePageTab === "dashboard");
     $("tabEncyclopediaBtn").classList.toggle("active", activePageTab === "encyclopedia");
+    $("tabCollectiveBtn")?.classList.toggle("active", activePageTab === "collective");
     $("tabFriendsBtn")?.classList.toggle("active", activePageTab === "friends");
     $("dashboardView").classList.toggle("hidden", activePageTab !== "dashboard");
     $("encyclopediaView").classList.toggle("hidden", activePageTab !== "encyclopedia");
+    $("collectiveView")?.classList.toggle("hidden", activePageTab !== "collective");
     $("friendsView")?.classList.toggle("hidden", activePageTab !== "friends");
 
     if (activePageTab === "dashboard" && map) {
@@ -5562,9 +5575,291 @@
         const list = getDiscoveredSpeciesList();
         if (list[0]) openEncyclopediaSpecies(list[0]);
       }
+    } else if (activePageTab === "collective") {
+      loadAndRenderCollectiveTab(false);
     } else if (activePageTab === "friends") {
       loadAndRenderFriendsTab();
     }
+  }
+
+  // ---------- Collective Sightings Dex (Privacy-Safe Community Species List) ----------
+  let collectiveRows = [];
+  let collectiveScope = "all"; // "all" | "living" | "signs" | "unseen"
+  let collectiveLoadedOnce = false;
+
+  function getSpeciesKeyFromSighting(s) {
+    return String(s?.scientificName || s?.scientific_name || s?.commonName || s?.common_name || "").trim().toLowerCase();
+  }
+
+  function buildLocalCollectiveFallback() {
+    const mapByKey = new Map();
+    (state.sightings || []).forEach((s) => {
+      const key = getSpeciesKeyFromSighting(s);
+      if (!key) return;
+      const wildLiving = countsAsWildLiving(s);
+      const score = Number.isFinite(Number(s?.rarity?.score)) ? Number(s.rarity.score) : null;
+      const existing = mapByKey.get(key);
+      if (!existing) {
+        mapByKey.set(key, {
+          species_key: key,
+          common_name: s.commonName || "Unknown",
+          scientific_name: s.scientificName || "",
+          kingdom: s.kingdom || "",
+          phylum: s.phylum || "",
+          tax_class: s.taxClass || "",
+          tax_order: s.order || "",
+          tax_group: s.group || "",
+          family: s.family || "",
+          genus: s.genus || "",
+          conservation: s.conservation || "DD",
+          status: s.status || "native",
+          origin: s.origin || "wild",
+          sighting_count: 1,
+          living_count: wildLiving ? 1 : 0,
+          sign_count: wildLiving ? 0 : 1,
+          observer_count: 1,
+          first_sighted_at: s.datetime || "",
+          last_sighted_at: s.datetime || "",
+          best_rarity_tier: wildLiving && s.rarity?.tier ? s.rarity.tier : "",
+          best_rarity_score: wildLiving ? score : null,
+          sample_photo: s.photo || ""
+        });
+      } else {
+        existing.sighting_count++;
+        if (wildLiving) existing.living_count++; else existing.sign_count++;
+        if (!existing.sample_photo && s.photo) existing.sample_photo = s.photo;
+        if (s.datetime && (!existing.first_sighted_at || s.datetime < existing.first_sighted_at)) existing.first_sighted_at = s.datetime;
+        if (s.datetime && (!existing.last_sighted_at || s.datetime > existing.last_sighted_at)) existing.last_sighted_at = s.datetime;
+        if (wildLiving && score !== null && (existing.best_rarity_score === null || score > existing.best_rarity_score)) {
+          existing.best_rarity_score = score;
+          existing.best_rarity_tier = s.rarity?.tier || existing.best_rarity_tier;
+        }
+      }
+    });
+    return Array.from(mapByKey.values());
+  }
+
+  function updateCollectiveTabBadge() {
+    const rows = collectiveRows.length ? collectiveRows : buildLocalCollectiveFallback();
+    if ($("collectiveSpeciesCount")) $("collectiveSpeciesCount").textContent = String(rows.length);
+  }
+
+  function setCollectiveStatus(msg, variant = "info") {
+    const el = $("collectiveStatusBanner");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.className = `lookup-status ${variant}`;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  async function loadAndRenderCollectiveTab(showToastMsg = false) {
+    const signedIn = Boolean(CLOUD?.getCurrentUser?.());
+    $("collectiveSignedOutBanner")?.classList.toggle("hidden", signedIn);
+
+    if (!signedIn || !FRIENDS?.fetchCollectiveSpecies) {
+      collectiveRows = buildLocalCollectiveFallback();
+      updateCollectiveTabBadge();
+      renderCollectiveSpecies();
+      setCollectiveStatus("");
+      return;
+    }
+
+    if (!collectiveLoadedOnce || showToastMsg) {
+      setCollectiveStatus("Loading collective species list across WildSpot...", "info");
+    }
+    try {
+      const rows = await FRIENDS.fetchCollectiveSpecies();
+      collectiveRows = Array.isArray(rows) ? rows : [];
+      collectiveLoadedOnce = true;
+      setCollectiveStatus("");
+      updateCollectiveTabBadge();
+      renderCollectiveSpecies();
+      if (showToastMsg) showToast("Collective Updated", `Showing ${collectiveRows.length} unique species spotted across WildSpot.`, "success");
+    } catch (err) {
+      if (!collectiveRows.length) collectiveRows = buildLocalCollectiveFallback();
+      renderCollectiveSpecies();
+      setCollectiveStatus(`Could not load collective sightings: ${err?.message || "network error"} (showing local species).`, "warn");
+    }
+  }
+
+  function renderCollectiveSpecies() {
+    const gridEl = $("collectiveGridContainer");
+    if (!gridEl) return;
+
+    const myKeys = new Set(state.sightings.map(getSpeciesKeyFromSighting).filter(Boolean));
+    const allRows = collectiveRows.length ? collectiveRows : buildLocalCollectiveFallback();
+
+    // Populate Group dropdown preserving current selection
+    const grpSel = $("collectiveGroupFilter");
+    if (grpSel) {
+      const cur = grpSel.value || "all";
+      const groups = Array.from(new Set(allRows.map((r) => r.tax_group || r.tax_class || "").filter(Boolean))).sort();
+      grpSel.innerHTML = [`<option value="all">All Groups (${groups.length})</option>`]
+        .concat(groups.map((g) => `<option value="${escapeHtml(g)}"${g === cur ? " selected" : ""}>${escapeHtml(g)}</option>`))
+        .join("");
+    }
+
+    const totalSightingsSum = allRows.reduce((acc, r) => acc + (Number(r.sighting_count) || 0), 0);
+    const livingSpeciesCount = allRows.filter((r) => (Number(r.living_count) || 0) > 0).length;
+    const signOnlyCount = allRows.filter((r) => (Number(r.living_count) || 0) === 0).length;
+    const unseenCount = allRows.filter((r) => !myKeys.has(String(r.species_key || "").toLowerCase())).length;
+
+    if ($("collectiveSpeciesCount")) $("collectiveSpeciesCount").textContent = String(allRows.length);
+    if ($("collectiveKpiUnique")) $("collectiveKpiUnique").textContent = allRows.length.toLocaleString();
+    if ($("collectiveKpiWild")) $("collectiveKpiWild").textContent = livingSpeciesCount.toLocaleString();
+    if ($("collectiveKpiTotal")) $("collectiveKpiTotal").textContent = totalSightingsSum.toLocaleString();
+    if ($("collectiveKpiUnseen")) $("collectiveKpiUnseen").textContent = unseenCount.toLocaleString();
+
+    if ($("collTabAllCount")) $("collTabAllCount").textContent = String(allRows.length);
+    if ($("collTabLivingCount")) $("collTabLivingCount").textContent = String(livingSpeciesCount);
+    if ($("collTabSignsCount")) $("collTabSignsCount").textContent = String(signOnlyCount);
+    if ($("collTabUnseenCount")) $("collTabUnseenCount").textContent = String(unseenCount);
+
+    const q = ($("collectiveSearchInput")?.value || "").trim().toLowerCase();
+    const groupFilter = grpSel?.value || "all";
+    const sortMode = $("collectiveSortSelect")?.value || "newest";
+
+    let filtered = allRows.filter((r) => {
+      const seenByMe = myKeys.has(String(r.species_key || "").toLowerCase());
+      if (collectiveScope === "living" && !(Number(r.living_count) > 0)) return false;
+      if (collectiveScope === "signs" && Number(r.living_count) > 0) return false;
+      if (collectiveScope === "unseen" && seenByMe) return false;
+      if (groupFilter !== "all" && (r.tax_group || r.tax_class || "") !== groupFilter) return false;
+      if (q) {
+        const hay = [r.common_name, r.scientific_name, r.kingdom, r.phylum, r.tax_class, r.tax_order, r.tax_group, r.family, r.genus]
+          .filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (sortMode === "most_sighted") return (Number(b.sighting_count) || 0) - (Number(a.sighting_count) || 0);
+      if (sortMode === "oldest") return String(a.first_sighted_at || "9999").localeCompare(String(b.first_sighted_at || "9999"));
+      if (sortMode === "rarity") return (Number(b.best_rarity_score) || -1) - (Number(a.best_rarity_score) || -1);
+      if (sortMode === "alpha") return String(a.common_name || "").localeCompare(String(b.common_name || ""));
+      return String(b.last_sighted_at || "").localeCompare(String(a.last_sighted_at || ""));
+    });
+
+    if ($("collectiveCountBadge")) $("collectiveCountBadge").textContent = String(filtered.length);
+
+    if (!filtered.length) {
+      gridEl.innerHTML = `<div class="empty-state"><h4>No collective species match</h4>${collectiveScope === "unseen" ? "You've spotted every species logged on WildSpot so far!" : "Try clearing your search or filter."}</div>`;
+      return;
+    }
+
+    gridEl.innerHTML = `<div class="collective-grid">${filtered.map((r, idx) => {
+      const seenByMe = myKeys.has(String(r.species_key || "").toLowerCase());
+      const cm = getConservationMeta(r.conservation);
+      const icon = getGroupIcon(r.tax_group, r.tax_class);
+      const hasPhoto = Boolean(r.sample_photo);
+      const trail = [r.tax_class, r.tax_order, r.family, r.genus].filter(Boolean).join(" › ");
+      const media = hasPhoto
+        ? `<img src="${escapeHtml(r.sample_photo)}" alt="${escapeHtml(r.common_name)}" data-coll-lightbox="${idx}" style="cursor:zoom-in;" />`
+        : `<div class="card-media-placeholder" style="height:100%;"><img src="${escapeHtml(icon)}" alt="" style="width:62px;height:62px;" /><span style="font-family:var(--font-mono);font-size:0.68rem;">${escapeHtml(r.tax_group || r.tax_class || "Wildlife")}</span></div>`;
+      const obsCount = Number(r.observer_count) || 1;
+      const sigCount = Number(r.sighting_count) || 1;
+      const rarityBadge = r.best_rarity_score !== null && r.best_rarity_score !== undefined && r.best_rarity_tier
+        ? `<span class="badge badge-rare">${escapeHtml(r.best_rarity_tier)} &middot; ${r.best_rarity_score}</span>`
+        : "";
+      return `
+        <article class="sighting-card">
+          <div class="collective-card-media">
+            ${media}
+            <div style="position:absolute;top:0.5rem;left:0.5rem;right:0.5rem;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:0.3rem;">
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+              <span class="${seenByMe ? "collective-seen-pill" : "collective-unseen-pill"}">${seenByMe ? "Seen by you &#10003;" : "Not yet spotted"}</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div>
+              <h3 class="card-common">${escapeHtml(r.common_name)}</h3>
+              <div class="card-sci">${escapeHtml(r.scientific_name || "Scientific name unspecified")}</div>
+            </div>
+            <div class="card-badges">
+              ${rarityBadge}
+              <span class="mono-pill" style="font-size:0.65rem;">&times;${sigCount} log${sigCount === 1 ? "" : "s"}</span>
+              <span class="mono-pill" style="font-size:0.65rem;color:var(--sky);">${obsCount} explorer${obsCount === 1 ? "" : "s"}</span>
+              ${r.tax_group ? `<span class="badge badge-dd">${escapeHtml(r.tax_group)}</span>` : ""}
+              ${(Number(r.living_count) || 0) === 0 ? `<span class="badge badge-remains">${r.origin === "domestic" ? "Domestic Only" : "Sign Only"}</span>` : ""}
+            </div>
+            ${trail ? `<div class="card-taxonomy">${escapeHtml(trail)}</div>` : ""}
+            <div class="card-meta-list">
+              ${r.first_sighted_at ? `<div class="card-meta-item"><span>First found: ${escapeHtml(formatDisplayDate(r.first_sighted_at))}</span></div>` : ""}
+              ${r.last_sighted_at && r.last_sighted_at !== r.first_sighted_at ? `<div class="card-meta-item"><span>Latest: ${escapeHtml(formatDisplayDate(r.last_sighted_at))}</span></div>` : ""}
+            </div>
+            <div class="card-footer">
+              <span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">${escapeHtml(cm.label)}</span>
+              <div class="card-actions-right">
+                <button type="button" class="card-action-btn" data-coll-info="${idx}">Info</button>
+                <button type="button" class="card-action-btn" data-coll-log="${idx}">Log It</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("")}</div>`;
+
+    gridEl.querySelectorAll("[data-coll-lightbox]").forEach((img) => {
+      img.addEventListener("click", () => {
+        const r = filtered[Number(img.dataset.collLightbox)];
+        if (!r || !r.sample_photo) return;
+        openLightboxGallery([{
+          url: r.sample_photo,
+          fullUrl: r.sample_photo,
+          caption: `${r.common_name}${r.scientific_name ? ` (${r.scientific_name})` : ""} — WildSpot Collective Dex`
+        }], 0);
+      });
+    });
+
+    gridEl.querySelectorAll("[data-coll-info]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = filtered[Number(btn.dataset.collInfo)];
+        if (!r) return;
+        switchPageTab("encyclopedia");
+        openEncyclopediaSpecies({
+          commonName: r.common_name,
+          scientificName: r.scientific_name || "",
+          kingdom: r.kingdom || "",
+          phylum: r.phylum || "",
+          taxClass: r.tax_class || "",
+          order: r.tax_order || "",
+          group: r.tax_group || "",
+          family: r.family || "",
+          genus: r.genus || "",
+          conservation: r.conservation || "DD",
+          status: r.status || "native",
+          origin: r.origin || "wild",
+          photo: r.sample_photo || ""
+        });
+      });
+    });
+
+    gridEl.querySelectorAll("[data-coll-log]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = filtered[Number(btn.dataset.collLog)];
+        if (!r) return;
+        openLogModalWithPrefill({
+          commonName: r.common_name,
+          scientificName: r.scientific_name || "",
+          kingdom: r.kingdom || "",
+          phylum: r.phylum || "",
+          taxClass: r.tax_class || "",
+          order: r.tax_order || "",
+          group: r.tax_group || "",
+          family: r.family || "",
+          genus: r.genus || "",
+          conservation: r.conservation || "DD",
+          status: r.status || "native",
+          origin: r.origin || "wild"
+        }, true);
+      });
+    });
   }
 
   function getDiscoveredSpeciesList() {
@@ -6154,15 +6449,37 @@
     renderFeedAndMap();
     const uniqueCount = getDiscoveredSpeciesList().length;
     if ($("encycSpeciesCount")) $("encycSpeciesCount").textContent = String(uniqueCount);
+    updateCollectiveTabBadge();
     if (activePageTab === "encyclopedia") renderEncyclopediaList();
+    if (activePageTab === "collective") renderCollectiveSpecies();
   }
 
   // ---------- Event Wiring ----------
   function bindEvents() {
-    // Primary page tabs (Dashboard | Encyclopedia | Friends)
+    // Clear any stale upload spinner if Pixel/Android/iOS cancels or pauses the photo picker
+    const clearStuckSpinners = () => {
+      document.querySelectorAll(".is-processing").forEach((el) => el.classList.remove("is-processing"));
+    };
+    window.addEventListener("pageshow", clearStuckSpinners);
+
+    // Primary page tabs (Dashboard | Encyclopedia | Collective | Friends)
     $("tabDashboardBtn").addEventListener("click", () => switchPageTab("dashboard"));
     $("tabEncyclopediaBtn").addEventListener("click", () => switchPageTab("encyclopedia"));
+    $("tabCollectiveBtn")?.addEventListener("click", () => switchPageTab("collective"));
     $("tabFriendsBtn")?.addEventListener("click", () => switchPageTab("friends"));
+    $("collectiveRefreshBtn")?.addEventListener("click", () => loadAndRenderCollectiveTab(true));
+    $("collectiveSignInBtn")?.addEventListener("click", () => { updateAuthUI(); openModal("authModal"); });
+    $("collectiveSearchInput")?.addEventListener("input", renderCollectiveSpecies);
+    $("collectiveGroupFilter")?.addEventListener("change", renderCollectiveSpecies);
+    $("collectiveSortSelect")?.addEventListener("change", renderCollectiveSpecies);
+    $("collectiveScopeTabs")?.querySelectorAll("[data-collective-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("collectiveScopeTabs").querySelectorAll("[data-collective-scope]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        collectiveScope = btn.dataset.collectiveScope || "all";
+        renderCollectiveSpecies();
+      });
+    });
     $("friendsSignInCtaBtn")?.addEventListener("click", () => { updateAuthUI(); openModal("authModal"); });
     $("friendsShareAppOutBtn")?.addEventListener("click", shareWildSpotApp);
     $("shareAppBtn")?.addEventListener("click", shareWildSpotApp);
@@ -7172,9 +7489,13 @@
     if (FRIENDS) FRIENDS.unsubscribeChat();
     starredExtraFriendSightings = [];
     starredLoadedFromCloud = false;
+    collectiveRows = [];
+    collectiveLoadedOnce = false;
     await CLOUD.signOut();
     updateAuthUI();
     updateStarredTabCount();
+    updateCollectiveTabBadge();
+    if (activePageTab === "collective") loadAndRenderCollectiveTab(false);
     renderFeed(getFilteredSightings());
     showToast("Signed Out", "Signed out safely. Your local offline backup stays on this device.", "info");
   }
@@ -8141,6 +8462,7 @@
                   friendsCache.friendScoreSightings = frScores || [];
                   friendsCache.challenges = challenges || [];
                   syncStarredFromCloud();
+                  loadAndRenderCollectiveTab(false);
                   updateFriendsTabBadge();
                   ensureChatRealtimeSubscription();
                   renderAll();
