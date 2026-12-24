@@ -511,8 +511,29 @@ button, input, select, textarea {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.kpi-card-points {
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border-color: rgba(245, 158, 11, 0.3);
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.08) 0%, #121216 65%);
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.kpi-card-points:hover {
+  border-color: rgba(245, 158, 11, 0.6);
+  transform: translateY(-1px);
+}
+
+.kpi-gold {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
 }
 
 .kpi-card {
@@ -4357,6 +4378,9 @@ details[open] > .form-details-summary {
   }
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi-card-points {
+    grid-column: 1 / -1;
   }
   .form-row-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
