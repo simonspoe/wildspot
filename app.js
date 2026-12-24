@@ -3337,12 +3337,15 @@
     if (!AI) return;
     const key = AI.getApiKey();
     const pill = $("aiKeyStatusPill");
+    const banner = $("aiKeyHelpBanner");
     if (key) {
       pill.textContent = "Key Ready — Vision AI";
       pill.classList.add("ready");
+      banner?.classList.add("hidden");
     } else {
       pill.textContent = "No Key — Clue Mode";
       pill.classList.remove("ready");
+      banner?.classList.remove("hidden");
     }
     $("aiApiKeyInput").value = key;
     const currentModel = AI.getModel();
@@ -5606,6 +5609,19 @@
     // Smart AI Identification modal events
     $("openAiIdBtn").addEventListener("click", () => openAiModal({ sourceMode: "standalone" }));
     $("openAiFromLogBtn").addEventListener("click", openAiModalFromLogForm);
+    $("openGuideBtn")?.addEventListener("click", () => openModal("guideModal"));
+    $("guideOpenAiBtn")?.addEventListener("click", () => {
+      closeModal("guideModal");
+      openAiModal({ sourceMode: "standalone" });
+      $("aiSettingsPanel")?.classList.remove("hidden");
+      if ($("toggleAiSettingsBtn")) $("toggleAiSettingsBtn").textContent = "Hide Settings";
+      setTimeout(() => $("aiApiKeyInput")?.focus(), 80);
+    });
+    $("openAiKeyFromBannerBtn")?.addEventListener("click", () => {
+      $("aiSettingsPanel")?.classList.remove("hidden");
+      if ($("toggleAiSettingsBtn")) $("toggleAiSettingsBtn").textContent = "Hide Settings";
+      $("aiApiKeyInput")?.focus();
+    });
     $("toggleManualRefBtn")?.addEventListener("click", () => {
       const wrap = $("manualRefGalleryWrap");
       if (!wrap) return;
@@ -5790,6 +5806,7 @@
       else if (!$("trophyModal").classList.contains("hidden")) closeModal("trophyModal");
       else if (!$("backupModal").classList.contains("hidden")) closeModal("backupModal");
       else if (!$("alertsModal").classList.contains("hidden")) closeModal("alertsModal");
+      else if (!$("guideModal")?.classList.contains("hidden")) closeModal("guideModal");
       else closeSearchDropdown();
     });
   }
