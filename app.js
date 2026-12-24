@@ -3109,6 +3109,32 @@
       `);
     }
 
+    if (isVisionAi && (result.pestStatus || result.legalityAndPermits)) {
+      const p = result.pestStatus;
+      const l = result.legalityAndPermits;
+      const isPest = p && /pest|nuisance/i.test(p.label || "") && !/not a pest/i.test(p.label || "");
+      const isIllegal = l && /illegal|protected|prohibited/i.test(l.status || "");
+      const isPermit = l && /permit/i.test(l.status || "");
+      parts.push(`
+        <div class="encyc-care-grid">
+          ${p ? `
+            <div class="encyc-care-cell">
+              <div class="encyc-care-cell-label">Pest Status</div>
+              <div style="margin-bottom:0.2rem;"><span class="badge ${isPest ? "badge-nt" : "badge-lc"}">${escapeHtml(p.label)}</span></div>
+              <div class="encyc-care-cell-val">${escapeHtml(p.summary)}</div>
+            </div>
+          ` : ""}
+          ${l ? `
+            <div class="encyc-care-cell">
+              <div class="encyc-care-cell-label">Legality &amp; Permits</div>
+              <div style="margin-bottom:0.2rem;"><span class="badge ${isIllegal ? "badge-cr" : (isPermit ? "badge-nt" : "badge-lc")}">${escapeHtml(l.status)}</span></div>
+              <div class="encyc-care-cell-val">${escapeHtml(l.permitsSummary)}</div>
+            </div>
+          ` : ""}
+        </div>
+      `);
+    }
+
     const headingLabel = isVisionAi
       ? `AI Ranked Candidates (${aiContext.lastCandidates.length})`
       : `Possible Matches from Local DB & iNaturalist (${aiContext.lastCandidates.length})`;
@@ -3777,6 +3803,91 @@
         `);
       }
 
+      if (aiDossier.pestStatus) {
+        const ps = aiDossier.pestStatus;
+        const cat = String(ps.category || "").toLowerCase();
+        const pestClass = (cat === "invasive_pest" || cat === "common_pest")
+          ? "pest-high"
+          : (cat === "occasional" || cat === "agricultural")
+            ? "pest-warn"
+            : "pest-safe";
+        const pestBadge = pestClass === "pest-high" ? "badge-inv" : (pestClass === "pest-warn" ? "badge-nt" : "badge-lc");
+        parts.push(`
+          <div class="encyc-care-card ${pestClass}">
+            <div class="encyc-care-head">
+              <h3>Pest / Ecological Status</h3>
+              <span class="badge ${pestBadge}">${escapeHtml(ps.label || "Not a Pest")}</span>
+            </div>
+            ${ps.reason ? `<p style="margin:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.5;">${escapeHtml(ps.reason)}</p>` : ""}
+            ${ps.safeControl ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Humane &amp; Legal Control / Notes</div><div class="encyc-care-cell-val">${escapeHtml(ps.safeControl)}</div></div>` : ""}
+          </div>
+        `);
+      }
+
+      if (aiDossier.legalityAndPermits) {
+        const lp = aiDossier.legalityAndPermits;
+        const st = String(lp.status || "").toLowerCase();
+        const legalClass = (st.includes("illegal") || st.includes("protected") || st.includes("prohibited"))
+          ? "legal-blocked"
+          : st.includes("permit")
+            ? "legal-permit"
+            : "legal-ok";
+        const legalBadge = legalClass === "legal-blocked" ? "badge-cr" : (legalClass === "legal-permit" ? "badge-nt" : "badge-lc");
+        parts.push(`
+          <div class="encyc-care-card ${legalClass}">
+            <div class="encyc-care-head">
+              <h3>Legality &amp; Required Permits</h3>
+              <span class="badge ${legalBadge}">${escapeHtml(lp.status || "Check Local Laws")}</span>
+            </div>
+            ${lp.summary ? `<p style="margin:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.5;">${escapeHtml(lp.summary)}</p>` : ""}
+            <div class="encyc-care-grid">
+              ${lp.federalLaws ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Federal Laws</div><div class="encyc-care-cell-val">${escapeHtml(lp.federalLaws)}</div></div>` : ""}
+              ${lp.stateAndLocalNotes ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">State &amp; Local Rules</div><div class="encyc-care-cell-val">${escapeHtml(lp.stateAndLocalNotes)}</div></div>` : ""}
+            </div>
+            ${Array.isArray(lp.permitsNeeded) && lp.permitsNeeded.length ? `
+              <div>
+                <div class="encyc-care-cell-label" style="margin-bottom:0.3rem;">Permits / Licenses Typically Required</div>
+                <div class="encyc-permit-chips">${lp.permitsNeeded.map((p) => `<span class="mono-pill">${escapeHtml(p)}</span>`).join("")}</div>
+              </div>
+            ` : ""}
+            ${lp.disclaimer ? `<div class="ai-health-disclaimer">${escapeHtml(lp.disclaimer)}</div>` : ""}
+          </div>
+        `);
+      }
+
+      if (aiDossier.captiveCare) {
+        const cc = aiDossier.captiveCare;
+        const diffLower = String(cc.difficulty || "").toLowerCase();
+        const careBadge = (cc.recommended === false || diffLower.includes("illegal") || diffLower.includes("not recommended"))
+          ? "badge-cr"
+          : diffLower.includes("beginner")
+            ? "badge-lc"
+            : diffLower.includes("intermediate")
+              ? "badge-nt"
+              : "badge-sign";
+        parts.push(`
+          <div class="encyc-care-card">
+            <div class="encyc-care-head">
+              <h3>Captive Care Guide${cc.recommended === false ? " (Reference / Licensed Facilities)" : ""}</h3>
+              <span class="badge ${careBadge}">${escapeHtml(cc.difficulty || "Info")}</span>
+            </div>
+            ${cc.ethicalNote ? `<div class="ai-lookalike-tip" style="margin:0;">${escapeHtml(cc.ethicalNote)}</div>` : ""}
+            <div class="encyc-care-grid">
+              ${cc.enclosure ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Enclosure &amp; Space</div><div class="encyc-care-cell-val">${escapeHtml(cc.enclosure)}</div></div>` : ""}
+              ${cc.temperatureAndLighting ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Temp, Lighting &amp; Humidity</div><div class="encyc-care-cell-val">${escapeHtml(cc.temperatureAndLighting)}</div></div>` : ""}
+              ${cc.dietAndFeeding ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Diet &amp; Feeding</div><div class="encyc-care-cell-val">${escapeHtml(cc.dietAndFeeding)}</div></div>` : ""}
+              ${cc.enrichmentAndSocial ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Social &amp; Enrichment</div><div class="encyc-care-cell-val">${escapeHtml(cc.enrichmentAndSocial)}</div></div>` : ""}
+            </div>
+            ${Array.isArray(cc.commonMistakes) && cc.commonMistakes.length ? `
+              <div>
+                <div class="encyc-care-cell-label" style="margin-bottom:0.25rem;">Common Care Mistakes to Avoid</div>
+                <ul class="encyc-bullet-list">${cc.commonMistakes.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>
+              </div>
+            ` : ""}
+          </div>
+        `);
+      }
+
       if (aiDossier.sections?.length) {
         aiDossier.sections.forEach((sec) => {
           parts.push(`
@@ -3830,8 +3941,8 @@
     } else if (!loadingMsg) {
       parts.push(`
         <div class="encyc-section-card" style="border-style:dashed;">
-          <h3>Unlock All Known Facts, Health Guide &amp; Scientific Theories</h3>
-          <p>Click <strong>Generate Complete Dossier (AI)</strong> above (uses your saved Gemini key in Smart AI ID) to compile evolutionary history, breeds/morphs, diet, lifespan, diseases &amp; care needs, look-alikes, and active scientific theories — cached locally so it opens instantly next time.</p>
+          <h3>Unlock All Known Facts, Captive Care, Legality/Permits, Pest Status &amp; Theories</h3>
+          <p>Click <strong>Generate Complete Dossier (AI)</strong> above (uses your saved Gemini key in Smart AI ID) to compile evolutionary history, breeds/morphs, <strong>captive care guides</strong>, <strong>legality &amp; required permits</strong>, <strong>pest status</strong>, diseases, look-alikes, and active scientific theories — cached locally so it opens instantly next time.</p>
         </div>
       `);
     }
