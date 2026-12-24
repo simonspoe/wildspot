@@ -1815,6 +1815,95 @@ button, input, select, textarea {
   gap: 0.35rem;
 }
 
+.chat-groups-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.35rem;
+}
+
+.group-member-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.group-member-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.group-member-check-row:hover {
+  background: var(--card-hover);
+}
+
+/* What's New Update Log */
+.update-log-item {
+  background: rgba(18, 18, 22, 0.8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.95rem;
+}
+
+.update-log-item.is-new {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(6, 78, 59, 0.16);
+}
+
+.update-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.update-log-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #f4f4f5;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.update-new-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #10b981;
+  color: #052e16;
+  letter-spacing: 0.04em;
+}
+
+.update-log-list {
+  margin: 0.2rem 0 0 1.1rem;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 /* ==========================================================================
    Collective Sightings Dex
    ========================================================================== */
