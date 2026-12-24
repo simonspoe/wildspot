@@ -282,7 +282,7 @@ window.WILDSPOT_FRIENDS = (() => {
 
     const { data, error } = await client
       .from("sightings")
-      .select("id, user_id, common_name, scientific_name, origin, status, condition, variant, conservation, rarity, datetime, notes")
+      .select("id, user_id, common_name, scientific_name, kingdom, phylum, tax_class, tax_order, tax_group, family, genus, origin, status, condition, variant, conservation, rarity, datetime, notes")
       .neq("user_id", user.id)
       .order("datetime", { ascending: false })
       .limit(limit);
@@ -578,12 +578,17 @@ window.WILDSPOT_FRIENDS = (() => {
     }));
   }
 
-  async function createChallenge({ title, description, targetType, targetValue, goalCount, startDate, endDate, inviteIds }) {
+  async function createChallenge({ title, description, targetType, targetValue, goalCount, startDate, endDate, inviteIds, rules }) {
     const client = getActiveClient();
     const user = currentUser();
     if (!client || !user) throw new Error("Sign in first to create a challenge.");
     if (!title?.trim()) throw new Error("Enter a challenge title.");
     if (!endDate) throw new Error("Pick an end date.");
+
+    const cleanRules = {
+      includeDomestic: Boolean(rules?.includeDomestic || targetType === "count_domestic"),
+      includeSigns: Boolean(rules?.includeSigns || targetType === "count_signs")
+    };
 
     const { data: challenge, error } = await client
       .from("challenges")
@@ -595,7 +600,8 @@ window.WILDSPOT_FRIENDS = (() => {
         target_value: String(targetValue || "").trim(),
         goal_count: Math.max(1, Math.round(Number(goalCount) || 1)),
         start_date: startDate || new Date().toISOString().slice(0, 10),
-        end_date: endDate
+        end_date: endDate,
+        rules: cleanRules
       })
       .select("*")
       .single();
@@ -648,15 +654,32 @@ window.WILDSPOT_FRIENDS = (() => {
     if (error) throw error;
   }
 
-  // Compute real live challenge progress for one participant from their living sightings
+  // Compute real live challenge progress for one participant honoring custom challenge rules!
   function scoreParticipantForChallenge(challenge, sightings) {
     const startMs = new Date(`${challenge.start_date}T00:00:00`).getTime();
     const endMs = new Date(`${challenge.end_date}T23:59:59`).getTime();
     const valLower = String(challenge.target_value || "").trim().toLowerCase();
+    const rules = challenge.rules && typeof challenge.rules === "object" ? challenge.rules : {};
+    const allowDomestic = Boolean(rules.includeDomestic || challenge.target_type === "count_domestic");
+    const allowSigns = Boolean(rules.includeSigns || challenge.target_type === "count_signs");
 
     const qualifying = (sightings || []).filter((s) => {
-      // Only wild living sightings count (signs/remains & domestic animals excluded)!
-      if (!isCountableWildLiving(s)) return false;
+      const isDom = isDomesticSighting(s);
+      const isAlive = String(s.condition || "alive").toLowerCase() === "alive";
+
+      // Target-specific filters
+      if (challenge.target_type === "count_domestic") {
+        if (!isDom) return false;
+        if (!isAlive && !allowSigns) return false;
+      } else if (challenge.target_type === "count_signs") {
+        if (isAlive) return false;
+        if (isDom && !allowDomestic) return false;
+      } else {
+        // Default: wild living only unless custom rules opt in domestic and/or signs/remains
+        if (isDom && !allowDomestic) return false;
+        if (!isAlive && !allowSigns) return false;
+      }
+
       const dtMs = s.datetime ? new Date(s.datetime).getTime() : NaN;
       if (!Number.isNaN(dtMs)) {
         if (!Number.isNaN(startMs) && dtMs < startMs) return false;
