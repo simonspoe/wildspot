@@ -6446,7 +6446,10 @@
     const myId = CLOUD?.getCurrentUser()?.id;
     const allByUser = {};
     allByUser[myId] = state.sightings;
-    (friendsCache.friendSightings || []).forEach((s) => {
+    const scoreRows = friendsCache.friendScoreSightings?.length
+      ? friendsCache.friendScoreSightings
+      : friendsCache.friendSightings;
+    (scoreRows || []).forEach((s) => {
       if (!allByUser[s.user_id]) allByUser[s.user_id] = [];
       allByUser[s.user_id].push(s);
     });
@@ -6455,6 +6458,13 @@
       const isCreator = ch.creator_id === myId;
       const isJoined = (ch.participantIds || []).includes(myId);
       const goal = Math.max(1, Number(ch.goal_count) || 1);
+      const rules = ch.rules && typeof ch.rules === "object" ? ch.rules : {};
+      const ruleBadges = [];
+      if (ch.target_type === "count_domestic") ruleBadges.push(`<span class="badge badge-domestic">Domestic Only</span>`);
+      else if (rules.includeDomestic) ruleBadges.push(`<span class="badge badge-domestic">+Domestic</span>`);
+      if (ch.target_type === "count_signs") ruleBadges.push(`<span class="badge badge-sign">Signs &amp; Remains</span>`);
+      else if (rules.includeSigns) ruleBadges.push(`<span class="badge badge-sign">+Signs &amp; Remains</span>`);
+      if (!ruleBadges.length) ruleBadges.push(`<span class="badge badge-lc">Wild Living Only</span>`);
 
       const leaderboard = (ch.participantIds || []).map((uid) => {
         const prof = friendsCache.profileMap[uid] || { display_name: uid === myId ? "You" : "Friend", username: "" };
@@ -6464,10 +6474,12 @@
       }).sort((a, b) => b.score - a.score);
 
       const targetDescMap = {
-        count_living: `${goal} living sightings`,
-        count_unique_species: `${goal} unique living species`,
+        count_living: `${goal} sightings`,
+        count_unique_species: `${goal} unique species`,
         count_taxon: `${goal} ${ch.target_value || "species"}`,
-        find_species: `Find ${ch.target_value || "species"}`
+        find_species: `Find ${ch.target_value || "species"}`,
+        count_signs: `${goal} signs / remains`,
+        count_domestic: `${goal} domestic animals`
       };
 
       return `
@@ -6476,6 +6488,7 @@
             <div>
               <div style="font-weight:700;font-size:0.95rem;color:#fff;">${escapeHtml(ch.title)}</div>
               <div class="encyc-item-sci">${escapeHtml(targetDescMap[ch.target_type] || `${goal} goal`)} &bull; ${escapeHtml(ch.start_date)} &rarr; ${escapeHtml(ch.end_date)}</div>
+              <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">${ruleBadges.join("")}</div>
             </div>
             ${isCreator
               ? `<button type="button" class="card-action-btn danger" data-del-challenge="${escapeHtml(ch.id)}">Delete</button>`
@@ -6940,6 +6953,12 @@
     } else {
       wrap.classList.add("hidden");
     }
+    if (t === "count_domestic" && $("challengeIncludeDomestic")) {
+      $("challengeIncludeDomestic").checked = true;
+    }
+    if (t === "count_signs" && $("challengeIncludeSigns")) {
+      $("challengeIncludeSigns").checked = true;
+    }
   }
 
   function openCreateChallengeModal() {
@@ -6992,7 +7011,11 @@
         goalCount: Number($("challengeGoalInput").value) || 1,
         startDate: $("challengeStartDate").value,
         endDate,
-        inviteIds
+        inviteIds,
+        rules: {
+          includeDomestic: Boolean($("challengeIncludeDomestic")?.checked),
+          includeSigns: Boolean($("challengeIncludeSigns")?.checked)
+        }
       });
       closeModal("challengeModal");
       showToast("Challenge Created!", `"${title}" is live! Invited friends received a notification.`, "success");
