@@ -8,6 +8,7 @@
   const DATA = window.WILDSPOT_DATA;
   const ECO = window.WILDSPOT_ECO;
   const AI = window.WILDSPOT_AI;
+  const CLOUD = window.WILDSPOT_CLOUD;
   const {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -213,6 +214,7 @@
     } catch {
       // ignore
     }
+    if (typeof schedulePrefsCloudSync === "function") schedulePrefsCloudSync();
   }
 
   function speciesIdentityKey(s) {
@@ -385,6 +387,7 @@
     } catch {
       // ignore
     }
+    if (typeof schedulePrefsCloudSync === "function") schedulePrefsCloudSync();
   }
 
   function saveAlertFeed() {
@@ -409,6 +412,7 @@
     } catch {
       // ignore
     }
+    if (typeof schedulePrefsCloudSync === "function") schedulePrefsCloudSync();
   }
 
   const RANK_SEVERITY = { CR: 0, EN: 1, VU: 2, NT: 3, INV: 4, LC: 5, DD: 6 };
@@ -1501,6 +1505,7 @@
     closeModal("logModal");
     renderAll();
     refreshRarityForSighting(record.id, false);
+    if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
 
     // Gently pan to the newly saved exact pin so the user immediately sees it on the map
     if (isNew && hasValidCoords(record.lat, record.lng) && map) {
@@ -1565,6 +1570,7 @@
 
     saveSightings(true);
     renderAll();
+    if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id);
 
     showToast(
       "Sighting Deleted",
@@ -1581,9 +1587,11 @@
             saveDismissedSeeds(dismissed);
           }
           state.sightings.splice(lastDeletedBackup.index, 0, lastDeletedBackup.item);
+          const restored = lastDeletedBackup.item;
           lastDeletedBackup = null;
           saveSightings(true);
           renderAll();
+          if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(restored);
           showToast("Restored", `"${removed.commonName}" restored to your list.`, "success");
         }
       }
@@ -2313,6 +2321,7 @@
     saveSightings(true);
     renderFeedAndMap();
     refreshRarityForSighting(s.id, true);
+    if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(s);
     showToast("Pin Saved", `"${s.commonName}" moved to ${s.lat.toFixed(6)}, ${s.lng.toFixed(6)} — recalculating rarity for this spot.`, "success");
   }
 
@@ -2335,6 +2344,7 @@
     s.rarity = rarity;
     saveSightings(false);
     renderFeedAndMap();
+    if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(s);
     if (notify) {
       showToast(`Rarity Scored: ${rarity.tier} (${rarity.score}/100)`, `${s.commonName} — ${rarity.placeNote}`, "info", { duration: 5000 });
     }
@@ -3440,6 +3450,7 @@
     } catch {
       // ignore storage quota errors gracefully
     }
+    if (typeof schedulePrefsCloudSync === "function") schedulePrefsCloudSync();
   }
 
   function switchPageTab(tab) {
@@ -4001,6 +4012,28 @@
       refreshBackupStats();
       openModal("backupModal");
     });
+    $("accountBtn").addEventListener("click", () => {
+      updateAuthUI();
+      openModal("authModal");
+    });
+    $("authGateSignInBtn").addEventListener("click", () => {
+      updateAuthUI();
+      openModal("authModal");
+    });
+    $("authModeTabs").querySelectorAll("[data-auth-mode]").forEach((tab) => {
+      tab.addEventListener("click", () => setAuthMode(tab.dataset.authMode));
+    });
+    $("authForm").addEventListener("submit", handleAuthFormSubmit);
+    $("signOutBtn").addEventListener("click", handleSignOut);
+    $("cloudSyncNowBtn").addEventListener("click", () => syncCloudProfile("merge"));
+    $("cloudPushBtn").addEventListener("click", () => syncCloudProfile("push"));
+    $("cloudPullBtn").addEventListener("click", () => syncCloudProfile("pull"));
+    $("requireAuthToggle").addEventListener("change", (e) => {
+      if (!CLOUD) return;
+      CLOUD.setRequireAuth(e.target.checked);
+      updateAuthGateVisibility();
+      showToast("Profile Lock Updated", e.target.checked ? "Sign-in will be required on this device when signed out." : "Local browsing allowed when signed out.", "info");
+    });
     $("installAppBtn").addEventListener("click", handleInstallButtonClick);
     $("nativeInstallBtn").addEventListener("click", triggerNativeInstall);
     $("backupStatusPill").addEventListener("click", () => {
@@ -4338,6 +4371,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (!$("lightboxModal").classList.contains("hidden")) closeModal("lightboxModal");
+      else if (!$("authModal").classList.contains("hidden") && !(CLOUD?.getRequireAuth() && !CLOUD?.getCurrentUser())) closeModal("authModal");
       else if (!$("installModal").classList.contains("hidden")) closeModal("installModal");
       else if (!$("aiIdModal").classList.contains("hidden")) closeModal("aiIdModal");
       else if (!$("logModal").classList.contains("hidden")) closeModal("logModal");
@@ -4417,6 +4451,342 @@
     }
   }
 
+  // ---------- Supabase Auth & Protected Cloud Sync ----------
+  let authMode = "signin"; // "signin" | "signup" | "reset"
+  let prefsSyncTimer = null;
+  let cloudSyncInProgress = false;
+
+  function setAuthStatus(msg, variant = "info") {
+    const el = $("authStatusBanner");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.className = `lookup-status ${variant}`;
+  }
+
+  function setCloudActionStatus(msg, variant = "info") {
+    const el = $("cloudActionStatus");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.className = `lookup-status ${variant}`;
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("authModeTabs").querySelectorAll("[data-auth-mode]").forEach((t) => {
+      t.classList.toggle("active", t.dataset.authMode === mode);
+    });
+    $("authDisplayNameField").classList.toggle("hidden", mode !== "signup");
+    $("authPasswordField").classList.toggle("hidden", mode === "reset");
+    $("authPasswordInput").required = mode !== "reset";
+    $("authPasswordInput").setAttribute("autocomplete", mode === "signup" ? "new-password" : "current-password");
+    $("authSubmitBtn").textContent = mode === "signup" ? "Create Account" : (mode === "reset" ? "Send Reset Email" : "Sign In");
+    setAuthStatus("");
+  }
+
+  function setSyncDotState(mode) {
+    const pill = $("accountBtn");
+    const badge = $("cloudSyncStateBadge");
+    if (!pill) return;
+    pill.classList.toggle("syncing", mode === "syncing");
+    if (badge) {
+      if (mode === "syncing") {
+        badge.textContent = "Syncing...";
+        badge.className = "badge badge-sign";
+      } else if (mode === "error") {
+        badge.textContent = "Offline";
+        badge.className = "badge badge-nt";
+      } else {
+        badge.textContent = "Synced";
+        badge.className = "badge badge-lc";
+      }
+    }
+  }
+
+  function updateAuthGateVisibility() {
+    if (!CLOUD) return;
+    const locked = CLOUD.getRequireAuth() && !CLOUD.getCurrentUser();
+    $("authGateOverlay").classList.toggle("hidden", !locked);
+  }
+
+  function formatLastSyncLabel(iso) {
+    if (!iso) return "Not yet";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "Just now";
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  function updateAuthUI() {
+    if (!CLOUD) return;
+    const user = CLOUD.getCurrentUser();
+    const btn = $("accountBtn");
+    const btnText = $("accountBtnText");
+
+    if (user) {
+      const displayName = user.user_metadata?.display_name || user.email?.split("@")[0] || "Explorer";
+      const initials = displayName.slice(0, 2).toUpperCase();
+      btn.classList.add("signed-in");
+      btnText.textContent = displayName.length > 14 ? `${displayName.slice(0, 12)}…` : displayName;
+      $("authSignedOutView").classList.add("hidden");
+      $("authSignedInView").classList.remove("hidden");
+      $("profileAvatar").textContent = initials;
+      $("profileDisplayName").textContent = displayName;
+      $("profileEmail").textContent = user.email || "";
+      $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
+      $("requireAuthToggle").checked = CLOUD.getRequireAuth();
+    } else {
+      btn.classList.remove("signed-in", "syncing");
+      btnText.textContent = "Sign In";
+      $("authSignedOutView").classList.remove("hidden");
+      $("authSignedInView").classList.add("hidden");
+    }
+
+    updateAuthGateVisibility();
+  }
+
+  async function cloudUpsertSightingBg(sighting) {
+    if (!CLOUD || !CLOUD.getCurrentUser()) return;
+    setSyncDotState("syncing");
+    try {
+      await CLOUD.upsertSighting(sighting);
+      setSyncDotState("synced");
+      $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
+    } catch {
+      setSyncDotState("error");
+    }
+  }
+
+  async function cloudDeleteSightingBg(id) {
+    if (!CLOUD || !CLOUD.getCurrentUser()) return;
+    setSyncDotState("syncing");
+    try {
+      await CLOUD.deleteCloudSighting(id);
+      setSyncDotState("synced");
+      $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
+    } catch {
+      setSyncDotState("error");
+    }
+  }
+
+  function schedulePrefsCloudSync() {
+    if (!CLOUD || !CLOUD.getCurrentUser()) return;
+    clearTimeout(prefsSyncTimer);
+    prefsSyncTimer = setTimeout(async () => {
+      try {
+        const user = CLOUD.getCurrentUser();
+        if (!user) return;
+        await CLOUD.saveCloudPreferences({
+          displayName: user.user_metadata?.display_name || "",
+          alertPrefs: state.alertPrefs,
+          mapFilters: state.mapFilters,
+          dismissedSeeds: Array.from(getDismissedSeeds()),
+          encyclopediaCache: encycCache
+        });
+      } catch {
+        // ignore background preference sync error when offline
+      }
+    }, 1500);
+  }
+
+  async function syncCloudProfile(mode = "merge", silent = false) {
+    if (!CLOUD || !CLOUD.getCurrentUser() || cloudSyncInProgress) return;
+    cloudSyncInProgress = true;
+    setSyncDotState("syncing");
+    if (!silent) setCloudActionStatus("Syncing sightings, photos & settings with Supabase...", "info");
+
+    try {
+      const cloudSightings = await CLOUD.fetchCloudSightings();
+      const cloudPrefs = await CLOUD.fetchCloudPreferences();
+
+      if (mode === "push") {
+        await CLOUD.upsertAllSightings(state.sightings);
+        await CLOUD.saveCloudPreferences({
+          displayName: CLOUD.getCurrentUser()?.user_metadata?.display_name || "",
+          alertPrefs: state.alertPrefs,
+          mapFilters: state.mapFilters,
+          dismissedSeeds: Array.from(getDismissedSeeds()),
+          encyclopediaCache: encycCache
+        });
+        $("cloudSightingsCount").textContent = String(state.sightings.length);
+        setCloudActionStatus(`Pushed ${state.sightings.length} sightings to your cloud profile.`, "success");
+      } else if (mode === "pull") {
+        if (cloudPrefs) {
+          if (cloudPrefs.alert_prefs && typeof cloudPrefs.alert_prefs.enabled === "boolean") {
+            state.alertPrefs = cloudPrefs.alert_prefs;
+            try { localStorage.setItem(STORAGE_KEYS.alertPrefs, JSON.stringify(state.alertPrefs)); } catch { /* ignore */ }
+          }
+          if (cloudPrefs.map_filters && Object.keys(cloudPrefs.map_filters).length) {
+            state.mapFilters = { ...state.mapFilters, ...cloudPrefs.map_filters };
+            try { localStorage.setItem("wildspot_map_filters_v1", JSON.stringify(state.mapFilters)); } catch { /* ignore */ }
+          }
+          if (Array.isArray(cloudPrefs.dismissed_seeds)) {
+            try { localStorage.setItem(DISMISSED_SEEDS_KEY, JSON.stringify(cloudPrefs.dismissed_seeds)); } catch { /* ignore */ }
+          }
+          if (cloudPrefs.encyclopedia_cache && typeof cloudPrefs.encyclopedia_cache === "object") {
+            encycCache = { ...encycCache, ...cloudPrefs.encyclopedia_cache };
+            try { localStorage.setItem(ENCYC_CACHE_KEY, JSON.stringify(encycCache)); } catch { /* ignore */ }
+          }
+        }
+        state.sightings = mergeWithPreloaded(cloudSightings);
+        saveSightings(true);
+        lastFittedOnce = false;
+        renderAll();
+        $("cloudSightingsCount").textContent = String(cloudSightings.length);
+        setCloudActionStatus(`Pulled ${cloudSightings.length} sightings from your cloud profile.`, "success");
+      } else {
+        // Smart Merge: combine local & cloud, keeping richer record (with photo / rarity / GPS)
+        if (cloudPrefs) {
+          if (Array.isArray(cloudPrefs.dismissed_seeds)) {
+            const mergedDismissed = new Set([...Array.from(getDismissedSeeds()), ...cloudPrefs.dismissed_seeds]);
+            try { localStorage.setItem(DISMISSED_SEEDS_KEY, JSON.stringify(Array.from(mergedDismissed))); } catch { /* ignore */ }
+          }
+          if (cloudPrefs.encyclopedia_cache && typeof cloudPrefs.encyclopedia_cache === "object") {
+            encycCache = { ...cloudPrefs.encyclopedia_cache, ...encycCache };
+            try { localStorage.setItem(ENCYC_CACHE_KEY, JSON.stringify(encycCache)); } catch { /* ignore */ }
+          }
+          if (cloudPrefs.alert_prefs && typeof cloudPrefs.alert_prefs.enabled === "boolean") {
+            state.alertPrefs = cloudPrefs.alert_prefs;
+            try { localStorage.setItem(STORAGE_KEYS.alertPrefs, JSON.stringify(state.alertPrefs)); } catch { /* ignore */ }
+          }
+        }
+
+        const dismissed = getDismissedSeeds();
+        const byId = new Map();
+        const pickRicher = (a, b) => {
+          // Prefer whichever copy has a photo, exact GPS, or rarity score
+          const score = (x) => (x.photo ? 4 : 0) + (hasValidCoords(x.lat, x.lng) ? 2 : 0) + (x.rarity ? 1 : 0);
+          return score(b) >= score(a) ? b : a;
+        };
+
+        cloudSightings.forEach((s) => {
+          if (!dismissed.has(s.id)) byId.set(s.id, normalizeSighting(s));
+        });
+        state.sightings.forEach((s) => {
+          if (dismissed.has(s.id)) return;
+          if (byId.has(s.id)) byId.set(s.id, pickRicher(byId.get(s.id), normalizeSighting(s)));
+          else byId.set(s.id, normalizeSighting(s));
+        });
+
+        const mergedList = mergeWithPreloaded(Array.from(byId.values()));
+        state.sightings = mergedList;
+        saveSightings(!silent);
+        await CLOUD.upsertAllSightings(mergedList);
+        await CLOUD.saveCloudPreferences({
+          displayName: CLOUD.getCurrentUser()?.user_metadata?.display_name || "",
+          alertPrefs: state.alertPrefs,
+          mapFilters: state.mapFilters,
+          dismissedSeeds: Array.from(getDismissedSeeds()),
+          encyclopediaCache: encycCache
+        });
+
+        lastFittedOnce = false;
+        renderAll();
+        $("cloudSightingsCount").textContent = String(mergedList.length);
+        if (!silent) {
+          setCloudActionStatus(`Synced! ${mergedList.length} sightings matched across cloud & this device.`, "success");
+          showToast("Cloud Synced", `${mergedList.length} sightings synced to your profile.`, "success");
+        }
+      }
+
+      $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
+      setSyncDotState("synced");
+    } catch (err) {
+      setSyncDotState("error");
+      if (!silent) setCloudActionStatus(`Sync failed: ${err.message || "Check connection."}`, "warn");
+    } finally {
+      cloudSyncInProgress = false;
+    }
+  }
+
+  async function handleAuthFormSubmit(e) {
+    e.preventDefault();
+    if (!CLOUD) return;
+
+    const email = $("authEmailInput").value.trim();
+    const password = $("authPasswordInput").value;
+    const displayName = $("authDisplayNameInput").value.trim();
+
+    if (!email) {
+      setAuthStatus("Please enter your email address.", "warn");
+      return;
+    }
+
+    const btn = $("authSubmitBtn");
+    btn.disabled = true;
+
+    try {
+      if (authMode === "reset") {
+        setAuthStatus("Sending password reset link...", "info");
+        await CLOUD.resetPassword(email);
+        setAuthStatus("Reset email sent! Check your inbox for the password reset link.", "success");
+      } else if (authMode === "signup") {
+        if (password.length < 6) {
+          setAuthStatus("Password must be at least 6 characters.", "warn");
+          return;
+        }
+        setAuthStatus("Creating your WildSpot account...", "info");
+        const data = await CLOUD.signUp(email, password, displayName);
+        if (data?.session) {
+          updateAuthUI();
+          await syncCloudProfile("merge", false);
+          showToast("Account Created!", "Your sightings & photos are now backed up to your cloud profile.", "success");
+        } else {
+          setAuthStatus("Account created! Check your email to confirm, then come back and Sign In.", "success");
+          setAuthMode("signin");
+        }
+      } else {
+        if (!password) {
+          setAuthStatus("Please enter your password.", "warn");
+          return;
+        }
+        setAuthStatus("Signing in...", "info");
+        await CLOUD.signIn(email, password);
+        updateAuthUI();
+        await syncCloudProfile("merge", false);
+        closeModal("authModal");
+      }
+    } catch (err) {
+      setAuthStatus(err.message || "Authentication failed.", "warn");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function handleSignOut() {
+    if (!CLOUD) return;
+    await CLOUD.signOut();
+    updateAuthUI();
+    showToast("Signed Out", "Signed out safely. Your local offline backup stays on this device.", "info");
+  }
+
+  async function initCloudAuth() {
+    if (!CLOUD || !CLOUD.isAvailable()) return;
+    try {
+      await CLOUD.getSession();
+      updateAuthUI();
+      if (CLOUD.getCurrentUser()) {
+        syncCloudProfile("merge", true);
+      }
+      CLOUD.onAuthStateChange((event, session) => {
+        updateAuthUI();
+        if (event === "SIGNED_IN" && session?.user) {
+          syncCloudProfile("merge", true);
+        }
+      });
+    } catch {
+      // stay gracefully in offline local mode
+    }
+  }
+
   // ---------- Initialize App ----------
   function init() {
     buildConditionPills();
@@ -4429,6 +4799,7 @@
     renderAll();
     updateAlertBadge();
     initPwa();
+    initCloudAuth();
     // Automatically compute contextual rarity rankings for any existing un-scored sightings
     setTimeout(() => refreshAllRarityRankings(false), 350);
   }
