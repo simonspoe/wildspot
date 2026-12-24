@@ -1685,7 +1685,7 @@
     renderAll();
     refreshRarityForSighting(record.id, false);
     if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
-    if (isNew && isAliveSighting(record) && FRIENDS && CLOUD?.getCurrentUser()) {
+    if (isNew && countsAsWildLiving(record) && FRIENDS && CLOUD?.getCurrentUser()) {
       FRIENDS.notifyFriendsOfSighting(record);
     }
 
@@ -1829,11 +1829,23 @@
     return String(s?.condition || "alive").toLowerCase() === "alive";
   }
 
+  function isDomesticSighting(s) {
+    return (
+      String(s?.origin || "").toLowerCase() === "domestic" ||
+      String(s?.status || "").toLowerCase() === "domestic"
+    );
+  }
+
+  // Domestic animals only count for what animal signs/remains count for (0 pts, excluded from Life List, badges & challenges).
+  function countsAsWildLiving(s) {
+    return isAliveSighting(s) && !isDomesticSighting(s);
+  }
+
   // ---------- Taxonomic Completion & 100% Group Badges ----------
   function computeCompletionEntries() {
-    // ONLY living Wild Native sightings count toward taxonomic completion %
+    // ONLY wild living native sightings count toward taxonomic completion %
     const eligible = state.sightings.filter(
-      (s) => isAliveSighting(s) && s.origin === "wild" && s.status === "native"
+      (s) => countsAsWildLiving(s) && s.origin === "wild" && s.status === "native"
     );
     const buckets = new Map(); // key = `${rank}::${value}`
 
@@ -1907,8 +1919,10 @@
 
   // ---------- Rendering: KPIs, Sidebar, Feed, Trophy Case ----------
   function renderKPIs(badges) {
-    const livingSightings = state.sightings.filter(isAliveSighting);
-    const signSightings = state.sightings.filter((s) => !isAliveSighting(s));
+    const livingSightings = state.sightings.filter(countsAsWildLiving);
+    const otherSightings = state.sightings.filter((s) => !countsAsWildLiving(s));
+    const domesticCount = otherSightings.filter(isDomesticSighting).length;
+    const signOnlyCount = otherSightings.length - domesticCount;
 
     const uniqueLivingSpecies = new Set(
       livingSightings.map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
@@ -1922,11 +1936,14 @@
       livingSightings.map((s) => s.group || s.taxClass).filter(Boolean)
     );
     const notable = state.sightings.filter((s) =>
-      ["CR", "EN", "VU", "NT", "INV"].includes(s.conservation)
+      !isDomesticSighting(s) && ["CR", "EN", "VU", "NT", "INV"].includes(s.conservation)
     ).length;
 
+    const extraParts = [`${signOnlyCount} sign${signOnlyCount === 1 ? "" : "s"}`];
+    if (domesticCount > 0) extraParts.push(`${domesticCount} domestic`);
+
     $("kpiTotalSightings").textContent = String(livingSightings.length);
-    $("kpiUniqueSpecies").textContent = `${uniqueLivingSpecies.size} living species • ${signSightings.length} sign${signSightings.length === 1 ? "" : "s"}`;
+    $("kpiUniqueSpecies").textContent = `${uniqueLivingSpecies.size} wild species • ${extraParts.join(" • ")}`;
     $("kpiWildNative").textContent = String(wildNativeSpecies.size);
     $("kpiGroupsCount").textContent = `Across ${groups.size} taxonomic groups`;
     $("kpiBadges").textContent = String(badges.length);
@@ -2073,10 +2090,10 @@
             </div>
 
             <div class="card-badges">
-              ${isSignSection ? `<span class="badge badge-remains">Sign Only</span>` : ""}
+              ${isSignSection ? `<span class="badge badge-remains">${isDomesticSighting(s) ? "Domestic Only" : "Sign Only"}</span>` : ""}
               ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
               ${(() => {
-                if (!FRIENDS || isSignSection) return "";
+                if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
                 const vBadge = bd.variantBonus > 0
                   ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus.toLocaleString()} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus.toLocaleString()}</span>`
@@ -2127,8 +2144,8 @@
 
   function renderFeed(filtered) {
     const container = $("sightingsFeedContainer");
-    const livingItems = filtered.filter(isAliveSighting);
-    const signItems = filtered.filter((s) => !isAliveSighting(s));
+    const livingItems = filtered.filter(countsAsWildLiving);
+    const signItems = filtered.filter((s) => !countsAsWildLiving(s));
 
     $("feedCountBadge").textContent = String(filtered.length);
     if ($("feedTabAllCount")) $("feedTabAllCount").textContent = String(filtered.length);
@@ -2179,10 +2196,10 @@
             <div class="feed-subsection-header">
               <h3 class="feed-subsection-title">
                 <span class="sec-dot sec-dot-sign"></span>
-                <span>Animal Signs, Shells, Fossils &amp; Remains</span>
+                <span>Animal Signs, Remains &amp; Domestic</span>
                 <span class="mono-pill">${signItems.length}</span>
               </h3>
-              <span class="feed-subsection-note">Not counted as living animals or toward badges</span>
+              <span class="feed-subsection-note">Not counted toward wild Life List, badges, points, or challenges</span>
             </div>
             ${renderGroup(signItems, true)}
           </div>
@@ -6201,9 +6218,10 @@
             ${(() => {
               const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
               const hasVar = bd && bd.variantBonus > 0;
+              const countable = countsAsWildLiving(s);
               const rBadge = s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : "";
-              const vBadge = hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
-              const pBadge = isAliveSighting(s) && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
+              const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
+              const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
               return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
             })()}
           </div>
