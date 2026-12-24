@@ -1,14 +1,16 @@
 /* ==========================================================================
-   WildSpot — Live Range Maps, Migration Paths & Contextual Rarity Engine
-   (Powered by iNaturalist API — Zero API Key Required)
+   WildSpot — Multi-Source Range Maps, Migration Paths & Contextual Rarity
+   (Combines iNaturalist + GBIF / eBird / Museums + OBIS Marine — Zero Keys!)
    ========================================================================== */
 
 window.WILDSPOT_ECO = (() => {
   "use strict";
 
   const TAXON_CACHE_KEY = "wildspot_eco_taxon_cache_v1";
-  const MIGRATION_CACHE_KEY = "wildspot_migration_cache_v1";
-  const RARITY_CACHE_KEY = "wildspot_rarity_cache_v1";
+  const GBIF_CACHE_KEY = "wildspot_eco_gbif_cache_v1";
+  const OBIS_CACHE_KEY = "wildspot_eco_obis_cache_v1";
+  const MIGRATION_CACHE_KEY = "wildspot_migration_cache_v2";
+  const RARITY_CACHE_KEY = "wildspot_rarity_cache_v2";
 
   const SEASONS = [
     { key: "winter", short: "W", label: "Winter (Dec–Feb)", months: "12,1,2", color: "#38bdf8" },
@@ -49,8 +51,110 @@ window.WILDSPOT_ECO = (() => {
   }
 
   const taxonCache = readCache(TAXON_CACHE_KEY);
+  const gbifCache = readCache(GBIF_CACHE_KEY);
+  const obisCache = readCache(OBIS_CACHE_KEY);
   const migrationCache = readCache(MIGRATION_CACHE_KEY);
   const rarityCache = readCache(RARITY_CACHE_KEY);
+
+  async function resolveGbifTaxon(scientificName, commonName) {
+    const sci = String(scientificName || "").trim();
+    const common = cleanCommonName(commonName);
+    const key = `${sci.toLowerCase()}|${common.toLowerCase()}`;
+    if (gbifCache[key]) return gbifCache[key];
+
+    const parts = sci.split(/\s+/);
+    const parentBinomial = parts.length >= 3 ? `${parts[0]} ${parts[1]}` : "";
+    const query = sci || parentBinomial || common;
+    if (!query || query.length < 2) return null;
+
+    try {
+      let res = await fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(query)}&strict=false`);
+      if (!res.ok) return null;
+      let match = await res.json();
+      if (!match?.usageKey && parentBinomial && parentBinomial !== query) {
+        res = await fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(parentBinomial)}&strict=false`);
+        if (res.ok) match = await res.json();
+      }
+      if (!match?.usageKey || match.matchType === "NONE") return null;
+
+      let totalCount = 0;
+      try {
+        const cntRes = await fetch(`https://api.gbif.org/v1/occurrence/count?taxonKey=${encodeURIComponent(match.usageKey)}`);
+        if (cntRes.ok) totalCount = Number(await cntRes.text()) || 0;
+      } catch {}
+
+      const found = {
+        key: match.usageKey,
+        name: match.canonicalName || match.scientificName || query,
+        count: totalCount
+      };
+      gbifCache[key] = found;
+      writeCache(GBIF_CACHE_KEY, gbifCache);
+      return found;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchObisCount(scientificName) {
+    const sci = String(scientificName || "").trim();
+    if (!sci || sci.length < 3) return null;
+    const parts = sci.split(/\s+/);
+    const binomial = parts.length >= 2 ? `${parts[0]} ${parts[1]}` : sci;
+    const key = binomial.toLowerCase();
+    if (obisCache[key] !== undefined) return obisCache[key];
+    try {
+      const res = await fetch(`https://api.obis.org/v3/occurrence?scientificname=${encodeURIComponent(binomial)}&size=0`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const total = Number(json?.total) || 0;
+      const out = total > 0 ? { name: binomial, count: total } : null;
+      obisCache[key] = out;
+      writeCache(OBIS_CACHE_KEY, obisCache);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function getGbifDensityTileUrl(gbifKey) {
+    return `https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@1x.png?taxonKey=${encodeURIComponent(gbifKey)}&style=purpleYellow.point&bin=hex&hexPerTile=42`;
+  }
+
+  async function fetchMultiSourceBundle(scientificName, commonName) {
+    const [inatRes, gbifRes, obisRes] = await Promise.allSettled([
+      resolveTaxonId(scientificName, commonName),
+      resolveGbifTaxon(scientificName, commonName),
+      fetchObisCount(scientificName)
+    ]);
+    return {
+      inat: inatRes.status === "fulfilled" ? inatRes.value : null,
+      gbif: gbifRes.status === "fulfilled" ? gbifRes.value : null,
+      obis: obisRes.status === "fulfilled" ? obisRes.value : null
+    };
+  }
+
+  function buildSmoothCurve(lat1, lng1, lat2, lng2, steps = 16) {
+    // Handles anti-meridian cleanly and curves slightly north/south for clear directional migration arcs
+    let dLng = lng2 - lng1;
+    if (Math.abs(dLng) > 180) dLng = dLng > 0 ? dLng - 360 : dLng + 360;
+    const dLat = lat2 - lat1;
+    const dist = Math.hypot(dLat, dLng);
+    const arcScale = Math.min(0.18, Math.max(0.06, dist * 0.008));
+    const nx = -dLng;
+    const ny = dLat;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const bend = Math.sin(Math.PI * t) * arcScale;
+      const lat = lat1 + dLat * t + ny * bend;
+      let lng = lng1 + dLng * t + nx * bend;
+      if (lng > 180) lng -= 360;
+      if (lng < -180) lng += 360;
+      pts.push([lat, lng]);
+    }
+    return pts;
+  }
 
   function getRarityTier(score) {
     const s = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
@@ -113,9 +217,9 @@ window.WILDSPOT_ECO = (() => {
     return `https://api.inaturalist.org/v1/colored_heatmap/{z}/{x}/{y}.png?taxon_id=${encodeURIComponent(taxonId)}&quality_grade=research&color=${encodeURIComponent(color)}`;
   }
 
-  async function computeSeasonalMigration(taxonId, signal) {
-    if (!taxonId) return null;
-    const key = String(taxonId);
+  async function computeSeasonalMigration(taxonId, signal, extraMeta = {}) {
+    const gbifKey = extraMeta?.gbifKey || null;
+    const key = `${taxonId || 0}|g${gbifKey || 0}`;
     if (migrationCache[key] && migrationCache[key].centroids) {
       return migrationCache[key];
     }
@@ -124,34 +228,73 @@ window.WILDSPOT_ECO = (() => {
 
     const seasonResults = await Promise.all(
       SEASONS.map(async (season) => {
-        try {
-          const url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxonId)}&month=${season.months}&quality_grade=research&per_page=80&mappable=true&order=desc&order_by=votes`;
-          const res = await fetch(url, { signal });
-          if (!res.ok) return null;
-          const json = await res.json();
-          const pts = (json.results || [])
-            .map((obs) => {
-              const coords = obs.geojson?.coordinates;
-              if (!Array.isArray(coords) || coords.length < 2) return null;
-              return { lat: Number(coords[1]), lng: Number(coords[0]) };
-            })
-            .filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+        const monthsArr = season.months.split(",").map((m) => Number(m));
+        const inatPromise = taxonId
+          ? fetch(`https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxonId)}&month=${season.months}&quality_grade=research&per_page=80&mappable=true&order=desc&order_by=votes`, { signal })
+              .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          : Promise.resolve(null);
 
-          if (pts.length < 3) return null;
-          // Robust median centroid prevents stray vagrants from warping the path
-          const medLat = median(pts.map((p) => p.lat));
-          const medLng = median(pts.map((p) => p.lng));
-          // Pick representative regional cluster within median distance for clean visualization
-          return {
-            ...season,
-            lat: Number(medLat.toFixed(4)),
-            lng: Number(medLng.toFixed(4)),
-            sampleCount: pts.length,
-            totalResults: json.total_results || pts.length
-          };
-        } catch {
-          return null;
-        }
+        const gbifPromise = gbifKey
+          ? Promise.all(
+              monthsArr.map((m) =>
+                fetch(`https://api.gbif.org/v1/occurrence/search?taxonKey=${encodeURIComponent(gbifKey)}&month=${m}&hasCoordinate=true&hasGeospatialIssue=false&limit=65`, { signal })
+                  .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+              )
+            )
+          : Promise.resolve([]);
+
+        const [inatJson, gbifJsons] = await Promise.all([inatPromise, gbifPromise]);
+
+        const inatPts = (inatJson?.results || [])
+          .map((obs) => {
+            const coords = obs.geojson?.coordinates;
+            if (!Array.isArray(coords) || coords.length < 2) return null;
+            return { lat: Number(coords[1]), lng: Number(coords[0]) };
+          })
+          .filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+
+        const gbifPts = [];
+        let gbifTotal = 0;
+        (gbifJsons || []).forEach((gj) => {
+          if (!gj) return;
+          gbifTotal += Number(gj.count) || 0;
+          (gj.results || []).forEach((rec) => {
+            const la = Number(rec.decimalLatitude);
+            const lo = Number(rec.decimalLongitude);
+            if (Number.isFinite(la) && Number.isFinite(lo)) gbifPts.push({ lat: la, lng: lo });
+          });
+        });
+
+        const allPts = [...inatPts, ...gbifPts];
+        if (allPts.length < 3) return null;
+
+        // Robust median centroid rejects stray vagrants
+        const medLat = median(allPts.map((p) => p.lat));
+        const medLng = median(allPts.map((p) => p.lng));
+
+        // 65th-percentile spread radius (in km, capped) for core seasonal range halo
+        const dists = allPts
+          .map((p) => haversineKm(medLat, medLng, p.lat, p.lng))
+          .sort((a, b) => a - b);
+        const p65 = dists[Math.min(dists.length - 1, Math.floor(dists.length * 0.65))] || 0;
+        const spreadKm = Math.round(Math.min(1800, Math.max(40, p65)));
+
+        const totalInat = Number(inatJson?.total_results) || inatPts.length;
+        const sources = [];
+        if (inatPts.length) sources.push(`iNat ${totalInat.toLocaleString()}`);
+        if (gbifPts.length) sources.push(`GBIF ${gbifTotal.toLocaleString()}`);
+
+        return {
+          ...season,
+          lat: Number(medLat.toFixed(4)),
+          lng: Number(medLng.toFixed(4)),
+          spreadKm,
+          sampleCount: allPts.length,
+          inatCount: inatPts.length,
+          gbifCount: gbifPts.length,
+          totalResults: totalInat + gbifTotal,
+          sourceSummary: sources.join(" + ")
+        };
       })
     );
 
@@ -175,11 +318,13 @@ window.WILDSPOT_ECO = (() => {
     else if (maxShiftKm > 80) pattern = "Regional / Short Migrant";
 
     const result = {
-      taxonId: Number(taxonId),
+      taxonId: taxonId ? Number(taxonId) : null,
+      gbifKey: gbifKey ? Number(gbifKey) : null,
       centroids,
       maxShiftKm: Math.round(maxShiftKm),
       maxShiftMi,
       pattern,
+      multiSource: Boolean(gbifKey && taxonId),
       computedAt: new Date().toISOString()
     };
 
@@ -397,7 +542,12 @@ window.WILDSPOT_ECO = (() => {
     RARITY_TIERS,
     getRarityTier,
     resolveTaxonId,
+    resolveGbifTaxon,
+    fetchObisCount,
+    fetchMultiSourceBundle,
     getRangeTileUrl,
+    getGbifDensityTileUrl,
+    buildSmoothCurve,
     computeSeasonalMigration,
     computeContextualRarity
   };
