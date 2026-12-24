@@ -3657,6 +3657,52 @@ details[open] > .form-details-summary {
   box-shadow: 0 0 14px rgba(0, 0, 0, 0.7);
 }
 
+/* Notification Mode Segmented Control */
+.notif-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.25rem;
+}
+
+.notif-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.44rem 0.5rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.notif-mode-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.notif-mode-btn.active {
+  background: rgba(165, 28, 48, 0.28);
+  border-color: rgba(220, 38, 38, 0.55);
+  color: #fff;
+}
+
+.notif-mode-btn[data-notif-mode="device"].active {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
+}
+
+.notif-mode-btn[data-notif-mode="off"].active {
+  background: rgba(100, 116, 139, 0.25);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #e2e8f0;
+}
+
 /* One-Time AI Setup Callout & Quick Guide Modal */
 .ai-setup-callout {
   margin-top: 0.65rem;
