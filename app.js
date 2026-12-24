@@ -290,6 +290,7 @@
       status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
       photo: typeof s.photo === "string" ? s.photo : "",
       videoPath: typeof s.videoPath === "string" ? s.videoPath : (typeof s.video_path === "string" ? s.video_path : ""),
+      audioPath: typeof s.audioPath === "string" ? s.audioPath : (typeof s.audio_path === "string" ? s.audio_path : ""),
       rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
     };
   }
@@ -1053,6 +1054,7 @@
     if ($("manualRefGalleryWrap")) $("manualRefGalleryWrap").innerHTML = "";
     setPhotoPreview("");
     clearVideoPreviewState();
+    clearLogAudioState();
     $("exifStatusMsg").classList.add("hidden");
     $("exifStatusMsg").textContent = "";
     state.lastAutoLookupKey = "";
@@ -1063,7 +1065,8 @@
     $("logModalTitle").textContent = "Log Sighting";
     $("saveSightingBtn").textContent = "Save Sighting";
     openModal("logModal");
-    setTimeout(() => $("inputCommonName").focus(), 40);
+    const formEl = $("sightingForm");
+    if (formEl) formEl.scrollTop = 0;
   }
 
   function openLogModalWithPrefill(prefill, autoScored = true) {
@@ -1075,6 +1078,8 @@
     if (prefill.notes) $("inputNotes").value = prefill.notes;
     setLookupStatus("Species pre-filled with taxonomy & auto-scored conservation ranking.", "success");
     openModal("logModal");
+    const formEl = $("sightingForm");
+    if (formEl) formEl.scrollTop = 0;
   }
 
   function openLogModalEdit(id, openPicker = false) {
@@ -1109,6 +1114,18 @@
     setConditionValue(s.condition);
     setPhotoPreview(s.photo || "");
     state.currentVideoPath = s.videoPath || "";
+    state.currentAudioPath = s.audioPath || "";
+    if (s.audioPath) {
+      $("logAudioPreviewWrap")?.classList.remove("hidden");
+      if (CLOUD?.createSignedVideoUrl) {
+        CLOUD.createSignedVideoUrl(s.audioPath).then((url) => {
+          const ap = $("logAudioPreview");
+          if (url && ap && state.currentAudioPath === s.audioPath && !state.currentAudioBlob) {
+            ap.src = url;
+          }
+        }).catch(() => {});
+      }
+    }
     if (s.videoPath) {
       $("photoPreviewVideoTag")?.classList.remove("hidden");
       $("photoPreviewWrap")?.classList.remove("hidden");
@@ -1874,9 +1891,8 @@
           tag.classList.remove("hidden");
         }
         const mb = (file.size / (1024 * 1024)).toFixed(1);
-        exifEl.textContent = `${sourceLabel === "Photo" ? "Video" : sourceLabel} ready (${mb} MB${durText ? ` • ${durText}` : ""}). Pick exact spot on the map below!`;
+        exifEl.textContent = `${sourceLabel === "Photo" ? "Video" : sourceLabel} ready (${mb} MB${durText ? ` • ${durText}` : ""}). Click "Pick on Map" below to set the exact spot.`;
         showToast("Video Attached!", `Grabbed thumbnail frame${durText ? ` (${durText})` : ""}. Save to upload privately to your account & friends.`, "success");
-        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
       } catch (err) {
         if (mySeq !== logPhotoSeq) return;
         exifEl.textContent = err?.message || "Could not process that video file.";
@@ -1927,13 +1943,11 @@
         applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl).catch(() => {});
         showToast("EXIF Location & Metadata Applied", `Pinned exact spot from photo (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}).`, "success");
       } else if (appliedParts.length) {
-        exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — pick exact spot on map below) • ~${kb} KB ${fmt}`;
-        showToast("No GPS in Photo", "Date applied, but no GPS tags found — click Pick on Map to place the exact spot.", "warn");
-        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
+        exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — tap Pick on Map below if needed) • ~${kb} KB ${fmt}`;
+        showToast("No GPS in Photo", "Date applied, but no GPS tags found — click Pick on Map below to set the exact spot.", "warn");
       } else {
-        exifEl.textContent = `${sourceLabel} ready (~${kb} KB ${fmt}). No EXIF GPS found — click the exact spot on the map below!`;
-        showToast(`${sourceLabel} Attached`, "No GPS metadata found — you can pin the exact spot on the map.", "info");
-        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
+        exifEl.textContent = `${sourceLabel} ready (~${kb} KB ${fmt}). No EXIF GPS found — tap Pick on Map below if you want an exact pin.`;
+        showToast(`${sourceLabel} Attached`, "No GPS metadata found — you can pin the exact spot with Pick on Map below.", "info");
       }
     } catch (err) {
       if (mySeq !== logPhotoSeq) return;
@@ -2012,10 +2026,12 @@
       conservation: $("inputConservation").value,
       status: $("inputStatus").value,
       photo: state.currentPhotoDataUrl,
-      videoPath: state.currentVideoPath || ""
+      videoPath: state.currentVideoPath || "",
+      audioPath: state.currentAudioPath || ""
     });
 
     const pendingVideoFile = state.currentVideoFile || null;
+    const pendingAudioBlob = state.currentAudioBlob || null;
 
     const prevBadgeKeys = new Set(
       computeFirstDiscoveryBadges().map((b) => `${b.rankKey}::${String(b.name || "").toLowerCase()}`)
@@ -2074,6 +2090,27 @@
         });
       } else {
         showToast("Sign In to Sync Video", "Thumbnail saved locally — sign in online to upload and play videos across devices & friends.", "warn", { duration: 6000 });
+      }
+    }
+
+    // Upload attached sound/call recording privately to Supabase Storage (owner + accepted friends only)
+    if (pendingAudioBlob) {
+      if (CLOUD?.getCurrentUser() && typeof CLOUD.uploadSightingAudio === "function") {
+        showToast("Uploading Sound...", `Saving "${record.commonName}" audio recording to cloud.`, "info", { duration: 3500 });
+        CLOUD.uploadSightingAudio(record.id, pendingAudioBlob).then((uploadedAudioPath) => {
+          const target = state.sightings.find((s) => s.id === record.id);
+          if (target) {
+            target.audioPath = uploadedAudioPath;
+            saveSightings(true);
+            renderAll();
+            cloudUpsertSightingBg(target);
+          }
+          showToast("Sound Synced!", `"${record.commonName}" recording is now playable across your devices & friends.`, "success");
+        }).catch((err) => {
+          showToast("Audio Upload Failed", err?.message || "Try recording a shorter clip while online.", "warn", { duration: 6500 });
+        });
+      } else {
+        showToast("Sign In to Sync Audio", "Sign in online to save and play sound recordings across devices & friends.", "warn", { duration: 5500 });
       }
     }
 
@@ -2143,7 +2180,7 @@
 
     saveSightings(true);
     renderAll();
-    if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id, removed.videoPath || "");
+    if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id, removed.videoPath || "", removed.audioPath || "");
 
     showToast(
       "Sighting Deleted",
@@ -2554,7 +2591,7 @@
         <article class="sighting-card clickable-encyc-card ${isSignSection ? "sign-card" : ""}" data-open-encyc-id="${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.commonName)}">
           <div class="card-media">
             ${mediaHtml}
-            ${s.videoPath ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : ""}
+            ${s.videoPath ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : (s.audioPath ? `<button type="button" class="audio-pill-badge" data-play-audio-path="${escapeHtml(s.audioPath)}" title="Play recorded wildlife sound">&#9834; AUDIO</button>` : "")}
             <button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Remove from Starred" : "Add to Starred"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>
             <div class="card-media-overlay">
               <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
@@ -2874,7 +2911,7 @@
       <article class="sighting-card friend-starred-card clickable-encyc-card" data-open-friend-encyc="${escapeHtml(s.user_id)}::${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.common_name)}">
         <div style="position:relative;">
           ${media}
-          ${s.video_path ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : ""}
+          ${s.video_path ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : (s.audio_path ? `<button type="button" class="audio-pill-badge" data-play-audio-path="${escapeHtml(s.audio_path)}" title="Play friend's sound recording">&#9834; AUDIO</button>` : "")}
           ${showStarBtn ? `<button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(s.user_id)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.common_name)}" title="${starred ? "Remove from Starred" : "Star friend's sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.common_name)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>` : ""}
           <div class="card-media-overlay">
             <span class="badge ${cm.badgeClass}">${cm.code}</span>
@@ -3112,12 +3149,13 @@
     });
     container.querySelectorAll("[data-open-friend-encyc]").forEach((el) => {
       el.addEventListener("click", (ev) => {
-        if (ev.target.closest("button, a, input, select, [data-lightbox-id], [data-friend-lightbox]")) return;
+        if (ev.target.closest("button, a, input, select, [data-lightbox-id], [data-friend-lightbox], audio")) return;
         const raw = el.dataset.openFriendEncyc || "";
         const idx = raw.indexOf("::");
         if (idx !== -1) openEncyclopediaForFriendSighting(raw.slice(0, idx), raw.slice(idx + 2));
       });
     });
+    bindAudioPlayButtons(container);
   }
 
   // ---------- Unique Procedural SVG Badge Generator (Rank Shape + Taxon Emblem + Unique Palette) ----------
@@ -5393,6 +5431,10 @@
         $("photoPreviewVideoTag")?.classList.remove("hidden");
         $("photoPreviewWrap")?.classList.remove("hidden");
       }
+      if (aiAudioBlob && activeAiMode === "sound") {
+        setLogAudioBlob(aiAudioBlob);
+        setConditionValue("call");
+      }
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
       }
@@ -5424,6 +5466,10 @@
         $("photoPreviewImg")?.classList.add("hidden");
         $("photoPreviewVideoTag")?.classList.remove("hidden");
         $("photoPreviewWrap")?.classList.remove("hidden");
+      }
+      if (aiAudioBlob && activeAiMode === "sound") {
+        setLogAudioBlob(aiAudioBlob);
+        setConditionValue("call");
       }
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
@@ -5566,12 +5612,57 @@
     if (!key) {
       $("aiSettingsPanel").classList.remove("hidden");
       $("toggleAiSettingsBtn").textContent = "Hide Settings";
-      setAiStatus("Add your Gemini API key above to analyze photo pixels directly (or click \"Search Clues (No Key)\" below).", "warn");
+      setAiStatus("Add your Gemini API key above to use Smart AI ID (or click \"Search Clues (No Key)\" below).", "warn");
       $("aiApiKeyInput").focus();
       return;
     }
+
+    // Sound / Call AI Identification mode
+    if (activeAiMode === "sound") {
+      if (!aiAudioBlob) {
+        setAiStatus("Record or upload a wildlife sound clip first!", "warn");
+        return;
+      }
+      if (aiAudioBlob.size > 12 * 1024 * 1024) {
+        setAiStatus("Audio clip is too large for AI ID (max ~12 MB). Record a shorter 5–30 second clip.", "warn");
+        return;
+      }
+      if (aiAbortController) aiAbortController.abort();
+      aiAbortController = new AbortController();
+      $("runAiVisionBtn").disabled = true;
+      $("cancelAiRunBtn").classList.remove("hidden");
+      setAiStatus(`Listening with ${AI.getModel()} (analyzing bird/frog/insect/mammal vocalizations)...`, "info");
+      try {
+        const audioBase64 = await blobToBase64NoPrefix(aiAudioBlob);
+        const result = await AI.identifySoundWithGemini({
+          apiKey: key,
+          model: AI.getModel(),
+          audioBase64,
+          audioMimeType: aiAudioBlob.type || "audio/webm",
+          location: aiContext.location,
+          datetime: aiContext.datetime,
+          notes: aiContext.notes,
+          hint: $("aiHintInput").value.trim(),
+          focusTags: Array.from(aiContext.selectedTags),
+          signal: aiAbortController.signal,
+          onProgress: (msg) => setAiStatus(msg, "info")
+        });
+        renderAiResults(result, true);
+        const modelNote = result.usedFallback ? ` (switched to ${result.usedModel})` : ` (${result.usedModel})`;
+        setAiStatus(`Found ${result.candidates.length} ranked sound match${result.candidates.length === 1 ? "" : "es"}${modelNote}. Clicking "Use This ID" logs it as a Call / Sound sign!`, "success");
+      } catch (err) {
+        if (err.name === "AbortError") setAiStatus("Sound analysis cancelled.", "warn");
+        else setAiStatus(`AI Sound ID error: ${err.message || "Request failed."}`, "warn");
+      } finally {
+        $("runAiVisionBtn").disabled = false;
+        $("cancelAiRunBtn").classList.add("hidden");
+        aiAbortController = null;
+      }
+      return;
+    }
+
     if (!aiContext.photoDataUrl) {
-      setAiStatus("Upload a photo first so AI can inspect its species, breed, morph, age, and sex.", "warn");
+      setAiStatus("Upload a photo or video first so AI can inspect its species, breed, morph, age, and sex.", "warn");
       return;
     }
 
@@ -5836,12 +5927,222 @@
     document.body.style.overflow = "hidden";
   }
 
+  // ---------- Wildlife Sound Recording, Audio Signs & Sound AI ID ----------
+  let activeAiMode = "photo"; // "photo" | "sound"
+  let aiAudioBlob = null;
+  let aiAudioObjUrl = "";
+  let activeRecorder = null; // { mr, stream, timer, target: "ai"|"log", startedAt }
+
+  function pickAudioRecorderMime() {
+    if (typeof MediaRecorder === "undefined") return "";
+    const candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus"
+    ];
+    for (const m of candidates) {
+      if (typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(m)) {
+        return m;
+      }
+    }
+    return "";
+  }
+
+  function blobToBase64NoPrefix(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || "");
+        const idx = res.indexOf(",");
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error("Could not read audio clip."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function switchAiMode(mode) {
+    activeAiMode = mode === "sound" ? "sound" : "photo";
+    $("aiModePhotoBtn")?.classList.toggle("active", activeAiMode === "photo");
+    $("aiModeSoundBtn")?.classList.toggle("active", activeAiMode === "sound");
+    $("aiPhotoInputSection")?.classList.toggle("hidden", activeAiMode !== "photo");
+    $("aiSoundInputSection")?.classList.toggle("hidden", activeAiMode !== "sound");
+    const runBtnSpan = $("runAiVisionBtn")?.querySelector("span");
+    if (runBtnSpan) {
+      runBtnSpan.textContent = activeAiMode === "sound" ? "Analyze Sound with AI" : "Analyze Photo with AI";
+    }
+    setAiStatus("");
+  }
+
+  function clearLogAudioState() {
+    if (state.currentAudioObjectUrl) {
+      URL.revokeObjectURL(state.currentAudioObjectUrl);
+      state.currentAudioObjectUrl = "";
+    }
+    state.currentAudioBlob = null;
+    state.currentAudioPath = "";
+    const ap = $("logAudioPreview");
+    if (ap) { try { ap.pause(); } catch {} ap.removeAttribute("src"); }
+    $("logAudioPreviewWrap")?.classList.add("hidden");
+  }
+
+  function setLogAudioBlob(blob) {
+    clearLogAudioState();
+    if (!blob) return;
+    state.currentAudioBlob = blob;
+    state.currentAudioObjectUrl = URL.createObjectURL(blob);
+    const ap = $("logAudioPreview");
+    if (ap) ap.src = state.currentAudioObjectUrl;
+    $("logAudioPreviewWrap")?.classList.remove("hidden");
+    // Auto-switch condition to Call / Sound sign if user hasn't picked a different sign or photo
+    if (!state.currentPhotoDataUrl && $("inputCondition")?.value === "alive") {
+      setConditionValue("call");
+    }
+  }
+
+  function clearAiAudioState() {
+    if (aiAudioObjUrl) {
+      URL.revokeObjectURL(aiAudioObjUrl);
+      aiAudioObjUrl = "";
+    }
+    aiAudioBlob = null;
+    const ap = $("aiAudioPreview");
+    if (ap) { try { ap.pause(); } catch {} ap.removeAttribute("src"); ap.classList.add("hidden"); }
+    $("clearAiAudioBtn")?.classList.add("hidden");
+  }
+
+  function setAiAudioBlob(blob) {
+    clearAiAudioState();
+    if (!blob) return;
+    aiAudioBlob = blob;
+    aiAudioObjUrl = URL.createObjectURL(blob);
+    const ap = $("aiAudioPreview");
+    if (ap) { ap.src = aiAudioObjUrl; ap.classList.remove("hidden"); }
+    $("clearAiAudioBtn")?.classList.remove("hidden");
+  }
+
+  function stopActiveRecording() {
+    if (!activeRecorder) return;
+    const rec = activeRecorder;
+    activeRecorder = null;
+    clearInterval(rec.timer);
+    try { if (rec.mr && rec.mr.state !== "inactive") rec.mr.stop(); } catch {}
+    try { rec.stream?.getTracks?.().forEach((t) => t.stop()); } catch {}
+    $("aiRecordSoundBtn")?.classList.remove("is-recording");
+    if ($("aiRecordSoundLabel")) $("aiRecordSoundLabel").textContent = "Start Recording";
+    $("aiSoundTimer")?.classList.add("hidden");
+    $("logRecordSoundBtn")?.classList.remove("is-recording");
+    if ($("logRecordSoundLabel")) $("logRecordSoundLabel").textContent = "Record Sound";
+    $("logSoundTimer")?.classList.add("hidden");
+  }
+
+  async function toggleMicRecording(target = "ai") {
+    if (activeRecorder) {
+      stopActiveRecording();
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" || typeof MediaRecorder === "undefined") {
+      showToast("Recording Unsupported", "This browser doesn't allow live mic recording — tap Upload Audio instead.", "warn");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = pickAudioRecorderMime();
+      const mr = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const chunks = [];
+      const startedAt = Date.now();
+      const btn = target === "ai" ? $("aiRecordSoundBtn") : $("logRecordSoundBtn");
+      const label = target === "ai" ? $("aiRecordSoundLabel") : $("logRecordSoundLabel");
+      const timerEl = target === "ai" ? $("aiSoundTimer") : $("logSoundTimer");
+
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+        if (!chunks.length) return;
+        const finalType = mr.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(chunks, { type: finalType });
+        if (target === "ai") {
+          setAiAudioBlob(blob);
+          setAiStatus(`Sound recorded (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s)! Tap "Analyze Sound with AI" to identify it.`, "success");
+        } else {
+          setLogAudioBlob(blob);
+          showToast("Sound Attached!", "Recorded clip attached as a Call / Sound sign.", "success");
+        }
+      };
+
+      btn?.classList.add("is-recording");
+      if (label) label.textContent = "Stop Recording";
+      if (timerEl) { timerEl.textContent = target === "ai" ? "0:00 / 1:00" : "0:00"; timerEl.classList.remove("hidden"); }
+
+      const timer = setInterval(() => {
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        const mm = Math.floor(secs / 60);
+        const ss = String(secs % 60).padStart(2, "0");
+        if (timerEl) timerEl.textContent = target === "ai" ? `${mm}:${ss} / 1:00` : `${mm}:${ss}`;
+        if (secs >= 60) stopActiveRecording();
+      }, 300);
+
+      activeRecorder = { mr, stream, timer, target, startedAt };
+      mr.start();
+    } catch (err) {
+      showToast("Microphone Blocked", err?.message || "Allow microphone permission to record wildlife sounds.", "warn");
+    }
+  }
+
+  function bindAudioPlayButtons(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll("[data-play-audio-path]").forEach((btn) => {
+      btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const path = btn.dataset.playAudioPath;
+        if (!path || !CLOUD?.createSignedVideoUrl) {
+          showToast("Sign In Needed", "Sign in online to stream recorded audio clips.", "info");
+          return;
+        }
+        const card = btn.closest(".sighting-card");
+        const body = card?.querySelector(".card-body");
+        if (!body) return;
+        const existing = body.querySelector(".card-audio-player");
+        if (existing) {
+          existing.remove();
+          return;
+        }
+        btn.textContent = "Loading...";
+        try {
+          const signedUrl = await CLOUD.createSignedVideoUrl(path);
+          btn.innerHTML = "&#9834; AUDIO";
+          if (!signedUrl) {
+            showToast("Audio Unavailable", "Could not load this recording while offline.", "warn");
+            return;
+          }
+          const audio = document.createElement("audio");
+          audio.className = "card-audio-player";
+          audio.controls = true;
+          audio.autoplay = true;
+          audio.src = signedUrl;
+          audio.addEventListener("click", (e) => e.stopPropagation());
+          body.appendChild(audio);
+        } catch {
+          btn.innerHTML = "&#9834; AUDIO";
+          showToast("Audio Unavailable", "Could not stream this recording.", "warn");
+        }
+      });
+    });
+  }
+
   function closeModal(id) {
     const el = $(id);
     if (el) el.classList.add("hidden");
     if (id === "lightboxModal") {
       const vid = $("lightboxVideo");
       if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
+    }
+    if ((id === "aiIdModal" || id === "logModal") && activeRecorder && ((id === "aiIdModal" && activeRecorder.target === "ai") || (id === "logModal" && activeRecorder.target === "log"))) {
+      stopActiveRecording();
     }
     const existingIdx = openModalStack.indexOf(id);
     if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
@@ -5889,18 +6190,23 @@
   function switchPageTab(tab) {
     activePageTab = tab === "encyclopedia"
       ? "encyclopedia"
-      : (tab === "collective" ? "collective" : (tab === "friends" ? "friends" : "dashboard"));
+      : (tab === "around" ? "around" : (tab === "collective" ? "collective" : (tab === "friends" ? "friends" : "dashboard")));
     $("tabDashboardBtn").classList.toggle("active", activePageTab === "dashboard");
+    $("tabAroundBtn")?.classList.toggle("active", activePageTab === "around");
     $("tabEncyclopediaBtn").classList.toggle("active", activePageTab === "encyclopedia");
     $("tabCollectiveBtn")?.classList.toggle("active", activePageTab === "collective");
     $("tabFriendsBtn")?.classList.toggle("active", activePageTab === "friends");
     $("dashboardView").classList.toggle("hidden", activePageTab !== "dashboard");
+    $("aroundView")?.classList.toggle("hidden", activePageTab !== "around");
     $("encyclopediaView").classList.toggle("hidden", activePageTab !== "encyclopedia");
     $("collectiveView")?.classList.toggle("hidden", activePageTab !== "collective");
     $("friendsView")?.classList.toggle("hidden", activePageTab !== "friends");
 
     if (activePageTab === "dashboard" && map) {
       setTimeout(() => map.invalidateSize(), 60);
+    } else if (activePageTab === "around") {
+      if (!aroundState.loaded) loadAroundYouForecast(false);
+      else renderAroundYouSpecies();
     } else if (activePageTab === "encyclopedia") {
       renderEncyclopediaList();
       if (!encycActiveKey) {
@@ -5911,6 +6217,367 @@
       loadAndRenderCollectiveTab(false);
     } else if (activePageTab === "friends") {
       loadAndRenderFriendsTab();
+    }
+  }
+
+  // ---------- Common Life Around You (Time of Year, Day, Location & Live Weather) ----------
+  const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const WMO_WEATHER_MAP = {
+    0: ["☀️", "Clear Sky", "sunny"],
+    1: ["🌤️", "Mostly Clear", "sunny"],
+    2: ["⛅", "Partly Cloudy", "cloudy"],
+    3: ["☁️", "Overcast", "cloudy"],
+    45: ["🌫️", "Foggy", "cloudy"],
+    48: ["🌫️", "Rime Fog", "cold"],
+    51: ["🌦️", "Light Drizzle", "rain"],
+    53: ["🌦️", "Drizzle", "rain"],
+    55: ["🌧️", "Heavy Drizzle", "rain"],
+    61: ["🌧️", "Light Rain", "rain"],
+    63: ["🌧️", "Rain", "rain"],
+    65: ["🌧️", "Heavy Rain", "rain"],
+    71: ["❄️", "Light Snow", "cold"],
+    73: ["❄️", "Snow", "cold"],
+    75: ["❄️", "Heavy Snow", "cold"],
+    80: ["🌦️", "Rain Showers", "rain"],
+    81: ["🌧️", "Showers", "rain"],
+    82: ["⛈️", "Heavy Showers", "rain"],
+    95: ["⛈️", "Thunderstorm", "rain"],
+    96: ["⛈️", "Storm / Hail", "rain"],
+    99: ["⛈️", "Severe Storm", "rain"]
+  };
+
+  let aroundState = {
+    loaded: false,
+    lat: 30.2455,
+    lng: -85.6483,
+    locationLabel: DEFAULT_LOCATION,
+    weather: null, // live Open-Meteo current object
+    species: [],   // iNaturalist species_counts results
+    scope: "all",  // "all" | "peak" | "unseen"
+    fetchedMonth: 0
+  };
+
+  function detectDefaultAroundLocation() {
+    const withGps = (state.sightings || []).find((s) => hasValidCoords(s.lat, s.lng));
+    if (withGps) {
+      aroundState.lat = Number(withGps.lat);
+      aroundState.lng = Number(withGps.lng);
+      aroundState.locationLabel = withGps.location || DEFAULT_LOCATION;
+    } else {
+      const def = CITY_COORDS?.[DEFAULT_LOCATION.toLowerCase()];
+      if (Array.isArray(def) && def.length >= 2) {
+        aroundState.lat = def[0];
+        aroundState.lng = def[1];
+      }
+      aroundState.locationLabel = DEFAULT_LOCATION;
+    }
+    if ($("aroundLocationInput") && !$("aroundLocationInput").value.trim()) {
+      $("aroundLocationInput").value = aroundState.locationLabel;
+    }
+  }
+
+  function getActiveAroundContext() {
+    const now = new Date();
+    const selMonth = $("aroundMonthSelect")?.value || "auto";
+    const month = selMonth === "auto" ? (now.getMonth() + 1) : Number(selMonth);
+
+    const selTime = $("aroundTimeSelect")?.value || "auto";
+    const hr = now.getHours();
+    let timeOfDay = selTime;
+    if (timeOfDay === "auto") {
+      if (aroundState.weather && Number(aroundState.weather.is_day) === 0) timeOfDay = "night";
+      else if (hr >= 5 && hr < 8) timeOfDay = "dawn";
+      else if (hr >= 8 && hr < 17) timeOfDay = "day";
+      else if (hr >= 17 && hr < 20) timeOfDay = "dusk";
+      else timeOfDay = "night";
+    }
+
+    const selWeather = $("aroundWeatherSelect")?.value || "auto";
+    let weatherCat = selWeather;
+    let tempF = aroundState.weather?.temperature_2m ?? null;
+    if (weatherCat === "auto") {
+      const w = aroundState.weather;
+      if (w) {
+        const mapped = WMO_WEATHER_MAP[w.weather_code]?.[2] || "cloudy";
+        if ((Number(w.precipitation) || 0) > 0 || mapped === "rain") weatherCat = "rain";
+        else if (Number(w.temperature_2m) <= 45) weatherCat = "cold";
+        else if (Number(w.relative_humidity_2m) >= 75 && Number(w.temperature_2m) >= 65) weatherCat = "humid";
+        else weatherCat = mapped;
+      } else {
+        weatherCat = (month === 12 || month <= 2) ? "cold" : (month >= 6 && month <= 9 ? "humid" : "sunny");
+      }
+    }
+
+    return { month, monthName: MONTH_NAMES[month - 1] || "This Month", timeOfDay, weatherCat, tempF };
+  }
+
+  function scoreAroundSpecies(row, ctx) {
+    const iconic = String(row.iconic_taxon_name || "");
+    const nameLower = `${row.preferred_common_name || ""} ${row.name || ""}`.toLowerCase();
+    let score = Math.min(45, Math.round(Math.log10((row.obsCount || 1) + 1) * 14));
+    const reasons = [];
+
+    const isOwlOrBat = /\b(owl|strix|bubo|megascops|tyto|bat|myotis|lasiurus|nycticeius|nighthawk|chuck-will|whip-poor)\b/.test(nameLower);
+    const isMothOrCricket = /\b(moth|cricket|katydid|firefly|lightning bug|gryll|scudderia|saturniid|sphingid)\b/.test(nameLower);
+    const isNocturnalMammal = /\b(raccoon|opossum|skunk|fox|coyote|bobcat|armadillo|deer|beaver|otter|flying squirrel)\b/.test(nameLower);
+    const isFrogOrToad = iconic === "Amphibia" || /\b(frog|toad|treefrog|salamander|newt|hyla|bufo|rana|lithobates)\b/.test(nameLower);
+    const isReptile = iconic === "Reptilia";
+    const isButterflyOrPollinator = /\b(butterfly|monarch|swallowtail|skipper|bee|bumble|carpenter bee|wasp|dragonfly|damselfly|hummingbird)\b/.test(nameLower);
+    const isRaptor = /\b(hawk|eagle|osprey|falcon|kestrel|kite|vulture|harrier)\b/.test(nameLower);
+
+    // Time of day activity
+    if (ctx.timeOfDay === "night") {
+      if (isOwlOrBat || isMothOrCricket || isFrogOrToad) { score += 38; reasons.push("Peak nocturnal activity"); }
+      else if (isNocturnalMammal) { score += 30; reasons.push("Active after dark"); }
+      else if (iconic === "Fungi" || iconic === "Mollusca" || iconic === "Plantae") { score += 10; reasons.push("Always findable"); }
+      else if (iconic === "Aves" || isButterflyOrPollinator || isReptile) { score -= 18; reasons.push("Mostly daytime"); }
+    } else if (ctx.timeOfDay === "dawn" || ctx.timeOfDay === "dusk") {
+      if (iconic === "Aves" || isNocturnalMammal || isFrogOrToad || isOwlOrBat) { score += 32; reasons.push(`Peak at ${ctx.timeOfDay}`); }
+      else if (iconic === "Mammalia") { score += 24; reasons.push(`Active at ${ctx.timeOfDay}`); }
+    } else {
+      if (iconic === "Aves" || isButterflyOrPollinator || isRaptor || isReptile) { score += 28; reasons.push("Active in daylight"); }
+      else if (iconic === "Plantae" || iconic === "Fungi") { score += 22; reasons.push("Easy to spot by day"); }
+      else if (isOwlOrBat || isMothOrCricket) { score -= 18; reasons.push("Usually active at night"); }
+    }
+
+    // Weather activity
+    if (ctx.weatherCat === "rain" || ctx.weatherCat === "humid") {
+      if (isFrogOrToad || iconic === "Mollusca" || iconic === "Fungi") { score += 28; reasons.push(ctx.weatherCat === "rain" ? "Thrives in rain" : "Loves humidity"); }
+      else if (isButterflyOrPollinator || isRaptor) { score -= 12; reasons.push("Less active in wet weather"); }
+    } else if (ctx.weatherCat === "sunny") {
+      if (isReptile || isButterflyOrPollinator || isRaptor) { score += 25; reasons.push("Basks / flies in sun"); }
+      else if (iconic === "Aves") { score += 12; reasons.push("Good visibility"); }
+    } else if (ctx.weatherCat === "cold") {
+      if (iconic === "Aves" || iconic === "Mammalia" || iconic === "Fungi" || iconic === "Plantae") { score += 20; reasons.push("Active in cool weather"); }
+      else if (isReptile || isFrogOrToad || iconic === "Insecta") { score -= 16; reasons.push("Quieter in the cold"); }
+    }
+
+    const level = score >= 68 ? "peak" : (score >= 42 ? "active" : "quiet");
+    return {
+      score,
+      level,
+      reason: reasons[0] || `Common in ${ctx.monthName}`
+    };
+  }
+
+  function renderAroundConditionsBanner(ctx) {
+    const iconEl = $("aroundWeatherIcon");
+    const titleEl = $("aroundWeatherTitle");
+    const subEl = $("aroundWeatherSub");
+    const pillsEl = $("aroundWeatherPills");
+    if (!titleEl || !pillsEl) return;
+
+    const w = aroundState.weather;
+    const wInfo = w ? (WMO_WEATHER_MAP[w.weather_code] || ["⛅", "Partly Cloudy", "cloudy"]) : null;
+    const labelMap = { sunny: ["☀️", "Sunny / Clear"], cloudy: ["☁️", "Cloudy / Mild"], rain: ["🌧️", "Rainy / Wet"], humid: ["💧", "Warm & Humid"], cold: ["🧥", "Cold / Chilly"] };
+    const timeLabel = { dawn: "Dawn", day: "Daytime", dusk: "Dusk", night: "Night" }[ctx.timeOfDay] || "Now";
+
+    if (w && ($("aroundWeatherSelect")?.value || "auto") === "auto") {
+      if (iconEl) iconEl.textContent = Number(w.is_day) === 0 ? "🌙" : wInfo[0];
+      titleEl.textContent = `${Math.round(w.temperature_2m)}°F • ${wInfo[1]} — ${aroundState.locationLabel}`;
+      subEl.textContent = `${ctx.monthName} • ${timeLabel} • Using live weather + monthly iNaturalist sightings within 25 mi.`;
+      pillsEl.innerHTML = [
+        `<span class="mono-pill">Feels ${Math.round(w.apparent_temperature)}°F</span>`,
+        `<span class="mono-pill">Humidity ${Math.round(w.relative_humidity_2m)}%</span>`,
+        `<span class="mono-pill">Wind ${Math.round(w.wind_speed_10m)} mph</span>`,
+        Number(w.precipitation) > 0 ? `<span class="mono-pill" style="color:#7dd3fc;">Rain ${w.precipitation}"</span>` : ""
+      ].filter(Boolean).join("");
+    } else {
+      const pair = labelMap[ctx.weatherCat] || ["🌤️", ctx.weatherCat];
+      if (iconEl) iconEl.textContent = ctx.timeOfDay === "night" ? "🌙" : pair[0];
+      titleEl.textContent = `${pair[1]} • ${timeLabel} — ${aroundState.locationLabel}`;
+      subEl.textContent = `${ctx.monthName} forecast • Adjust location, month, time of day, or weather anytime.`;
+      pillsEl.innerHTML = `<span class="mono-pill">${ctx.monthName}</span><span class="mono-pill">${timeLabel}</span><span class="mono-pill">${pair[1]}</span>`;
+    }
+  }
+
+  function renderAroundYouSpecies() {
+    const gridEl = $("aroundGridContainer");
+    if (!gridEl) return;
+    const ctx = getActiveAroundContext();
+    renderAroundConditionsBanner(ctx);
+
+    const myKeys = new Set(state.sightings.map(getSpeciesKeyFromSighting).filter(Boolean));
+    const groupVal = $("aroundGroupSelect")?.value || "all";
+
+    const scored = (aroundState.species || []).map((r) => {
+      const act = scoreAroundSpecies(r, ctx);
+      const skey = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
+      return { ...r, _act: act, _seen: myKeys.has(skey) };
+    });
+
+    const filteredByGroup = scored.filter((r) => groupVal === "all" || r.iconic_taxon_name === groupVal);
+    const peakCount = filteredByGroup.filter((r) => r._act.level === "peak").length;
+    const unseenCount = filteredByGroup.filter((r) => !r._seen).length;
+
+    if ($("aroundTabAllCount")) $("aroundTabAllCount").textContent = String(filteredByGroup.length);
+    if ($("aroundTabPeakCount")) $("aroundTabPeakCount").textContent = String(peakCount);
+    if ($("aroundTabUnseenCount")) $("aroundTabUnseenCount").textContent = String(unseenCount);
+
+    let list = filteredByGroup.filter((r) => {
+      if (aroundState.scope === "peak") return r._act.level === "peak";
+      if (aroundState.scope === "unseen") return !r._seen;
+      return true;
+    });
+
+    list.sort((a, b) => b._act.score - a._act.score || b.obsCount - a.obsCount);
+    if ($("aroundCountBadge")) $("aroundCountBadge").textContent = String(list.length);
+
+    if (!list.length) {
+      gridEl.innerHTML = `<div class="empty-state"><h4>No matching species for those filters</h4>Try switching Group to <strong>All Life</strong> or Scope to <strong>All Common Nearby</strong>.</div>`;
+      return;
+    }
+
+    gridEl.innerHTML = `<div class="collective-grid">${list.map((r, idx) => {
+      const title = r.preferred_common_name || r.name;
+      const photoUrl = r.default_photo?.medium_url || r.default_photo?.url || "";
+      const icon = getGroupIcon(r.iconic_taxon_name, r.iconic_taxon_name);
+      const actClass = r._act.level === "peak" ? "around-peak-pill" : (r._act.level === "active" ? "around-active-pill" : "around-quiet-pill");
+      const actLabel = r._act.level === "peak" ? "Peak Now" : (r._act.level === "active" ? "Active" : "Quieter");
+      const media = photoUrl
+        ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(title)}" loading="lazy" />`
+        : `<div class="card-media-placeholder" style="height:100%;"><img src="${escapeHtml(icon)}" alt="" style="width:60px;height:60px;" /></div>`;
+      return `
+        <article class="sighting-card clickable-encyc-card" data-around-card="${idx}" title="Click to open full Encyclopedia dossier for ${escapeHtml(title)}">
+          <div class="collective-card-media">
+            ${media}
+            <div style="position:absolute;top:0.5rem;left:0.5rem;right:0.5rem;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:0.3rem;">
+              <span class="${actClass}">${actLabel}</span>
+              <span class="${r._seen ? "collective-seen-pill" : "collective-unseen-pill"}">${r._seen ? "Seen &#10003;" : "New to you"}</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div>
+              <h3 class="card-common">${escapeHtml(title)}</h3>
+              <div class="card-sci">${escapeHtml(r.name || "")}</div>
+            </div>
+            <div class="card-badges">
+              <span class="mono-pill" style="font-size:0.65rem;color:#7dd3fc;">${escapeHtml(r._act.reason)}</span>
+              <span class="mono-pill" style="font-size:0.65rem;">${Number(r.obsCount || 0).toLocaleString()} ${escapeHtml(ctx.monthName.slice(0, 3))} logs</span>
+              ${r.iconic_taxon_name ? `<span class="badge badge-dd">${escapeHtml(r.iconic_taxon_name)}</span>` : ""}
+            </div>
+            <div class="card-footer">
+              <span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Within 25 mi</span>
+              <div class="card-actions-right">
+                <button type="button" class="card-action-btn" data-around-info="${idx}">Info</button>
+                <button type="button" class="card-action-btn" data-around-log="${idx}">Log It</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("")}</div>`;
+
+    const buildSpObj = (r) => ({
+      commonName: r.preferred_common_name || r.name,
+      scientificName: r.name || "",
+      group: r.iconic_taxon_name || "",
+      taxClass: r.iconic_taxon_name || "",
+      photo: r.default_photo?.medium_url || r.default_photo?.url || "",
+      location: aroundState.locationLabel
+    });
+
+    gridEl.querySelectorAll("[data-around-info]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const r = list[Number(btn.dataset.aroundInfo)];
+        if (r) openEncyclopediaForSpeciesObject(buildSpObj(r));
+      });
+    });
+    gridEl.querySelectorAll("[data-around-log]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const r = list[Number(btn.dataset.aroundLog)];
+        if (r) openLogModalWithPrefill(buildSpObj(r), false);
+      });
+    });
+    gridEl.querySelectorAll("[data-around-card]").forEach((card) => {
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a")) return;
+        const r = list[Number(card.dataset.aroundCard)];
+        if (r) openEncyclopediaForSpeciesObject(buildSpObj(r));
+      });
+    });
+  }
+
+  async function loadAroundYouForecast(showToastMsg = false) {
+    if (!aroundState.loaded) detectDefaultAroundLocation();
+    const statusEl = $("aroundStatusBanner");
+    const showStatus = (msg, variant = "info") => {
+      if (!statusEl) return;
+      if (!msg) { statusEl.classList.add("hidden"); statusEl.textContent = ""; return; }
+      statusEl.className = `lookup-status ${variant}`;
+      statusEl.textContent = msg;
+      statusEl.classList.remove("hidden");
+    };
+
+    const ctx = getActiveAroundContext();
+    showStatus(`Fetching live weather & common ${ctx.monthName} wildlife near ${aroundState.locationLabel}...`, "info");
+
+    try {
+      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(aroundState.lat)}&longitude=${encodeURIComponent(aroundState.lng)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+      const inatUrl = `https://api.inaturalist.org/v1/observations/species_counts?lat=${encodeURIComponent(aroundState.lat)}&lng=${encodeURIComponent(aroundState.lng)}&radius=25&month=${ctx.month}&quality_grade=research&per_page=40`;
+
+      const [wRes, iRes] = await Promise.allSettled([
+        fetch(weatherUrl).then((r) => r.ok ? r.json() : null),
+        fetch(inatUrl).then((r) => r.ok ? r.json() : null)
+      ]);
+
+      if (wRes.status === "fulfilled" && wRes.value?.current) {
+        aroundState.weather = wRes.value.current;
+      }
+      if (iRes.status === "fulfilled" && Array.isArray(iRes.value?.results)) {
+        aroundState.species = iRes.value.results.map((item) => ({
+          ...item.taxon,
+          obsCount: item.count || 0
+        })).filter((t) => t && (t.preferred_common_name || t.name));
+      }
+
+      aroundState.loaded = true;
+      aroundState.fetchedMonth = ctx.month;
+      showStatus("");
+      renderAroundYouSpecies();
+      if (showToastMsg) showToast("Forecast Updated", `Loaded ${aroundState.species.length} common species near ${aroundState.locationLabel}.`, "success");
+    } catch (err) {
+      showStatus(`Could not load live forecast: ${err?.message || "offline"}.`, "warn");
+      renderAroundYouSpecies();
+    }
+  }
+
+  async function applyAroundLocationInput() {
+    const raw = ($("aroundLocationInput")?.value || "").trim();
+    if (!raw) return;
+    const parsed = parseCoordsString(raw);
+    if (parsed) {
+      aroundState.lat = parsed[0];
+      aroundState.lng = parsed[1];
+      aroundState.locationLabel = `${parsed[0].toFixed(3)}, ${parsed[1].toFixed(3)}`;
+      await loadAroundYouForecast(true);
+      return;
+    }
+    const localCity = CITY_COORDS?.[raw.toLowerCase()];
+    if (Array.isArray(localCity) && localCity.length >= 2) {
+      aroundState.lat = localCity[0];
+      aroundState.lng = localCity[1];
+      aroundState.locationLabel = raw;
+      await loadAroundYouForecast(true);
+      return;
+    }
+    try {
+      const geoUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(raw)}`;
+      const res = await fetch(geoUrl);
+      const data = res.ok ? await res.json() : [];
+      if (data?.[0]) {
+        aroundState.lat = Number(data[0].lat);
+        aroundState.lng = Number(data[0].lon);
+        aroundState.locationLabel = String(data[0].display_name || raw).split(",").slice(0, 2).join(", ");
+        $("aroundLocationInput").value = aroundState.locationLabel;
+        await loadAroundYouForecast(true);
+      } else {
+        showToast("Location Not Found", "Try a city/state (e.g. Panama City, FL) or lat, lng.", "warn");
+      }
+    } catch {
+      showToast("Lookup Failed", "Could not geocode that location right now.", "warn");
     }
   }
 
@@ -7047,7 +7714,49 @@
 
     // Primary page tabs (Dashboard | Encyclopedia | Collective | Friends)
     $("tabDashboardBtn").addEventListener("click", () => switchPageTab("dashboard"));
+    $("tabAroundBtn")?.addEventListener("click", () => switchPageTab("around"));
     $("tabEncyclopediaBtn").addEventListener("click", () => switchPageTab("encyclopedia"));
+    $("aroundRefreshBtn")?.addEventListener("click", () => loadAroundYouForecast(true));
+    $("aroundApplyLocBtn")?.addEventListener("click", applyAroundLocationInput);
+    $("aroundLocationInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); applyAroundLocationInput(); }
+    });
+    $("aroundUseGpsBtn")?.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast("GPS Unavailable", "Browser does not support geolocation.", "warn");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          aroundState.lat = pos.coords.latitude;
+          aroundState.lng = pos.coords.longitude;
+          aroundState.locationLabel = `${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`;
+          if ($("aroundLocationInput")) $("aroundLocationInput").value = aroundState.locationLabel;
+          reverseGeocodeCoords(aroundState.lat, aroundState.lng).then((p) => {
+            if (p) {
+              aroundState.locationLabel = p;
+              if ($("aroundLocationInput")) $("aroundLocationInput").value = p;
+              renderAroundConditionsBanner(getActiveAroundContext());
+            }
+          }).catch(() => {});
+          await loadAroundYouForecast(true);
+        },
+        (err) => showToast("GPS Failed", err?.message || "Permission denied.", "warn"),
+        { enableHighAccuracy: false, timeout: 9000 }
+      );
+    });
+    $("aroundMonthSelect")?.addEventListener("change", () => loadAroundYouForecast(false));
+    $("aroundTimeSelect")?.addEventListener("change", renderAroundYouSpecies);
+    $("aroundWeatherSelect")?.addEventListener("change", renderAroundYouSpecies);
+    $("aroundGroupSelect")?.addEventListener("change", renderAroundYouSpecies);
+    $("aroundScopeTabs")?.querySelectorAll("[data-around-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("aroundScopeTabs").querySelectorAll("[data-around-scope]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        aroundState.scope = btn.dataset.aroundScope || "all";
+        renderAroundYouSpecies();
+      });
+    });
     $("tabCollectiveBtn")?.addEventListener("click", () => switchPageTab("collective"));
     $("tabFriendsBtn")?.addEventListener("click", () => switchPageTab("friends"));
     $("collectiveRefreshBtn")?.addEventListener("click", () => loadAndRenderCollectiveTab(true));
@@ -7497,6 +8206,34 @@
       setPhotoPreview("");
       $("exifStatusMsg").classList.add("hidden");
     });
+    $("logRecordSoundBtn")?.addEventListener("click", () => toggleMicRecording("log"));
+    $("logAudioFileInput")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (f) {
+        if (f.size > 15 * 1024 * 1024) showToast("Audio Too Large", "Max 15 MB audio clip.", "warn");
+        else {
+          setLogAudioBlob(f);
+          showToast("Audio Attached!", `Loaded "${f.name}" as a Call / Sound sign.`, "success");
+        }
+      }
+      e.target.value = "";
+    });
+    $("removeLogAudioBtn")?.addEventListener("click", clearLogAudioState);
+    $("aiModePhotoBtn")?.addEventListener("click", () => switchAiMode("photo"));
+    $("aiModeSoundBtn")?.addEventListener("click", () => switchAiMode("sound"));
+    $("aiRecordSoundBtn")?.addEventListener("click", () => toggleMicRecording("ai"));
+    $("aiAudioFileInput")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (f) {
+        if (f.size > 15 * 1024 * 1024) setAiStatus("Audio file is over 15 MB — try a shorter clip.", "warn");
+        else {
+          setAiAudioBlob(f);
+          setAiStatus(`Loaded "${f.name}"! Tap "Analyze Sound with AI" to identify the animal.`, "success");
+        }
+      }
+      e.target.value = "";
+    });
+    $("clearAiAudioBtn")?.addEventListener("click", clearAiAudioState);
 
     // Exact GPS coordinates & interactive pin picker
     $("togglePinPickerBtn").addEventListener("click", () => {
@@ -7958,13 +8695,16 @@
     }
   }
 
-  async function cloudDeleteSightingBg(id, videoPath = "") {
+  async function cloudDeleteSightingBg(id, videoPath = "", audioPath = "") {
     if (!CLOUD || !CLOUD.getCurrentUser()) return;
     setSyncDotState("syncing");
     try {
       await CLOUD.deleteCloudSighting(id);
       if (videoPath && typeof CLOUD.deleteSightingVideo === "function") {
         CLOUD.deleteSightingVideo(videoPath).catch(() => {});
+      }
+      if (audioPath && typeof CLOUD.deleteSightingVideo === "function") {
+        CLOUD.deleteSightingVideo(audioPath).catch(() => {});
       }
       setSyncDotState("synced");
       $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
@@ -9171,12 +9911,13 @@
     });
     el.querySelectorAll("[data-open-friend-encyc]").forEach((card) => {
       card.addEventListener("click", (ev) => {
-        if (ev.target.closest("button, a, [data-friend-lightbox]")) return;
+        if (ev.target.closest("button, a, [data-friend-lightbox], audio")) return;
         const raw = card.dataset.openFriendEncyc || "";
         const idx = raw.indexOf("::");
         if (idx !== -1) openEncyclopediaForFriendSighting(raw.slice(0, idx), raw.slice(idx + 2));
       });
     });
+    bindAudioPlayButtons(el);
   }
 
   function formatChatTime(iso) {
