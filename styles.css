@@ -1993,6 +1993,192 @@ button, input, select, textarea {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
 }
 
+/* Sound Recorder, Audio Sign Badges & Sound AI ID */
+.sound-attach-bar {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.sound-attach-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.sound-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  cursor: pointer;
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f43f5e;
+  flex-shrink: 0;
+}
+
+.sound-rec-btn.is-recording {
+  border-color: rgba(244, 63, 94, 0.75) !important;
+  background: rgba(159, 18, 57, 0.45) !important;
+  color: #fecdd3 !important;
+}
+
+.sound-rec-btn.is-recording .rec-dot {
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+.sound-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sound-preview-wrap audio {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+
+.ai-sound-box {
+  background: rgba(14, 116, 144, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.audio-pill-badge {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.5rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.85);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.card-audio-player {
+  width: 100%;
+  height: 34px;
+  margin-top: 0.35rem;
+  border-radius: 8px;
+}
+
+/* Around You (Season, Time, Location & Live Weather) */
+.around-conditions-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.2), rgba(16, 185, 129, 0.1));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  margin-bottom: 0.8rem;
+}
+
+.around-weather-main {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.around-weather-icon {
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.around-weather-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #f4f4f5;
+}
+
+.around-weather-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.around-weather-pills {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.around-controls-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.5fr) repeat(4, minmax(120px, 1fr));
+  gap: 0.55rem;
+}
+
+.around-peak-pill {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(6, 78, 59, 0.78);
+  color: #a7f3d0;
+}
+
+.around-active-pill {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(12, 74, 110, 0.72);
+  color: #bae6fd;
+}
+
+.around-quiet-pill {
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(24, 24, 27, 0.75);
+  color: #cbd5e1;
+}
+
+@media (max-width: 960px) {
+  .around-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .around-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==========================================================================
    Collective Sightings Dex
    ========================================================================== */
