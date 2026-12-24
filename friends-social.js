@@ -1,0 +1,515 @@
+/* ==========================================================================
+   WildSpot — Friends-Only Social, Notifications & Wildlife Challenges
+   (Strictly protected by Supabase Auth & Postgres RLS)
+   ========================================================================== */
+
+window.WILDSPOT_FRIENDS = (() => {
+  "use strict";
+
+  const APP_SHARE_URL = "https://simonspoe.github.io/wildspot/";
+
+  function sb() {
+    return window.WILDSPOT_CLOUD && window.supabase
+      ? getActiveClient()
+      : null;
+  }
+
+  let sharedClient = null;
+  function getActiveClient() {
+    // Reuse a dedicated client bound to the same localStorage session (or injected from CLOUD)
+    if (window.WILDSPOT_CLOUD?.getClient) {
+      const c = window.WILDSPOT_CLOUD.getClient();
+      if (c) return c;
+    }
+    return sharedClient;
+  }
+
+  function currentUser() {
+    return window.WILDSPOT_CLOUD?.getCurrentUser?.() || null;
+  }
+
+  function generateFriendCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `WS-${code}`;
+  }
+
+  function deriveUsername(user) {
+    const meta = String(user?.user_metadata?.display_name || "").trim();
+    const emailLocal = String(user?.email || "").split("@")[0] || "explorer";
+    const base = (meta || emailLocal)
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "")
+      .slice(0, 20);
+    return base || `user${String(user?.id || "").slice(0, 6)}`;
+  }
+
+  // Ensure signed-in user has a profile row with username + shareable WS-XXXXXX friend code
+  async function ensureMyProfile() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return null;
+
+    const { data: existing, error: selErr } = await client
+      .from("profiles")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (selErr) throw selErr;
+    if (existing) return existing;
+
+    const baseUsername = deriveUsername(user);
+    const displayName = String(user.user_metadata?.display_name || baseUsername).trim();
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const suffix = attempt === 0 ? "" : String(Math.floor(100 + Math.random() * 899));
+      const payload = {
+        user_id: user.id,
+        username: `${baseUsername}${suffix}`,
+        display_name: displayName,
+        friend_code: generateFriendCode()
+      };
+      const { data: created, error: insErr } = await client
+        .from("profiles")
+        .insert(payload)
+        .select("*")
+        .single();
+      if (!insErr && created) return created;
+    }
+
+    throw new Error("Could not create profile handle. Please try again.");
+  }
+
+  async function updateMyDisplayName(displayName) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required.");
+    const clean = String(displayName || "").trim().slice(0, 40);
+    if (!clean) throw new Error("Display name cannot be empty.");
+    const { data, error } = await client
+      .from("profiles")
+      .update({ display_name: clean })
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  async function fetchProfilesByIds(ids) {
+    const client = getActiveClient();
+    const unique = Array.from(new Set((ids || []).filter(Boolean)));
+    if (!client || !unique.length) return {};
+    const { data, error } = await client
+      .from("profiles")
+      .select("user_id, username, display_name, friend_code")
+      .in("user_id", unique);
+    if (error) return {};
+    const map = {};
+    (data || []).forEach((p) => { map[p.user_id] = p; });
+    return map;
+  }
+
+  // Send a friend request by exact Friend Code (WS-XXXXXX) or Username
+  async function sendFriendRequest(codeOrUsername) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to add friends.");
+    const raw = String(codeOrUsername || "").trim();
+    if (!raw) throw new Error("Enter a Friend Code (e.g. WS-7K4M2P) or username.");
+
+    const upper = raw.toUpperCase();
+    const lower = raw.replace(/^@/, "").toLowerCase();
+
+    // Look up matching profile by friend_code or username
+    let target = null;
+    const { data: byCode } = await client
+      .from("profiles")
+      .select("user_id, username, display_name, friend_code")
+      .ilike("friend_code", upper)
+      .maybeSingle();
+    target = byCode || null;
+
+    if (!target) {
+      const { data: byUser } = await client
+        .from("profiles")
+        .select("user_id, username, display_name, friend_code")
+        .ilike("username", lower)
+        .maybeSingle();
+      target = byUser || null;
+    }
+
+    if (!target) {
+      throw new Error(`No user found for "${raw}". Ask them to sign in once and share their Friend Code (WS-...).`);
+    }
+    if (target.user_id === user.id) {
+      throw new Error("That's your own account!");
+    }
+
+    // Check existing relationship in either direction
+    const { data: existingList } = await client
+      .from("friendships")
+      .select("*")
+      .or(`and(requester_id.eq.${user.id},addressee_id.eq.${target.user_id}),and(requester_id.eq.${target.user_id},addressee_id.eq.${user.id})`);
+
+    const existing = (existingList || [])[0];
+    if (existing) {
+      if (existing.status === "accepted") throw new Error(`You are already friends with ${target.display_name || target.username}!`);
+      if (existing.status === "pending") {
+        throw new Error(
+          existing.requester_id === user.id
+            ? `Friend request already sent to ${target.display_name || target.username}.`
+            : `${target.display_name || target.username} already sent you a request — check Incoming Requests!`
+        );
+      }
+      // If previously declined, remove old row so user can re-request cleanly
+      await client.from("friendships").delete().eq("id", existing.id);
+    }
+
+    const { data: created, error } = await client
+      .from("friendships")
+      .insert({
+        requester_id: user.id,
+        addressee_id: target.user_id,
+        status: "pending"
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    // Notify recipient
+    const myProf = await ensureMyProfile();
+    await client.from("friend_notifications").insert({
+      recipient_id: target.user_id,
+      sender_id: user.id,
+      type: "friend_request",
+      title: `Friend request from ${myProf?.display_name || myProf?.username || "a WildSpot user"}`,
+      body: `Accept to share sightings, alerts & wildlife challenges.`
+    });
+
+    return { friendship: created, target };
+  }
+
+  async function respondToFriendRequest(friendshipId, accept) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required.");
+
+    const { data: updated, error } = await client
+      .from("friendships")
+      .update({ status: accept ? "accepted" : "declined" })
+      .eq("id", friendshipId)
+      .eq("addressee_id", user.id)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    if (accept && updated) {
+      const myProf = await ensureMyProfile();
+      await client.from("friend_notifications").insert({
+        recipient_id: updated.requester_id,
+        sender_id: user.id,
+        type: "friend_accepted",
+        title: `${myProf?.display_name || myProf?.username || "A friend"} accepted your friend request!`,
+        body: `You can now see each other's sightings, alerts & create challenges.`
+      });
+    }
+    return updated;
+  }
+
+  async function removeFriendship(friendshipId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("friendships")
+      .delete()
+      .eq("id", friendshipId);
+    if (error) throw error;
+  }
+
+  async function fetchFriendsOverview() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) {
+      return { friends: [], incoming: [], outgoing: [], profileMap: {} };
+    }
+
+    const { data: rows, error } = await client
+      .from("friendships")
+      .select("*")
+      .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
+      .order("updated_at", { ascending: false });
+
+    if (error) throw error;
+
+    const otherIds = [];
+    (rows || []).forEach((r) => {
+      otherIds.push(r.requester_id === user.id ? r.addressee_id : r.requester_id);
+    });
+
+    const profileMap = await fetchProfilesByIds([user.id, ...otherIds]);
+
+    const friends = [];
+    const incoming = [];
+    const outgoing = [];
+
+    (rows || []).forEach((r) => {
+      const isReq = r.requester_id === user.id;
+      const otherId = isReq ? r.addressee_id : r.requester_id;
+      const otherProfile = profileMap[otherId] || { user_id: otherId, username: "user", display_name: "WildSpot User", friend_code: "" };
+      const item = { ...r, otherId, profile: otherProfile };
+
+      if (r.status === "accepted") friends.push(item);
+      else if (r.status === "pending" && !isReq) incoming.push(item);
+      else if (r.status === "pending" && isReq) outgoing.push(item);
+    });
+
+    return { friends, incoming, outgoing, profileMap };
+  }
+
+  // Postgres RLS guarantees ONLY accepted friends' sightings are returned!
+  async function fetchFriendsSightings(limit = 120) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client
+      .from("sightings")
+      .select("*")
+      .neq("user_id", user.id)
+      .order("datetime", { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  // Notifications
+  async function fetchNotifications(limit = 40) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client
+      .from("friend_notifications")
+      .select("*")
+      .eq("recipient_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function markAllNotificationsRead() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return;
+    await client
+      .from("friend_notifications")
+      .update({ is_read: true })
+      .eq("recipient_id", user.id)
+      .eq("is_read", false);
+  }
+
+  async function notifyFriendsOfSighting(sighting) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return;
+    try {
+      const [{ friends }, myProf] = await Promise.all([
+        fetchFriendsOverview(),
+        ensureMyProfile()
+      ]);
+      if (!friends.length) return;
+
+      const who = myProf?.display_name || myProf?.username || "A friend";
+      const rows = friends.map((f) => ({
+        recipient_id: f.otherId,
+        sender_id: user.id,
+        type: "sighting",
+        title: `${who} spotted ${sighting.commonName}!`,
+        body: `${sighting.location || "Unknown location"}${sighting.rarity ? ` • ${sighting.rarity.tier} (${sighting.rarity.score})` : ""}`,
+        payload: {
+          sightingId: sighting.id,
+          commonName: sighting.commonName,
+          scientificName: sighting.scientificName || "",
+          location: sighting.location || ""
+        }
+      }));
+
+      await client.from("friend_notifications").insert(rows);
+    } catch {
+      // non-fatal background notify
+    }
+  }
+
+  // Wildlife Challenges
+  async function fetchChallenges() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data: challenges, error } = await client
+      .from("challenges")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    if (!challenges || !challenges.length) return [];
+
+    const cIds = challenges.map((c) => c.id);
+    const { data: parts } = await client
+      .from("challenge_participants")
+      .select("*")
+      .in("challenge_id", cIds);
+
+    const partMap = {};
+    (parts || []).forEach((p) => {
+      if (!partMap[p.challenge_id]) partMap[p.challenge_id] = [];
+      partMap[p.challenge_id].push(p.user_id);
+    });
+
+    return challenges.map((c) => ({
+      ...c,
+      participantIds: Array.from(new Set([c.creator_id, ...(partMap[c.id] || [])]))
+    }));
+  }
+
+  async function createChallenge({ title, description, targetType, targetValue, goalCount, startDate, endDate, inviteIds }) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to create a challenge.");
+    if (!title?.trim()) throw new Error("Enter a challenge title.");
+    if (!endDate) throw new Error("Pick an end date.");
+
+    const { data: challenge, error } = await client
+      .from("challenges")
+      .insert({
+        creator_id: user.id,
+        title: title.trim(),
+        description: String(description || "").trim(),
+        target_type: targetType || "count_living",
+        target_value: String(targetValue || "").trim(),
+        goal_count: Math.max(1, Math.round(Number(goalCount) || 1)),
+        start_date: startDate || new Date().toISOString().slice(0, 10),
+        end_date: endDate
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    // Add creator + invited accepted friends
+    const participantRows = [{ challenge_id: challenge.id, user_id: user.id }];
+    const invites = Array.from(new Set((inviteIds || []).filter((id) => id && id !== user.id)));
+    invites.forEach((uid) => participantRows.push({ challenge_id: challenge.id, user_id: uid }));
+
+    await client.from("challenge_participants").insert(participantRows);
+
+    if (invites.length) {
+      const myProf = await ensureMyProfile();
+      const who = myProf?.display_name || myProf?.username || "A friend";
+      const notifRows = invites.map((uid) => ({
+        recipient_id: uid,
+        sender_id: user.id,
+        type: "challenge_invite",
+        title: `${who} challenged you: ${challenge.title}`,
+        body: `Goal: ${challenge.goal_count} • Ends ${challenge.end_date}`,
+        payload: { challengeId: challenge.id }
+      }));
+      await client.from("friend_notifications").insert(notifRows);
+    }
+
+    return challenge;
+  }
+
+  async function joinChallenge(challengeId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("challenge_participants")
+      .insert({ challenge_id: challengeId, user_id: user.id });
+    if (error && !String(error.message || "").includes("duplicate")) throw error;
+  }
+
+  async function deleteChallenge(challengeId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("challenges")
+      .delete()
+      .eq("id", challengeId)
+      .eq("creator_id", user.id);
+    if (error) throw error;
+  }
+
+  // Compute real live challenge progress for one participant from their living sightings
+  function scoreParticipantForChallenge(challenge, sightings) {
+    const startMs = new Date(`${challenge.start_date}T00:00:00`).getTime();
+    const endMs = new Date(`${challenge.end_date}T23:59:59`).getTime();
+    const valLower = String(challenge.target_value || "").trim().toLowerCase();
+
+    const qualifying = (sightings || []).filter((s) => {
+      // Only living sightings count!
+      if (String(s.condition || "alive").toLowerCase() !== "alive") return false;
+      const dtMs = s.datetime ? new Date(s.datetime).getTime() : NaN;
+      if (!Number.isNaN(dtMs)) {
+        if (!Number.isNaN(startMs) && dtMs < startMs) return false;
+        if (!Number.isNaN(endMs) && dtMs > endMs) return false;
+      }
+      if (challenge.target_type === "count_taxon" && valLower) {
+        const hay = [
+          s.kingdom, s.phylum, s.taxClass || s.tax_class,
+          s.order || s.tax_order, s.group || s.tax_group,
+          s.family, s.genus
+        ].join(" ").toLowerCase();
+        return hay.includes(valLower);
+      }
+      if (challenge.target_type === "find_species" && valLower) {
+        const c = String(s.commonName || s.common_name || "").toLowerCase();
+        const sc = String(s.scientificName || s.scientific_name || "").toLowerCase();
+        return c.includes(valLower) || sc.includes(valLower);
+      }
+      return true;
+    });
+
+    if (challenge.target_type === "count_unique_species" || challenge.target_type === "count_taxon") {
+      const uniq = new Set(
+        qualifying.map((s) => String(s.scientificName || s.scientific_name || s.commonName || s.common_name || "").trim().toLowerCase()).filter(Boolean)
+      );
+      return uniq.size;
+    }
+
+    return qualifying.length;
+  }
+
+  return {
+    APP_SHARE_URL,
+    ensureMyProfile,
+    updateMyDisplayName,
+    fetchProfilesByIds,
+    sendFriendRequest,
+    respondToFriendRequest,
+    removeFriendship,
+    fetchFriendsOverview,
+    fetchFriendsSightings,
+    fetchNotifications,
+    markAllNotificationsRead,
+    notifyFriendsOfSighting,
+    fetchChallenges,
+    createChallenge,
+    joinChallenge,
+    deleteChallenge,
+    scoreParticipantForChallenge
+  };
+})();
