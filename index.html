@@ -634,7 +634,7 @@
           <div class="friends-card-body" id="friendNotifsContainer"></div>
         </div>
 
-        <!-- Friends-Only Chat -->
+        <!-- Friends-Only Chat (1-on-1 Direct + All-Friends Chat Pool) -->
         <div class="panel friends-card friends-span-2" id="friendsChatPanel">
           <div class="panel-header">
             <div class="panel-title-group">
@@ -644,7 +644,18 @@
             </div>
             <button type="button" id="refreshChatBtn" class="btn-ghost btn-sm">Refresh Chat</button>
           </div>
-          <div class="friends-chat-layout">
+          <div class="chat-mode-tabs" role="tablist" aria-label="Switch chat room">
+            <button type="button" id="chatModeDirectBtn" class="section-tab active" data-chat-mode="direct">
+              <span>1-on-1 Direct</span>
+              <span class="section-tab-count" id="chatDirectUnreadPill">0</span>
+            </button>
+            <button type="button" id="chatModePoolBtn" class="section-tab" data-chat-mode="pool">
+              <span class="sec-dot" style="background:var(--emerald);"></span>
+              <span>All-Friends Chat Pool</span>
+              <span class="section-tab-count" id="chatPoolUnreadPill">0</span>
+            </button>
+          </div>
+          <div class="friends-chat-layout" id="friendsChatLayout">
             <aside class="chat-friends-sidebar" id="chatFriendsList" aria-label="Chat conversations"></aside>
             <div class="chat-thread-col">
               <div class="chat-thread-header" id="chatThreadHeader">
