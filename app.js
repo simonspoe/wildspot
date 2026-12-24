@@ -1809,6 +1809,24 @@
       .sort((a, b) => {
         if (sortMode === "oldest") return String(a.datetime || "").localeCompare(String(b.datetime || ""));
         if (sortMode === "rarity_desc") return (b.rarity?.score ?? -1) - (a.rarity?.score ?? -1);
+        if (sortMode === "points_desc") {
+          const ptsA = FRIENDS ? FRIENDS.getSightingPoints(a) : 0;
+          const ptsB = FRIENDS ? FRIENDS.getSightingPoints(b) : 0;
+          if (ptsB !== ptsA) return ptsB - ptsA;
+          const rDiff = (b.rarity?.score ?? -1) - (a.rarity?.score ?? -1);
+          if (rDiff !== 0) return rDiff;
+          return String(b.datetime || "").localeCompare(String(a.datetime || ""));
+        }
+        if (sortMode === "related") {
+          // True taxonomic tree ordering: Kingdom > Phylum > Class > Order > Group > Family > Genus > Species
+          const ranks = ["kingdom", "phylum", "taxClass", "order", "group", "family", "genus", "scientificName", "commonName"];
+          for (const rk of ranks) {
+            const va = String(a[rk] || "\uffff").trim().toLowerCase();
+            const vb = String(b[rk] || "\uffff").trim().toLowerCase();
+            if (va !== vb) return va.localeCompare(vb);
+          }
+          return 0;
+        }
         if (sortMode === "name") return String(a.commonName || "").localeCompare(String(b.commonName || ""));
         return String(b.datetime || "").localeCompare(String(a.datetime || ""));
       });
@@ -2169,6 +2187,11 @@
 
     const sectionsHtml = [];
 
+    const sortMode = $("feedSortSelect")?.value || "newest";
+    const subHint = sortMode === "related"
+      ? "Grouped by Kingdom › Phylum › Class › Order › Family › Genus"
+      : (sortMode === "points_desc" ? "Ordered highest → lowest points (rarity + mutations)" : "Counted toward Life List & 100% Badges");
+
     if (activeFeedSection === "all" || activeFeedSection === "living") {
       if (livingItems.length) {
         sectionsHtml.push(`
@@ -2179,7 +2202,7 @@
                 <span>Living Animals &amp; Organisms</span>
                 <span class="mono-pill">${livingItems.length}</span>
               </h3>
-              <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--emerald);">Counted toward Life List &amp; 100% Badges</span>
+              <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--emerald);">${subHint}</span>
             </div>
             ${renderGroup(livingItems, false)}
           </div>
