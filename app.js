@@ -1694,55 +1694,22 @@
   }
 
   function computeFirstDiscoveryBadges() {
-    // Only award prestige badges for:
-    // 1. 100% completion of a taxonomic category (Wild Native sightings)
-    // 2. Extremely rare species (Mythic / Very Rare contextual rarity, OR CR / EN conservation status)
+    // Strictly 1 badge per fully completed (100%) taxonomic group (Wild Native sightings only)
     const badges = [];
+    const seenGroups = new Set();
 
-    // 1. Category Master (100% completion)
     const completionEntries = computeCompletionEntries();
     completionEntries.forEach((e) => {
       if (e.seen >= e.total && e.total > 0) {
+        const key = `${e.rankKey}::${e.name.toLowerCase()}`;
+        if (seenGroups.has(key)) return;
+        seenGroups.add(key);
         badges.push({
           type: "category",
           rankKey: e.rankKey,
           rankLabel: `${e.rankLabel} Master`,
           name: e.name,
-          detail: `100% complete (${e.seen.toLocaleString()} / ${e.total.toLocaleString()} species)`,
-          badgeTag: "100% CATEGORY"
-        });
-      }
-    });
-
-    // 2. Extremely Rare Finds (deduplicated per unique species)
-    const seenRareSpecies = new Set();
-    const sorted = [...state.sightings].sort((a, b) =>
-      String(a.datetime || "").localeCompare(String(b.datetime || ""))
-    );
-
-    sorted.forEach((s) => {
-      const spKey = (s.scientificName || s.commonName).trim().toLowerCase();
-      if (!spKey || seenRareSpecies.has(spKey)) return;
-
-      const isConsExtreme = s.conservation === "CR" || s.conservation === "EN";
-      const isRarityExtreme = s.rarity && (s.rarity.tier === "Mythic" || s.rarity.tier === "Very Rare");
-
-      if (isConsExtreme || isRarityExtreme) {
-        seenRareSpecies.add(spKey);
-        const reasons = [];
-        if (isRarityExtreme) reasons.push(`${s.rarity.tier} (${s.rarity.score}/100)`);
-        if (isConsExtreme) reasons.push(getConservationMeta(s.conservation).label);
-
-        badges.push({
-          type: "rare",
-          rankKey: "rare",
-          rankLabel: isConsExtreme ? s.conservation : s.rarity.tier,
-          name: s.commonName,
-          sciName: s.scientificName,
-          detail: reasons.join(" • "),
-          location: s.location,
-          unlockedAt: s.datetime,
-          badgeTag: "EXTREMELY RARE"
+          detail: `100% complete (${e.seen.toLocaleString()} / ${e.total.toLocaleString()} species)`
         });
       }
     });
@@ -2003,59 +1970,45 @@
 
   function renderTrophyCase() {
     const badges = computeFirstDiscoveryBadges();
-    const catCount = badges.filter((b) => b.type === "category").length;
-    const rareCount = badges.filter((b) => b.type === "rare").length;
     const tab = state.trophyRankTab;
     const filtered = tab === "all"
       ? badges
-      : badges.filter((b) => b.type === tab);
+      : badges.filter((b) => b.rankKey === tab);
 
     $("trophySummaryText").textContent =
-      `${badges.length} prestige ${badges.length === 1 ? "badge" : "badges"} unlocked — ${catCount} Category Master (100%) & ${rareCount} Extremely Rare.`;
+      `${badges.length} ${badges.length === 1 ? "badge" : "badges"} unlocked — strictly 1 badge per 100% completed taxonomic group (Wild Native).`;
 
     const grid = $("trophyGrid");
     if (!filtered.length) {
-      const closestCats = computeCompletionEntries().slice(0, 3);
-      const rarestFind = [...state.sightings]
-        .filter((s) => s.rarity)
-        .sort((a, b) => (b.rarity?.score || 0) - (a.rarity?.score || 0))[0];
+      const closestCats = computeCompletionEntries()
+        .filter((e) => tab === "all" || e.rankKey === tab)
+        .slice(0, 5);
 
       const catLines = closestCats.length
-        ? closestCats.map((c) => `<li><strong>${escapeHtml(c.rankLabel)}: ${escapeHtml(c.name)}</strong> — ${formatPct(c.pct)} (${c.seen}/${c.total} species)</li>`).join("")
-        : `<li>Log Wild Native sightings to start progressing toward 100% of a category.</li>`;
-
-      const rareLine = rarestFind
-        ? `Closest rarity find so far: <strong>${escapeHtml(rarestFind.commonName)}</strong> — ${escapeHtml(rarestFind.rarity.tier)} (${rarestFind.rarity.score}/100; reach <strong>75+</strong> or find an <strong>EN / CR</strong> species to unlock a badge!).`
-        : `Find a <strong>Very Rare (75+)</strong>, <strong>Mythic (90+)</strong>, <strong>EN</strong>, or <strong>CR</strong> species to unlock a rarity badge.`;
+        ? closestCats.map((c) => `<li><strong>${escapeHtml(c.rankLabel)}: ${escapeHtml(c.name)}</strong> — ${formatPct(c.pct)} (${c.seen.toLocaleString()} / ${c.total.toLocaleString()} species)</li>`).join("")
+        : `<li>Log Wild Native sightings in this rank to track completion toward 100%.</li>`;
 
       grid.innerHTML = `
         <div class="trophy-progress-hint">
-          <h4>${tab === "category" ? "No 100% category badges unlocked yet" : (tab === "rare" ? "No extremely rare badges unlocked yet" : "No prestige badges unlocked yet — keep exploring!")}</h4>
-          <p>Badges are reserved for completing <strong>100% of a taxonomic category</strong> (Wild Native) or discovering an <strong>extremely rare species</strong> (Very Rare, Mythic, Endangered, or Critically Endangered).</p>
-          <div class="fieldset-title" style="margin:0.2rem 0 0;">Closest Categories to 100%</div>
+          <h4>No 100% completed group badges yet${tab !== "all" ? " in this rank" : ""}</h4>
+          <p>Only <strong>1 badge</strong> is awarded for each taxonomic group once you reach <strong>100%</strong> completion using Wild Native sightings.</p>
+          <div class="fieldset-title" style="margin:0.2rem 0 0;">Closest Groups to 100%</div>
           <ul class="encyc-bullet-list">${catLines}</ul>
-          <p style="margin-top:0.25rem;">${rareLine}</p>
         </div>
       `;
       return;
     }
 
-    grid.innerHTML = filtered.map((b) => {
-      const isRare = b.type === "rare";
-      return `
-        <div class="trophy-card ${isRare ? "rare-badge" : "category-badge"}">
-          <div class="trophy-card-top">
-            <div class="trophy-medal ${isRare ? "rare-medal" : ""}" aria-hidden="true">${isRare ? "◆" : "🏆"}</div>
-            <span class="trophy-rank" style="${isRare ? "color:#f0abfc;" : ""}">${escapeHtml(b.rankLabel)}</span>
-          </div>
-          <div class="trophy-name">${escapeHtml(b.name)}</div>
-          ${b.sciName ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-style:italic;font-size:0.69rem;">${escapeHtml(b.sciName)}</div>` : ""}
-          <div class="trophy-origin">${escapeHtml(b.detail)}</div>
-          ${b.location ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.65rem;">${escapeHtml(b.location)}</div>` : ""}
-          ${b.unlockedAt ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.65rem;">${escapeHtml(formatDisplayDate(b.unlockedAt))}</div>` : ""}
+    grid.innerHTML = filtered.map((b) => `
+      <div class="trophy-card category-badge">
+        <div class="trophy-card-top">
+          <div class="trophy-medal" aria-hidden="true">🏆</div>
+          <span class="trophy-rank">${escapeHtml(b.rankLabel)}</span>
         </div>
-      `;
-    }).join("");
+        <div class="trophy-name">${escapeHtml(b.name)}</div>
+        <div class="trophy-origin">${escapeHtml(b.detail)}</div>
+      </div>
+    `).join("");
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
