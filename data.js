@@ -33,6 +33,7 @@ window.WILDSPOT_DATA = (() => {
     { value: "eggs", label: "Eggs", fullLabel: "Eggs / Nest", badgeClass: "badge-sign" },
     { value: "antlers", label: "Antlers", fullLabel: "Antlers / Horns", badgeClass: "badge-sign" },
     { value: "remains", label: "Remains", fullLabel: "Remains (Shell / Bone)", badgeClass: "badge-remains" },
+    { value: "fossil", label: "Fossil", fullLabel: "Fossil / Petrified", badgeClass: "badge-remains" },
     { value: "feather", label: "Feathers / Fur", fullLabel: "Feathers / Fur", badgeClass: "badge-sign" },
     { value: "deceased", label: "Deceased", fullLabel: "Deceased", badgeClass: "badge-deceased" },
     { value: "other_sign", label: "Other Sign", fullLabel: "Other Sign", badgeClass: "badge-sign" }
