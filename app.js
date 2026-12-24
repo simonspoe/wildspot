@@ -6795,8 +6795,38 @@
     $("challengeForm")?.addEventListener("submit", handleCreateChallengeSubmit);
     $("chatModeDirectBtn")?.addEventListener("click", () => switchChatMode("direct"));
     $("chatModePoolBtn")?.addEventListener("click", () => switchChatMode("pool"));
+    $("chatModeGroupsBtn")?.addEventListener("click", () => switchChatMode("groups"));
+    $("groupChatForm")?.addEventListener("submit", handleGroupChatSubmit);
+    $("deleteGroupChatBtn")?.addEventListener("click", async () => {
+      const gid = $("editingGroupChatId").value.trim();
+      if (!gid || !FRIENDS) return;
+      try {
+        await FRIENDS.deleteChatGroup(gid);
+        chatGroups = chatGroups.filter((g) => g.id !== gid);
+        activeGroupId = chatGroups[0]?.id || "";
+        groupMessages = [];
+        closeModal("groupChatModal");
+        syncChatModeUI();
+        renderGroupsSidebar();
+        renderGroupChatThread();
+        showToast("Group Deleted", "Removed selective group chat.", "info");
+      } catch (err) {
+        showToast("Error", err.message, "error");
+      }
+    });
+    $("openUpdatesBtn")?.addEventListener("click", openUpdatesModal);
+    $("markUpdatesReadBtn")?.addEventListener("click", markUpdatesAllSeen);
+    $("updatesFilterTabs")?.querySelectorAll("[data-updates-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        $("updatesFilterTabs").querySelectorAll("[data-updates-tab]").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeUpdatesTab = tab.dataset.updatesTab || "since";
+        renderUpdatesModal();
+      });
+    });
     $("refreshChatBtn")?.addEventListener("click", () => {
       if (activeChatMode === "pool") loadPoolMessages(true);
+      else if (activeChatMode === "groups") loadChatGroupsAndActive(true);
       else if (friendsCache.activeChatFriendId) openFriendChat(friendsCache.activeChatFriendId, true);
       else loadAndRenderFriendsTab(true);
     });
@@ -7793,6 +7823,9 @@
     collectiveLoadedOnce = false;
     poolMessages = [];
     unreadPoolCount = 0;
+    chatGroups = [];
+    activeGroupId = "";
+    groupMessages = [];
     activeChatMode = "direct";
     await CLOUD.signOut();
     updateAuthUI();
@@ -7865,11 +7898,14 @@
     }
   }
 
-  // ---------- Chat Mode (1-on-1 Direct vs All-Friends Chat Pool) ----------
+  // ---------- Chat Mode (1-on-1 Direct | All-Friends Chat Pool | Selective Groups) ----------
   const POOL_LAST_SEEN_KEY = "wildspot_pool_last_seen_v1";
-  let activeChatMode = "direct"; // "direct" | "pool"
+  let activeChatMode = "direct"; // "direct" | "pool" | "groups"
   let poolMessages = [];
   let unreadPoolCount = 0;
+  let chatGroups = [];
+  let activeGroupId = "";
+  let groupMessages = [];
 
   function getPoolLastSeen() {
     try { return localStorage.getItem(POOL_LAST_SEEN_KEY) || ""; } catch { return ""; }
@@ -7894,21 +7930,361 @@
   function syncChatModeUI() {
     $("chatModeDirectBtn")?.classList.toggle("active", activeChatMode === "direct");
     $("chatModePoolBtn")?.classList.toggle("active", activeChatMode === "pool");
+    $("chatModeGroupsBtn")?.classList.toggle("active", activeChatMode === "groups");
     $("friendsChatLayout")?.classList.toggle("is-pool-mode", activeChatMode === "pool");
+    if ($("chatGroupsCountPill")) $("chatGroupsCountPill").textContent = String((chatGroups || []).length);
   }
 
   function switchChatMode(mode) {
-    activeChatMode = mode === "pool" ? "pool" : "direct";
+    activeChatMode = mode === "pool" ? "pool" : (mode === "groups" ? "groups" : "direct");
     syncChatModeUI();
     if (activeChatMode === "pool") {
       recomputeUnreadPoolCount();
       updateFriendsTabBadge();
       renderPoolChatThread();
       loadPoolMessages(false);
+    } else if (activeChatMode === "groups") {
+      renderGroupsSidebar();
+      renderGroupChatThread();
+      loadChatGroupsAndActive(false);
     } else {
       renderChatFriendsList();
       renderChatThread();
     }
+  }
+
+  function renderGroupsSidebar() {
+    const listEl = $("chatFriendsList");
+    if (!listEl || activeChatMode !== "groups") return;
+
+    const head = `
+      <div class="chat-groups-sidebar-head">
+        <span style="font-size:0.72rem;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.05em;">Your Groups</span>
+        <button type="button" id="openNewGroupChatBtn" class="btn-primary btn-sm" style="padding:0.2rem 0.55rem;font-size:0.72rem;">+ New Group</button>
+      </div>
+    `;
+    const rows = (chatGroups || []).map((g) => {
+      const active = g.id === activeGroupId;
+      const count = (g.memberIds || []).length;
+      const init = String(g.name || "G").slice(0, 2).toUpperCase();
+      return `
+        <button type="button" class="chat-friend-btn ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
+          <span class="chat-friend-btn-meta">
+            <span class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.68rem;background:rgba(168,85,247,0.22);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">${escapeHtml(init)}</span>
+            <span style="min-width:0;">
+              <div class="chat-friend-btn-name">${escapeHtml(g.name)}</div>
+              <div class="encyc-item-sci" style="font-size:0.68rem;">${count} member${count === 1 ? "" : "s"}</div>
+            </span>
+          </span>
+        </button>
+      `;
+    }).join("");
+
+    listEl.innerHTML = `${head}${rows || `<div style="font-size:0.78rem;color:var(--text-muted);padding:0.6rem;">No selective groups yet. Click <strong>+ New Group</strong> to include only specific friends!</div>`}`;
+
+    $("openNewGroupChatBtn")?.addEventListener("click", () => openGroupChatModal(null));
+    listEl.querySelectorAll("[data-select-group-id]").forEach((btn) => {
+      btn.addEventListener("click", () => openGroupChat(btn.dataset.selectGroupId, false));
+    });
+  }
+
+  function renderGroupChatThread() {
+    const header = $("chatThreadHeader");
+    const area = $("chatMessagesArea");
+    const input = $("chatMessageInput");
+    const sendBtn = $("chatSendBtn");
+    if (!header || !area || !input || !sendBtn) return;
+
+    const myId = CLOUD?.getCurrentUser()?.id;
+    const grp = (chatGroups || []).find((g) => g.id === activeGroupId);
+    if (!grp) {
+      header.innerHTML = `<span style="color:var(--text-muted);font-size:0.84rem;">${chatGroups.length ? "Pick a selective group on the left." : "Click + New Group to create a chat with chosen friends."}</span>`;
+      area.innerHTML = `<div class="empty-state" style="padding:2rem 1rem;">Create a <strong>Selective Group Chat</strong> to pick exactly which accepted friends are included (e.g., Family Only, Birding Squad).</div>`;
+      input.disabled = true;
+      sendBtn.disabled = true;
+      return;
+    }
+
+    const isCreator = grp.creator_id === myId;
+    const memberNames = (grp.memberIds || []).map((uid) => {
+      if (uid === myId) return "You";
+      const p = friendsCache.profileMap?.[uid];
+      return p?.display_name || p?.username || "Friend";
+    });
+    const init = String(grp.name || "G").slice(0, 2).toUpperCase();
+
+    header.innerHTML = `
+      <div class="friend-row-meta">
+        <div class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.68rem;background:rgba(168,85,247,0.22);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">${escapeHtml(init)}</div>
+        <div style="min-width:0;">
+          <div style="font-weight:700;font-size:0.88rem;color:#fff;">${escapeHtml(grp.name)}</div>
+          <div class="encyc-item-sci" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:460px;">Members: ${escapeHtml(memberNames.join(", "))}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:0.35rem;flex-shrink:0;">
+        ${isCreator
+          ? `<button type="button" class="btn-secondary btn-sm" id="editActiveGroupBtn">Members</button>`
+          : `<button type="button" class="btn-ghost btn-sm" id="leaveActiveGroupBtn" style="color:#fda4af;">Leave</button>`}
+      </div>
+    `;
+    $("editActiveGroupBtn")?.addEventListener("click", () => openGroupChatModal(grp));
+    $("leaveActiveGroupBtn")?.addEventListener("click", async () => {
+      try {
+        await FRIENDS.leaveChatGroup(grp.id);
+        chatGroups = chatGroups.filter((g) => g.id !== grp.id);
+        activeGroupId = chatGroups[0]?.id || "";
+        groupMessages = [];
+        syncChatModeUI();
+        renderGroupsSidebar();
+        renderGroupChatThread();
+        showToast("Left Group", `You left "${grp.name}".`, "info");
+      } catch (err) {
+        showToast("Error", err.message, "error");
+      }
+    });
+
+    input.disabled = false;
+    input.placeholder = `Message ${grp.name}...`;
+    sendBtn.disabled = false;
+
+    const msgs = groupMessages || [];
+    if (!msgs.length) {
+      area.innerHTML = `<div class="empty-state" style="padding:2rem 1rem;">No messages yet in <strong>${escapeHtml(grp.name)}</strong>. Say hi to your selected group!</div>`;
+      return;
+    }
+
+    area.innerHTML = msgs.map((m) => {
+      const mine = m.sender_id === myId;
+      const prof = friendsCache.profileMap?.[m.sender_id] || {};
+      const senderName = mine ? "You" : (prof.display_name || prof.username || "Friend");
+      const mInit = senderName.slice(0, 2).toUpperCase();
+      return `
+        <div class="chat-msg-row ${mine ? "mine" : "theirs"}" data-group-msg-id="${escapeHtml(m.id)}">
+          ${!mine ? `<div class="chat-pool-sender"><span class="friend-avatar-sm" style="width:18px;height:18px;font-size:0.58rem;">${escapeHtml(mInit)}</span><span>${escapeHtml(senderName)}</span></div>` : ""}
+          <div class="chat-bubble">${escapeHtml(m.body)}</div>
+          <div class="chat-msg-meta">
+            <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-group-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    area.scrollTop = area.scrollHeight;
+
+    area.querySelectorAll("[data-del-group-msg]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const mid = btn.dataset.delGroupMsg;
+          await FRIENDS.deleteGroupMessage(mid);
+          groupMessages = groupMessages.filter((x) => x.id !== mid);
+          renderGroupChatThread();
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+  }
+
+  async function openGroupChat(groupId, showToastMsg = false) {
+    if (!FRIENDS || !CLOUD?.getCurrentUser() || !groupId) return;
+    activeChatMode = "groups";
+    activeGroupId = groupId;
+    syncChatModeUI();
+    renderGroupsSidebar();
+    renderGroupChatThread();
+    try {
+      const msgs = await FRIENDS.fetchGroupMessages(groupId);
+      if (activeGroupId !== groupId) return;
+      groupMessages = msgs || [];
+      renderGroupChatThread();
+      if (showToastMsg) showToast("Group Updated", "Group messages refreshed.", "success");
+    } catch (err) {
+      setFriendsStatus(`Could not load group chat: ${err.message}`, "warn");
+    }
+  }
+
+  async function loadChatGroupsAndActive(showToastMsg = false) {
+    if (!FRIENDS || !CLOUD?.getCurrentUser()) return;
+    try {
+      const groups = await FRIENDS.fetchChatGroups();
+      chatGroups = groups || [];
+      if (!chatGroups.some((g) => g.id === activeGroupId)) {
+        activeGroupId = chatGroups[0]?.id || "";
+      }
+      syncChatModeUI();
+      if (activeChatMode === "groups") {
+        renderGroupsSidebar();
+        if (activeGroupId) await openGroupChat(activeGroupId, showToastMsg);
+        else renderGroupChatThread();
+      }
+    } catch (err) {
+      if (activeChatMode === "groups") setFriendsStatus(`Could not load groups: ${err.message}`, "warn");
+    }
+  }
+
+  function openGroupChatModal(existingGroup = null) {
+    const isEdit = Boolean(existingGroup);
+    $("editingGroupChatId").value = isEdit ? existingGroup.id : "";
+    $("groupChatModalTitle").textContent = isEdit ? `Edit Group: ${existingGroup.name}` : "New Selective Group Chat";
+    $("saveGroupChatBtn").textContent = isEdit ? "Save Changes" : "Create Group";
+    $("deleteGroupChatBtn").classList.toggle("hidden", !isEdit);
+    $("groupChatNameInput").value = isEdit ? existingGroup.name : "";
+    const statusEl = $("groupChatFormStatus");
+    statusEl.classList.add("hidden");
+    statusEl.textContent = "";
+
+    const preselected = new Set(isEdit ? (existingGroup.memberIds || []) : []);
+    const friends = friendsCache.friends || [];
+    const listEl = $("groupChatFriendsChecklist");
+    if (!friends.length) {
+      listEl.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);padding:0.4rem;">No accepted friends yet — add friends first, then include them in groups!</div>`;
+    } else {
+      listEl.innerHTML = friends.map((f) => {
+        const name = f.profile?.display_name || f.profile?.username || "Friend";
+        const checked = preselected.has(f.otherId) ? "checked" : "";
+        return `
+          <label class="group-member-check-row">
+            <input type="checkbox" value="${escapeHtml(f.otherId)}" ${checked} />
+            <span><strong>${escapeHtml(name)}</strong> <span class="encyc-item-sci">@${escapeHtml(f.profile?.username || "")}</span></span>
+          </label>
+        `;
+      }).join("");
+    }
+    openModal("groupChatModal");
+  }
+
+  async function handleGroupChatSubmit(e) {
+    e.preventDefault();
+    if (!FRIENDS) return;
+    const statusEl = $("groupChatFormStatus");
+    const editId = $("editingGroupChatId").value.trim();
+    const name = $("groupChatNameInput").value.trim();
+    const memberIds = Array.from($("groupChatFriendsChecklist").querySelectorAll("input[type='checkbox']:checked"))
+      .map((cb) => cb.value);
+
+    if (!name) {
+      statusEl.className = "lookup-status warn";
+      statusEl.textContent = "Enter a group name.";
+      statusEl.classList.remove("hidden");
+      return;
+    }
+
+    const btn = $("saveGroupChatBtn");
+    btn.disabled = true;
+    try {
+      if (editId) {
+        const updated = await FRIENDS.updateChatGroup(editId, name, memberIds);
+        const idx = chatGroups.findIndex((g) => g.id === editId);
+        if (idx !== -1) chatGroups[idx] = { ...chatGroups[idx], ...updated };
+        showToast("Group Updated", `Saved "${updated.name}" (${updated.memberIds.length} members).`, "success");
+        closeModal("groupChatModal");
+        openGroupChat(editId, false);
+      } else {
+        const created = await FRIENDS.createChatGroup(name, memberIds);
+        chatGroups.unshift(created);
+        showToast("Group Created!", `Created "${created.name}" with ${created.memberIds.length} members.`, "success");
+        closeModal("groupChatModal");
+        openGroupChat(created.id, false);
+      }
+    } catch (err) {
+      statusEl.className = "lookup-status warn";
+      statusEl.textContent = err.message || "Could not save group.";
+      statusEl.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---------- What's New / Update Log (Shows changes since last visit) ----------
+  const LAST_SEEN_UPDATE_KEY = "wildspot_last_seen_update_v1";
+  let activeUpdatesTab = "since";
+
+  function getAppUpdates() {
+    return Array.isArray(DATA.APP_UPDATES) ? DATA.APP_UPDATES : [];
+  }
+
+  function getUnseenUpdates() {
+    const all = getAppUpdates();
+    if (!all.length) return [];
+    let lastSeen = "";
+    try { lastSeen = localStorage.getItem(LAST_SEEN_UPDATE_KEY) || ""; } catch {}
+    if (!lastSeen) return all.slice(0, 3); // First time seeing log: highlight the 3 latest releases
+    const idx = all.findIndex((u) => u.id === lastSeen);
+    if (idx === -1) return all.slice(0, 3);
+    return all.slice(0, idx);
+  }
+
+  function updateChangelogBadge() {
+    const unseen = getUnseenUpdates();
+    const badge = $("updatesUnreadBadge");
+    if (!badge) return;
+    if (unseen.length > 0) {
+      badge.textContent = String(unseen.length);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+
+  function renderUpdatesModal() {
+    const all = getAppUpdates();
+    const unseen = getUnseenUpdates();
+    const unseenIds = new Set(unseen.map((u) => u.id));
+    if ($("updatesSinceCount")) $("updatesSinceCount").textContent = String(unseen.length);
+    if ($("updatesAllCount")) $("updatesAllCount").textContent = String(all.length);
+    if ($("updatesModalSubtitle")) {
+      $("updatesModalSubtitle").textContent = unseen.length
+        ? `${unseen.length} new update${unseen.length === 1 ? "" : "s"} since your last visit!`
+        : "You're all caught up on the latest WildSpot updates.";
+    }
+
+    const list = activeUpdatesTab === "since" ? unseen : all;
+    const container = $("updatesListContainer");
+    if (!container) return;
+
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state" style="padding:1.25rem;"><h4>You're all caught up!</h4>No new updates since your last visit. Switch to <strong>All Updates</strong> to browse past changes.</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map((u) => {
+      const isNew = unseenIds.has(u.id);
+      return `
+        <article class="update-log-item ${isNew ? "is-new" : ""}">
+          <div class="update-log-head">
+            <div class="update-log-title">
+              <span class="mono-pill" style="font-size:0.68rem;">${escapeHtml(u.version)}</span>
+              <span>${escapeHtml(u.title)}</span>
+              ${isNew ? `<span class="update-new-pill">NEW</span>` : ""}
+            </div>
+            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted);">${escapeHtml(u.date)}</span>
+          </div>
+          <ul class="update-log-list">
+            ${(u.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("")}
+          </ul>
+        </article>
+      `;
+    }).join("");
+  }
+
+  function openUpdatesModal() {
+    const unseen = getUnseenUpdates();
+    activeUpdatesTab = unseen.length > 0 ? "since" : "all";
+    $("updatesFilterTabs")?.querySelectorAll("[data-updates-tab]").forEach((t) => {
+      t.classList.toggle("active", t.dataset.updatesTab === activeUpdatesTab);
+    });
+    renderUpdatesModal();
+    openModal("updatesModal");
+  }
+
+  function markUpdatesAllSeen() {
+    const latest = getAppUpdates()[0];
+    if (latest) {
+      try { localStorage.setItem(LAST_SEEN_UPDATE_KEY, latest.id); } catch {}
+    }
+    updateChangelogBadge();
+    closeModal("updatesModal");
   }
 
   function renderPoolChatThread() {
@@ -8560,6 +8936,30 @@
   async function handleSendChatSubmit(e) {
     e.preventDefault();
     if (!FRIENDS) return;
+    if (activeChatMode === "groups") {
+      if (!activeGroupId) return;
+      const input = $("chatMessageInput");
+      const sendBtn = $("chatSendBtn");
+      const text = input.value.trim();
+      if (!text) return;
+      sendBtn.disabled = true;
+      input.disabled = true;
+      try {
+        const sent = await FRIENDS.sendGroupMessage(activeGroupId, text);
+        input.value = "";
+        if (!groupMessages.some((m) => m.id === sent.id)) {
+          groupMessages.push(sent);
+        }
+        renderGroupChatThread();
+      } catch (err) {
+        showToast("Message Failed", err.message || "Could not send group message.", "error");
+      } finally {
+        sendBtn.disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
+      return;
+    }
     if (activeChatMode === "pool") {
       const input = $("chatMessageInput");
       const sendBtn = $("chatSendBtn");
@@ -8689,6 +9089,39 @@
       );
     }
 
+    if (typeof FRIENDS.subscribeToGroupMessages === "function") {
+      FRIENDS.subscribeToGroupMessages(
+        (msg) => {
+          const myId = CLOUD.getCurrentUser()?.id;
+          if (!myId) return;
+          if (activePageTab === "friends" && activeChatMode === "groups" && msg.group_id === activeGroupId) {
+            if (!groupMessages.some((m) => m.id === msg.id)) {
+              groupMessages.push(msg);
+              renderGroupChatThread();
+            }
+          } else if (msg.sender_id !== myId) {
+            const grp = chatGroups.find((g) => g.id === msg.group_id);
+            const senderProf = friendsCache.profileMap?.[msg.sender_id];
+            const senderName = senderProf?.display_name || senderProf?.username || "A friend";
+            const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+            deliverAlertNotification({
+              title: grp ? `${senderName} in ${grp.name}` : `${senderName} in Group Chat`,
+              body: preview,
+              toastKind: "info",
+              category: "message",
+              tag: `ws-grp-${msg.id}`,
+              duration: 5500
+            });
+          }
+        },
+        (deletedId) => {
+          const before = groupMessages.length;
+          groupMessages = groupMessages.filter((m) => m.id !== deletedId);
+          if (activeChatMode === "groups" && groupMessages.length !== before) renderGroupChatThread();
+        }
+      );
+    }
+
     if (typeof FRIENDS.subscribeToNotifications === "function") {
       FRIENDS.subscribeToNotifications((notif) => {
         if (!friendsCache.notifications.some((n) => n.id === notif.id)) {
@@ -8804,12 +9237,18 @@
       syncChatModeUI();
       if (activeChatMode === "pool") {
         loadPoolMessages(false);
+        loadChatGroupsAndActive(false);
+      } else if (activeChatMode === "groups") {
+        loadChatGroupsAndActive(false);
+        loadPoolMessages(false);
       } else if (nextActiveChat) {
         openFriendChat(nextActiveChat, false);
         loadPoolMessages(false);
+        loadChatGroupsAndActive(false);
       } else {
         renderChatThread();
         loadPoolMessages(false);
+        loadChatGroupsAndActive(false);
       }
 
       if (errors.length) {
@@ -9023,6 +9462,22 @@
     bindEvents();
     renderAll();
     updateAlertBadge();
+    updateChangelogBadge();
+    const unseenUpdates = getUnseenUpdates();
+    if (unseenUpdates.length > 0) {
+      setTimeout(() => {
+        showToast(
+          `✨ ${unseenUpdates.length} New Update${unseenUpdates.length === 1 ? "" : "s"}!`,
+          unseenUpdates[0].title,
+          "success",
+          {
+            duration: 6500,
+            actionLabel: "What's New",
+            onAction: openUpdatesModal
+          }
+        );
+      }, 1200);
+    }
     initPwa();
     hydrateSightingsFromIdb().then(() => {
       initCloudAuth();
