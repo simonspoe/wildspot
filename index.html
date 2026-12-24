@@ -791,10 +791,52 @@
             <div class="kpi-sub">Combined logs across app</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-header"><span class="kpi-label">Not Seen By You</span></div>
-            <div class="kpi-value" id="collectiveKpiUnseen" style="color:#fcd34d;">0</div>
-            <div class="kpi-sub">Next species to find!</div>
+            <div class="kpi-header"><span class="kpi-label">Collective Badges</span></div>
+            <div class="kpi-value" id="collectiveKpiBadges" style="color:#fcd34d;">0</div>
+            <div class="kpi-sub" id="collectiveKpiUnseenSub">0 not seen by you</div>
           </div>
+        </div>
+
+        <!-- Collective App-Wide Taxonomic Completion % & Badges -->
+        <div class="collective-progress-grid">
+          <div class="collective-subpanel">
+            <div class="collective-subpanel-head">
+              <div>
+                <h3 class="collective-subpanel-title">Collective Taxonomic Completion</h3>
+                <p class="collective-subpanel-sub">All wild living native species discovered app-wide combined. Click any bar to filter below.</p>
+              </div>
+              <button type="button" id="collectiveTaxonClearBtn" class="btn-ghost btn-sm hidden">Clear Filter</button>
+            </div>
+            <div class="taxon-rank-tabs" id="collectiveRankTabs" role="tablist" aria-label="Collective taxonomic rank filter">
+              <button type="button" class="rank-tab active" data-coll-rank="all">All</button>
+              <button type="button" class="rank-tab" data-coll-rank="genus">Genus</button>
+              <button type="button" class="rank-tab" data-coll-rank="family">Family</button>
+              <button type="button" class="rank-tab" data-coll-rank="order">Order</button>
+              <button type="button" class="rank-tab" data-coll-rank="group">Group</button>
+              <button type="button" class="rank-tab" data-coll-rank="taxClass">Class</button>
+              <button type="button" class="rank-tab" data-coll-rank="phylum">Phylum</button>
+              <button type="button" class="rank-tab" data-coll-rank="kingdom">Kingdom</button>
+            </div>
+            <div id="collectiveTaxonBars" class="taxon-bars-list collective-bars-scroll"></div>
+          </div>
+
+          <div class="collective-subpanel">
+            <div class="collective-subpanel-head">
+              <div>
+                <h3 class="collective-subpanel-title">
+                  <span>App-Wide 100% Badges</span>
+                  <span class="mono-pill" id="collectiveBadgesCountPill" style="margin-left:0.3rem;color:#fde68a;border-color:rgba(251,191,36,0.45);background:rgba(245,158,11,0.14);">0</span>
+                </h3>
+                <p class="collective-subpanel-sub">Earned together — 1 unique photo crest per 100% completed taxonomic group.</p>
+              </div>
+            </div>
+            <div id="collectiveBadgesGrid" class="collective-badges-grid"></div>
+          </div>
+        </div>
+
+        <div id="collectiveActiveTaxonChip" class="active-filter-chip hidden" style="margin-top:0.65rem;">
+          <span id="collectiveActiveTaxonText"></span>
+          <button type="button" id="collectiveClearChipBtn" aria-label="Clear collective taxon filter">&times;</button>
         </div>
 
         <div class="feed-section-tabs" id="collectiveScopeTabs" style="margin-top:0.8rem;" role="tablist" aria-label="Filter collective species">
