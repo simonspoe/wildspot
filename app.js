@@ -2376,52 +2376,119 @@
     return "🧬";
   }
 
-  function buildUniqueBadgeSvg(rankKey, name, { size = 66, locked = false } = {}) {
+  function findMatchingSightingsForTaxon(rankKey, name) {
+    const target = String(name || "").trim().toLowerCase();
+    if (!target) return [];
+    return state.sightings.filter(
+      (s) => countsAsWildLiving(s) && String(s[rankKey] || "").trim().toLowerCase() === target
+    );
+  }
+
+  function findBestLocalPhotoForTaxon(rankKey, name) {
+    const matches = findMatchingSightingsForTaxon(rankKey, name);
+    const withPhoto = matches.find((s) => Boolean(s.photo));
+    return withPhoto ? withPhoto.photo : "";
+  }
+
+  function getTaxonRepresentativeLabel(rankKey, name) {
+    const matches = findMatchingSightingsForTaxon(rankKey, name);
+    const uniqueCommon = Array.from(new Set(matches.map((s) => String(s.commonName || "").trim()).filter(Boolean)));
+    if (uniqueCommon.length === 1) return uniqueCommon[0];
+    if (uniqueCommon.length > 1) return `${uniqueCommon[0]} +${uniqueCommon.length - 1}`;
+    return "";
+  }
+
+  const badgePhotoCache = new Map();
+  async function hydrateBadgeTaxonPhotos(targets, renderToken) {
+    for (const t of targets) {
+      if (renderToken !== trophyRenderToken) return;
+      const cacheKey = `${t.rankKey}::${t.name.toLowerCase()}`;
+      let url = badgePhotoCache.has(cacheKey) ? badgePhotoCache.get(cacheKey) : null;
+      if (url === null) {
+        try {
+          const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(t.query || t.name)}&per_page=1&is_active=true`);
+          if (res.ok) {
+            const json = await res.json();
+            const tax = json.results?.[0];
+            const photos = Array.isArray(tax?.taxon_photos) ? tax.taxon_photos.map((tp) => tp?.photo?.medium_url).filter(Boolean) : [];
+            if (photos.length) {
+              // Pick a slightly different angle for family/order if multiple photos exist so badges look distinct yet species-accurate!
+              const pickIdx = t.photoVariant && photos.length > t.photoVariant ? t.photoVariant : 0;
+              url = photos[pickIdx] || photos[0];
+            } else {
+              url = tax?.default_photo?.medium_url || "";
+            }
+          } else {
+            url = "";
+          }
+        } catch {
+          url = "";
+        }
+        badgePhotoCache.set(cacheKey, url || "");
+      }
+
+      if (!url || renderToken !== trophyRenderToken) continue;
+      const imgEl = document.getElementById(t.imgId);
+      if (imgEl) {
+        imgEl.setAttribute("href", url);
+        imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "href", url);
+        imgEl.classList.remove("hidden");
+        const fallbackEl = document.getElementById(t.fallbackId);
+        if (fallbackEl) fallbackEl.classList.add("hidden");
+      }
+    }
+  }
+
+  let trophyRenderToken = 0;
+
+  function buildUniqueBadgeSvg(rankKey, name, { size = 72, locked = false, photoUrl = "", imgId = "", fallbackId = "" } = {}) {
     const theme = BADGE_RANK_THEMES[rankKey] || BADGE_RANK_THEMES.genus;
     const seed = hashStringSeed(`${rankKey}::${name}`);
     const innerHue = seed % 360;
     const innerHue2 = (innerHue + 42 + (seed % 50)) % 360;
     const dotCount = 3 + (seed % 4); // 3 to 6 unique rim pips
-    const gradId = `bg_${seed.toString(36)}_${size}_${locked ? "l" : "u"}`;
-    const rimId = `rm_${seed.toString(36)}_${size}_${locked ? "l" : "u"}`;
+    const uid = `${seed.toString(36)}_${size}_${locked ? "l" : "u"}_${Math.abs(hashStringSeed(imgId || "x")) % 997}`;
+    const gradId = `bg_${uid}`;
+    const rimId = `rm_${uid}`;
+    const clipId = `cp_${uid}`;
 
     let outerPath = "";
     if (theme.shape === "shield") {
-      outerPath = `<path d="M50 7 L86 19 L82 58 Q74 80 50 93 Q26 80 18 58 L14 19 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+      outerPath = `<path d="M50 5 L88 18 L84 58 Q75 81 50 95 Q25 81 16 58 L12 18 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
     } else if (theme.shape === "hex") {
-      outerPath = `<polygon points="50,6 89,28 89,72 50,94 11,72 11,28" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+      outerPath = `<polygon points="50,4 91,27 91,73 50,96 9,73 9,27" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
     } else if (theme.shape === "octagon") {
-      outerPath = `<polygon points="33,7 67,7 93,33 93,67 67,93 33,93 7,67 7,33" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+      outerPath = `<polygon points="32,5 68,5 95,32 95,68 68,95 32,95 5,68 5,32" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
     } else if (theme.shape === "diamond") {
-      outerPath = `<polygon points="50,5 94,50 50,95 6,50" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+      outerPath = `<polygon points="50,4 96,50 50,96 4,50" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
     } else if (theme.shape === "starburst") {
       const pts = [];
       for (let i = 0; i < 16; i++) {
-        const r = i % 2 === 0 ? 45 : 37;
+        const r = i % 2 === 0 ? 46 : 38;
         const a = (Math.PI * 2 * i) / 16 - Math.PI / 2;
         pts.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
       }
       outerPath = `<polygon points="${pts.join(" ")}" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="4" stroke-linejoin="round"/>`;
     } else if (theme.shape === "crown") {
-      outerPath = `<path d="M12 72 L16 26 L36 42 L50 14 L64 42 L84 26 L88 72 Q50 93 12 72 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="4.5" stroke-linejoin="round"/>`;
+      outerPath = `<path d="M10 73 L15 25 L36 42 L50 12 L64 42 L85 25 L90 73 Q50 95 10 73 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="4.5" stroke-linejoin="round"/>`;
     } else {
-      outerPath = `<circle cx="50" cy="50" r="42" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="6"/><circle cx="50" cy="50" r="35" fill="none" stroke="url(#${rimId})" stroke-width="2" stroke-dasharray="6 4"/>`;
+      outerPath = `<circle cx="50" cy="50" r="44" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5.5"/><circle cx="50" cy="50" r="37" fill="none" stroke="url(#${rimId})" stroke-width="2" stroke-dasharray="6 4"/>`;
     }
 
     // Subtle unique constellation pips inside badge rim
     let pips = "";
     for (let i = 0; i < dotCount; i++) {
       const angle = ((Math.PI * 2) / dotCount) * i + ((seed % 60) * Math.PI) / 180;
-      const px = (50 + 30 * Math.cos(angle)).toFixed(1);
-      const py = (50 + 30 * Math.sin(angle)).toFixed(1);
-      pips += `<circle cx="${px}" cy="${py}" r="1.8" fill="${theme.rim2}" opacity="${locked ? "0.25" : "0.75"}"/>`;
+      const px = (50 + 35 * Math.cos(angle)).toFixed(1);
+      const py = (50 + 35 * Math.sin(angle)).toFixed(1);
+      pips += `<circle cx="${px}" cy="${py}" r="1.6" fill="${theme.rim2}" opacity="${locked ? "0.25" : "0.78"}"/>`;
     }
 
     const glyph = pickTaxonBadgeGlyph(name, rankKey);
     const shortMonogram = String(name || "?").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
     const centerMark = glyph === "✦"
-      ? `<text x="50" y="57" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="800" font-size="26" fill="${theme.rim2}">${escapeHtml(shortMonogram)}</text>`
-      : `<text x="50" y="61" text-anchor="middle" font-size="33">${glyph}</text>`;
+      ? `<text id="${fallbackId}" class="${photoUrl ? "hidden" : ""}" x="50" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="800" font-size="25" fill="${theme.rim2}">${escapeHtml(shortMonogram)}</text>`
+      : `<text id="${fallbackId}" class="${photoUrl ? "hidden" : ""}" x="50" y="61" text-anchor="middle" font-size="31">${glyph}</text>`;
 
     return `
       <svg class="unique-badge-svg ${locked ? "is-locked" : ""}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
@@ -2435,16 +2502,21 @@
             <stop offset="0%" stop-color="${theme.rim2}"/>
             <stop offset="100%" stop-color="${theme.rim1}"/>
           </linearGradient>
+          <clipPath id="${clipId}">
+            <circle cx="50" cy="50" r="28"/>
+          </clipPath>
         </defs>
         ${outerPath}
-        <circle cx="50" cy="50" r="24" fill="rgba(9,9,11,0.45)" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>
         ${pips}
+        <circle cx="50" cy="50" r="29" fill="rgba(9,9,11,0.75)" stroke="url(#${rimId})" stroke-width="2.4"/>
         ${centerMark}
+        <image id="${imgId}" class="${photoUrl ? "" : "hidden"}" href="${escapeHtml(photoUrl || "")}" x="21" y="21" width="58" height="58" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>
       </svg>
     `;
   }
 
   function renderTrophyCase() {
+    const token = ++trophyRenderToken;
     const badges = computeFirstDiscoveryBadges();
     const tab = state.trophyRankTab;
     const filtered = tab === "all"
@@ -2452,21 +2524,29 @@
       : badges.filter((b) => b.rankKey === tab);
 
     $("trophySummaryText").textContent =
-      `${badges.length} ${badges.length === 1 ? "badge" : "badges"} unlocked — each badge has a unique crest shaped by rank & emblem matched to its taxon (Wild Native).`;
+      `${badges.length} ${badges.length === 1 ? "badge" : "badges"} unlocked — each crest displays the real matching species photo inside its rank frame.`;
 
     const grid = $("trophyGrid");
+    const hydrateTargets = [];
+
     if (!filtered.length) {
       const closestCats = computeCompletionEntries()
         .filter((e) => tab === "all" || e.rankKey === tab)
         .slice(0, 6);
 
       const previewCards = closestCats.length
-        ? closestCats.map((c) => {
+        ? closestCats.map((c, idx) => {
             const theme = BADGE_RANK_THEMES[c.rankKey] || BADGE_RANK_THEMES.genus;
+            const localPhoto = findBestLocalPhotoForTaxon(c.rankKey, c.name);
+            const imgId = `bdg_img_p_${token}_${idx}`;
+            const fallbackId = `bdg_fb_p_${token}_${idx}`;
+            if (!localPhoto) {
+              hydrateTargets.push({ rankKey: c.rankKey, name: c.name, query: c.name, imgId, fallbackId, photoVariant: 0 });
+            }
             return `
               <div class="trophy-card locked-preview">
                 <div class="trophy-emblem-wrap">
-                  ${buildUniqueBadgeSvg(c.rankKey, c.name, { size: 58, locked: true })}
+                  ${buildUniqueBadgeSvg(c.rankKey, c.name, { size: 68, locked: true, photoUrl: localPhoto, imgId, fallbackId })}
                 </div>
                 <span class="trophy-rank">${escapeHtml(c.rankLabel)} &bull; ${theme.tier}</span>
                 <div class="trophy-name">${escapeHtml(c.name)}</div>
@@ -2482,26 +2562,40 @@
       grid.innerHTML = `
         <div class="trophy-progress-hint">
           <h4>No 100% completed badges unlocked yet${tab !== "all" ? " in this rank" : ""}</h4>
-          <p>Reach <strong>100%</strong> in any Wild Native group to unlock its unique crest! Each rank has its own frame (Bronze Shield &rarr; Silver Hex &rarr; Emerald Octagon &rarr; Gold Diamond &rarr; Sapphire Starburst &rarr; Ruby Crown &rarr; Mythic Laurel).</p>
+          <p>Reach <strong>100%</strong> in any Wild Native group to unlock its unique crest featuring the real species photo! Each rank has its own frame (Bronze Shield &rarr; Silver Hex &rarr; Emerald Octagon &rarr; Gold Diamond &rarr; Sapphire Starburst &rarr; Ruby Crown &rarr; Mythic Laurel).</p>
         </div>
         ${previewCards}
       `;
+      if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
       return;
     }
 
-    grid.innerHTML = filtered.map((b) => {
+    grid.innerHTML = filtered.map((b, idx) => {
       const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+      const localPhoto = findBestLocalPhotoForTaxon(b.rankKey, b.name);
+      const repLabel = getTaxonRepresentativeLabel(b.rankKey, b.name);
+      const imgId = `bdg_img_u_${token}_${idx}`;
+      const fallbackId = `bdg_fb_u_${token}_${idx}`;
+      // For family/order/higher ranks, fetch a distinct real taxon photo from iNaturalist (e.g. crisp Osprey portrait for Pandionidae!)
+      // while Genus uses your own real photo immediately (or falls back to iNaturalist if no local photo).
+      if (!localPhoto || b.rankKey !== "genus") {
+        const rankVariantIdx = b.rankKey === "family" ? 1 : (b.rankKey === "order" ? 2 : 0);
+        hydrateTargets.push({ rankKey: b.rankKey, name: b.name, query: b.name, imgId, fallbackId, photoVariant: rankVariantIdx });
+      }
       return `
         <div class="trophy-card category-badge" style="--badge-glow:${theme.glow};">
           <div class="trophy-emblem-wrap unlocked">
-            ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 70, locked: false })}
+            ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 84, locked: false, photoUrl: localPhoto, imgId, fallbackId })}
           </div>
           <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${theme.tier}</span>
           <div class="trophy-name">${escapeHtml(b.name)}</div>
+          ${repLabel ? `<div style="font-size:0.75rem;color:#e4e4e7;font-weight:600;">${escapeHtml(repLabel)}</div>` : ""}
           <div class="trophy-origin">${escapeHtml(b.detail)}</div>
         </div>
       `;
     }).join("");
+
+    if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
