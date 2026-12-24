@@ -138,6 +138,11 @@
         <span>Encyclopedia</span>
         <span class="mono-pill tab-count-pill" id="encycSpeciesCount">0</span>
       </button>
+      <button type="button" id="tabFriendsBtn" class="page-tab" data-page-tab="friends">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Friends</span>
+        <span class="mono-pill tab-count-pill hidden" id="friendsTabBadge" style="background:rgba(56,189,248,0.2);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">0</span>
+      </button>
     </nav>
 
     <div id="dashboardView" class="page-view">
@@ -508,6 +513,92 @@
             <h4>Select a species to explore its full dossier</h4>
             <p>Pulls live Wikipedia &amp; iNaturalist facts automatically — plus optional Gemini AI dossiers covering all known facts, health, and scientific theories.</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: Family & Friends Tab ==================== -->
+    <section id="friendsView" class="page-view hidden" aria-label="Family, Friends, Challenges and Shared Sightings">
+      <div id="friendsSignedOutCard" class="panel" style="padding:2rem;text-align:center;">
+        <h2 style="margin:0 0 0.4rem;">Share WildSpot With Family &amp; Friends</h2>
+        <p style="margin:0 auto 1rem;max-width:520px;color:var(--text-secondary);">Sign in to get your private Friend Code, send mutual friend requests, receive each other's sighting notifications, create wildlife challenges, and view friends' sightings. <strong>Only accepted friends can see each other's data.</strong></p>
+        <div style="display:flex;gap:0.6rem;justify-content:center;flex-wrap:wrap;">
+          <button type="button" id="friendsSignInCtaBtn" class="btn-primary">Sign In / Create Account</button>
+          <button type="button" id="friendsShareAppOutBtn" class="btn-secondary">Share App Link</button>
+        </div>
+      </div>
+
+      <div id="friendsSignedInGrid" class="friends-grid hidden">
+        <!-- Top Row: Share App + My Friend Code + Add Friend -->
+        <div class="panel friends-card">
+          <div class="panel-header">
+            <h2 class="panel-title">Share &amp; Add Family / Friends</h2>
+            <button type="button" id="friendsRefreshBtn" class="btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div class="friends-card-body">
+            <div class="friend-code-banner">
+              <div>
+                <div class="encyc-stat-label">Your Private Friend Code</div>
+                <div class="friend-code-val" id="myFriendCodeText">WS-······</div>
+                <div class="encyc-item-sci" id="myUsernameText">@username</div>
+              </div>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <button type="button" id="copyFriendCodeBtn" class="btn-secondary btn-sm">Copy Code</button>
+                <button type="button" id="shareAppBtn" class="btn-primary btn-sm">Share App</button>
+              </div>
+            </div>
+
+            <form id="addFriendForm" class="add-friend-row" novalidate>
+              <input type="text" id="addFriendInput" class="toolbar-input" style="flex:1;min-width:170px;" placeholder="Enter friend code (WS-...) or @username" autocomplete="off" />
+              <button type="submit" id="sendFriendReqBtn" class="btn-primary btn-sm">Send Request</button>
+            </form>
+            <div id="friendsActionStatus" class="lookup-status hidden" role="status"></div>
+          </div>
+        </div>
+
+        <!-- Incoming / Outgoing Requests & Friends List -->
+        <div class="panel friends-card">
+          <div class="panel-header">
+            <h2 class="panel-title">Friends &amp; Requests</h2>
+            <span class="mono-pill" id="friendsCountPill">0</span>
+          </div>
+          <div class="friends-card-body" id="friendsListContainer"></div>
+        </div>
+
+        <!-- Friend Notifications -->
+        <div class="panel friends-card">
+          <div class="panel-header">
+            <h2 class="panel-title">Friend Notifications</h2>
+            <button type="button" id="markNotifsReadBtn" class="btn-ghost btn-sm">Mark All Read</button>
+          </div>
+          <div class="friends-card-body" id="friendNotifsContainer"></div>
+        </div>
+
+        <!-- Wildlife Challenges -->
+        <div class="panel friends-card friends-span-2">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">Wildlife Challenges</h2>
+              <span class="mono-pill" id="challengesCountPill">0</span>
+            </div>
+            <button type="button" id="openCreateChallengeBtn" class="btn-primary btn-sm">+ Create Challenge</button>
+          </div>
+          <div class="friends-card-body" id="challengesContainer"></div>
+        </div>
+
+        <!-- Friends-Only Sightings Feed -->
+        <div class="panel friends-card friends-span-2">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">Friends' Sightings</h2>
+              <span class="mono-pill" id="friendsSightingsCountPill">0</span>
+              <span class="map-free-note" style="color:var(--sky);">Friends Only (RLS Protected)</span>
+            </div>
+            <select id="filterFriendSelect" class="toolbar-select" aria-label="Filter by friend">
+              <option value="all">All Friends</option>
+            </select>
+          </div>
+          <div class="friends-card-body" id="friendsSightingsContainer"></div>
         </div>
       </div>
     </section>
@@ -1123,6 +1214,66 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: Create Wildlife Challenge ==================== -->
+  <div id="challengeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="challengeModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="challengeModalTitle" class="modal-title">Create Wildlife Challenge</h3>
+          <p class="modal-subtitle">Compete with friends using real living sightings logged during the challenge dates.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="challengeModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="challengeForm" class="modal-body" novalidate>
+        <div class="form-field">
+          <label for="challengeTitleInput">Challenge Title <span class="req">*</span></label>
+          <input type="text" id="challengeTitleInput" required placeholder="e.g. Weekend Bird Blitz" />
+        </div>
+        <div class="form-row form-row-2">
+          <div class="form-field">
+            <label for="challengeTypeSelect">Goal Type</label>
+            <select id="challengeTypeSelect">
+              <option value="count_unique_species">Unique Living Species</option>
+              <option value="count_living">Total Living Sightings</option>
+              <option value="count_taxon">Unique Species in Taxon Group</option>
+              <option value="find_species">Find a Specific Species</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="challengeGoalInput">Target Count</label>
+            <input type="number" id="challengeGoalInput" min="1" max="500" value="5" />
+          </div>
+        </div>
+        <div class="form-field hidden" id="challengeTargetValueWrap">
+          <label for="challengeTargetValueInput" id="challengeTargetValueLabel">Taxon Group / Species Name</label>
+          <input type="text" id="challengeTargetValueInput" placeholder="e.g. Birds, Reptiles, Insects, Painted Bunting" />
+        </div>
+        <div class="form-row form-row-2">
+          <div class="form-field">
+            <label for="challengeStartDate">Start Date</label>
+            <input type="date" id="challengeStartDate" />
+          </div>
+          <div class="form-field">
+            <label for="challengeEndDate">End Date <span class="req">*</span></label>
+            <input type="date" id="challengeEndDate" required />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="challengeDescInput">Notes / Rules <span class="mono-hint">(optional)</span></label>
+          <textarea id="challengeDescInput" rows="2" placeholder="Photo required! First one to find 5 different birds wins."></textarea>
+        </div>
+        <div class="form-field">
+          <label>Invite Friends</label>
+          <div id="challengeInviteList" class="alert-rank-grid"></div>
+        </div>
+        <div class="modal-footer" style="padding:0.75rem 0 0;background:transparent;border-top:1px solid var(--border);">
+          <button type="button" class="btn-secondary" data-close-modal="challengeModal">Cancel</button>
+          <button type="submit" id="saveChallengeBtn" class="btn-primary">Create Challenge</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: Fullscreen Lightbox ==================== -->
   <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Fullscreen sighting photo">
     <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="Close lightbox">&times;</button>
@@ -1145,6 +1296,7 @@
   <script src="geo-ecology.js"></script>
   <script src="ai-id.js"></script>
   <script src="supabase-cloud.js"></script>
+  <script src="friends-social.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
