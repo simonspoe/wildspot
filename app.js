@@ -2791,14 +2791,39 @@
       const thumb = s.photo || getGroupIcon(s.group, s.taxClass);
       const accClass = resolved.accuracy === "exact" ? "exact" : (resolved.accuracy === "geocoded" ? "geocoded" : "approx");
       const coordsText = `${resolved.coords[0].toFixed(5)}, ${resolved.coords[1].toFixed(5)}`;
+      const isCountable = countsAsWildLiving(s);
+      const isDomestic = isDomesticSighting(s);
+      const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
+      const hasMutation = isCountable && bd && bd.variantBonus > 0;
+      const rarityTier = String(s.rarity?.tier || "");
+      const isHighRarity = isCountable && ["Mythic", "Very Rare", "Rare"].includes(rarityTier);
+      const pinColor = isDomestic ? "#94a3b8" : (!isCountable ? "#f59e0b" : cm.color);
+      const glyph = pickTaxonBadgeGlyph(s.commonName || s.scientificName || s.family || s.group, "family");
 
-      const marker = L.circleMarker([lat, lng], {
-        radius: 8,
-        fillColor: cm.color,
-        color: resolved.accuracy === "exact" ? "#ffffff" : "#09090b",
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.92
+      const innerMedia = s.photo
+        ? `<img src="${escapeHtml(s.photo)}" alt="" loading="lazy" />`
+        : `<span class="ws-pin-glyph">${glyph}</span>`;
+
+      const pinHtml = `
+        <div class="ws-map-pin ${isCountable ? "is-wild" : "is-sign"} ${isHighRarity ? "is-rare" : ""} ${hasMutation ? "is-mutation" : ""} ${resolved.accuracy === "exact" ? "is-exact" : "is-approx"}" style="--pin-color:${pinColor};" title="${escapeHtml(s.commonName)}">
+          ${isHighRarity ? `<span class="ws-pin-pulse"></span>` : ""}
+          <div class="ws-pin-head">
+            <div class="ws-pin-inner">${innerMedia}</div>
+            ${hasMutation ? `<span class="ws-pin-spark" title="Rare Variant / Mutation">&#10024;</span>` : ""}
+          </div>
+          <div class="ws-pin-tip"></div>
+        </div>
+      `;
+
+      const marker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: "ws-pin-wrapper",
+          html: pinHtml,
+          iconSize: [38, 46],
+          iconAnchor: [19, 44],
+          popupAnchor: [0, -40]
+        }),
+        zIndexOffset: isHighRarity ? 300 : (isCountable ? 100 : 0)
       });
 
       const popupHtml = `
