@@ -316,10 +316,18 @@ window.WILDSPOT_AI = (() => {
     };
   }
 
+  const VALID_VARIANT_KEYS = new Set([
+    "standard", "seasonal_plumage", "color_morph_common", "dark_light_morph",
+    "piebald", "melanistic", "erythristic", "axanthic", "leucistic",
+    "albino", "calico_chimaera", "gynandromorph"
+  ]);
+
   function normalizeAiResponse(parsed) {
     const traitsRaw = parsed?.traits && typeof parsed.traits === "object" ? parsed.traits : {};
     const condRaw = String(traitsRaw.conditionOrSign || "alive").toLowerCase();
     const conditionOrSign = VALID_CONDITIONS.has(condRaw) ? condRaw : "alive";
+    const varRaw = String(traitsRaw.variantMutation || "standard").toLowerCase();
+    const variantMutation = VALID_VARIANT_KEYS.has(varRaw) ? varRaw : "standard";
     const keyFieldMarks = Array.isArray(traitsRaw.keyFieldMarks)
       ? traitsRaw.keyFieldMarks.map((m) => String(m).trim()).filter(Boolean).slice(0, 8)
       : [];
@@ -362,6 +370,7 @@ window.WILDSPOT_AI = (() => {
         estimatedAge: String(traitsRaw.estimatedAge || "").trim(),
         sex: String(traitsRaw.sex || "").trim(),
         conditionOrSign,
+        variantMutation,
         keyFieldMarks
       },
       health: {
@@ -419,6 +428,7 @@ window.WILDSPOT_AI = (() => {
     "estimatedAge": "Approximate age range (e.g., '~6–12 months', 'Mature adult (2+ yrs)', 'Early seedling (~2–4 weeks)', or 'Unable to estimate')",
     "sex": "Male | Female | Indeterminate",
     "conditionOrSign": "alive | tracks | scat | shed | eggs | antlers | remains | feather | deceased | other_sign",
+    "variantMutation": "standard | seasonal_plumage | color_morph_common | dark_light_morph | piebald | melanistic | erythristic | axanthic | leucistic | albino | calico_chimaera | gynandromorph",
     "keyFieldMarks": ["diagnostic mark 1", "diagnostic mark 2", "diagnostic mark 3"]
   },
   "health": {
