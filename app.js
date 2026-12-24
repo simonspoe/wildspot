@@ -5585,7 +5585,195 @@
   // ---------- Collective Sightings Dex (Privacy-Safe Community Species List) ----------
   let collectiveRows = [];
   let collectiveScope = "all"; // "all" | "living" | "signs" | "unseen"
+  let collectiveRankFilter = "all";
+  let collectiveTaxonSelection = null; // { rankKey, value }
   let collectiveLoadedOnce = false;
+  let collectiveBadgeToken = 0;
+
+  function getCollectiveRankValue(row, rankKey) {
+    if (!row) return "";
+    if (rankKey === "taxClass") return String(row.tax_class || "").trim();
+    if (rankKey === "order") return String(row.tax_order || "").trim();
+    if (rankKey === "group") return String(row.tax_group || "").trim();
+    return String(row[rankKey] || "").trim();
+  }
+
+  function computeCollectiveCompletionEntries(allRows) {
+    // ONLY wild living native species count toward collective completion % & 100% badges
+    const eligible = (allRows || []).filter(
+      (r) => Number(r.living_count) > 0 && r.origin !== "domestic" && r.status === "native"
+    );
+    const buckets = new Map();
+
+    eligible.forEach((r) => {
+      const skey = String(r.species_key || r.scientific_name || r.common_name || "").trim().toLowerCase();
+      if (!skey) return;
+      TAXON_RANKS.forEach(({ key, label }) => {
+        const val = getCollectiveRankValue(r, key);
+        if (!val) return;
+        const bKey = `${key}::${val.toLowerCase()}`;
+        if (!buckets.has(bKey)) {
+          buckets.set(bKey, {
+            rankKey: key,
+            rankLabel: label,
+            name: val,
+            speciesSet: new Set(),
+            samplePhoto: r.sample_photo || "",
+            bestCommon: r.common_name || val,
+            bestSci: r.scientific_name || ""
+          });
+        }
+        const b = buckets.get(bKey);
+        b.speciesSet.add(skey);
+        if (!b.samplePhoto && r.sample_photo) {
+          b.samplePhoto = r.sample_photo;
+          b.bestCommon = r.common_name || val;
+          b.bestSci = r.scientific_name || "";
+        }
+      });
+    });
+
+    const entries = Array.from(buckets.values()).map((b) => {
+      const seen = b.speciesSet.size;
+      const total = getApproxSpeciesTotal(b.rankKey, b.name);
+      const pct = Math.min(100, (seen / Math.max(1, total)) * 100);
+      return {
+        rankKey: b.rankKey,
+        rankLabel: b.rankLabel,
+        name: b.name,
+        seen,
+        total,
+        pct,
+        samplePhoto: b.samplePhoto,
+        bestCommon: b.bestCommon,
+        bestSci: b.bestSci
+      };
+    });
+
+    entries.sort((a, b) => {
+      if (b.pct !== a.pct) return b.pct - a.pct;
+      if (b.seen !== a.seen) return b.seen - a.seen;
+      return a.name.localeCompare(b.name);
+    });
+
+    return entries;
+  }
+
+  function renderCollectiveProgressAndBadges(allRows) {
+    const entries = computeCollectiveCompletionEntries(allRows);
+    const unlocked = entries.filter((e) => e.pct >= 100);
+    const filteredBars = collectiveRankFilter === "all"
+      ? entries
+      : entries.filter((e) => e.rankKey === collectiveRankFilter);
+
+    if ($("collectiveKpiBadges")) $("collectiveKpiBadges").textContent = String(unlocked.length);
+    if ($("collectiveBadgesCountPill")) $("collectiveBadgesCountPill").textContent = String(unlocked.length);
+
+    // Clear-filter chip state
+    const hasSel = Boolean(collectiveTaxonSelection);
+    $("collectiveTaxonClearBtn")?.classList.toggle("hidden", !hasSel);
+    $("collectiveActiveTaxonChip")?.classList.toggle("hidden", !hasSel);
+    if (hasSel && $("collectiveActiveTaxonText")) {
+      const rLabel = TAXON_RANKS.find((t) => t.key === collectiveTaxonSelection.rankKey)?.label || collectiveTaxonSelection.rankKey;
+      $("collectiveActiveTaxonText").textContent = `Collective ${rLabel}: ${collectiveTaxonSelection.value}`;
+    }
+
+    // 1. Render completion % bars
+    const barsEl = $("collectiveTaxonBars");
+    if (barsEl) {
+      if (!filteredBars.length) {
+        barsEl.innerHTML = `<div class="empty-state" style="padding:0.9rem;">No wild living native species in this taxonomic rank yet.</div>`;
+      } else {
+        barsEl.innerHTML = filteredBars.slice(0, 40).map((e) => {
+          const isActive = collectiveTaxonSelection
+            && collectiveTaxonSelection.rankKey === e.rankKey
+            && collectiveTaxonSelection.value.toLowerCase() === e.name.toLowerCase();
+          const isDone = e.pct >= 100;
+          const pctLabel = e.pct >= 100 ? "100%" : (e.pct < 1 ? `${e.pct.toFixed(2)}%` : `${e.pct.toFixed(1)}%`);
+          return `
+            <button type="button" class="taxon-bar-card ${isActive ? "active" : ""}" data-coll-bar-rank="${escapeHtml(e.rankKey)}" data-coll-bar-val="${escapeHtml(e.name)}">
+              <div class="taxon-bar-top">
+                <span class="taxon-bar-name">
+                  <span class="taxon-rank-pill">${escapeHtml(e.rankLabel)}</span>
+                  <span>${escapeHtml(e.name)}</span>
+                </span>
+                <span class="taxon-bar-pct ${isDone ? "complete" : ""}">${pctLabel}</span>
+              </div>
+              <div class="taxon-bar-track">
+                <div class="taxon-bar-fill ${isDone ? "complete" : ""}" style="width:${Math.max(2, e.pct)}%;"></div>
+              </div>
+              <div class="taxon-bar-meta">
+                <span>${e.seen} / ~${e.total.toLocaleString()} species app-wide</span>
+                <span>${isDone ? "&#127942; 100% Complete" : "Click to filter"}</span>
+              </div>
+            </button>
+          `;
+        }).join("");
+
+        barsEl.querySelectorAll("[data-coll-bar-rank]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const rk = btn.dataset.collBarRank;
+            const rv = btn.dataset.collBarVal;
+            if (collectiveTaxonSelection && collectiveTaxonSelection.rankKey === rk && collectiveTaxonSelection.value === rv) {
+              collectiveTaxonSelection = null;
+            } else {
+              collectiveTaxonSelection = { rankKey: rk, value: rv };
+            }
+            renderCollectiveSpecies();
+          });
+        });
+      }
+    }
+
+    // 2. Render Collective 100% Photo-Crest Badges (+ top upcoming previews)
+    const badgeEl = $("collectiveBadgesGrid");
+    if (badgeEl) {
+      const token = ++collectiveBadgeToken;
+      const cards = [];
+      unlocked.forEach((b, idx) => {
+        const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+        cards.push(`
+          <button type="button" class="trophy-card" data-coll-badge-rank="${escapeHtml(b.rankKey)}" data-coll-badge-val="${escapeHtml(b.name)}" title="Click to filter ${escapeHtml(b.name)}">
+            <div class="trophy-emblem-wrap">
+              ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 68, photoUrl: b.samplePhoto || "", imgId: `cb_u_${token}_${idx}`, fallbackId: `cb_uf_${token}_${idx}` })}
+            </div>
+            <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${escapeHtml(theme.tier)}</span>
+            <div class="trophy-name">${escapeHtml(b.name)}</div>
+            <div class="trophy-origin">${b.seen}/${b.total} &bull; 100% Collective</div>
+          </button>
+        `);
+      });
+
+      const upcoming = entries.filter((e) => e.pct < 100).slice(0, unlocked.length ? 3 : 6);
+      upcoming.forEach((c, idx) => {
+        const theme = BADGE_RANK_THEMES[c.rankKey] || BADGE_RANK_THEMES.genus;
+        const pctLabel = c.pct < 1 ? `${c.pct.toFixed(2)}%` : `${c.pct.toFixed(1)}%`;
+        cards.push(`
+          <button type="button" class="trophy-card locked-preview" data-coll-badge-rank="${escapeHtml(c.rankKey)}" data-coll-badge-val="${escapeHtml(c.name)}" title="Next closest collective badge — click to filter">
+            <div class="trophy-emblem-wrap">
+              ${buildUniqueBadgeSvg(c.rankKey, c.name, { size: 62, locked: true, photoUrl: c.samplePhoto || "", imgId: `cb_l_${token}_${idx}`, fallbackId: `cb_lf_${token}_${idx}` })}
+            </div>
+            <span class="trophy-rank">${escapeHtml(c.rankLabel)} &bull; ${escapeHtml(theme.tier)}</span>
+            <div class="trophy-name">${escapeHtml(c.name)}</div>
+            <div class="trophy-origin">${c.seen}/${c.total} (${pctLabel})</div>
+          </button>
+        `);
+      });
+
+      badgeEl.innerHTML = cards.length
+        ? cards.join("")
+        : `<div class="empty-state" style="grid-column:1/-1;padding:0.9rem;">Log wild living native species to unlock app-wide Collective Badges together!</div>`;
+
+      badgeEl.querySelectorAll("[data-coll-badge-rank]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rk = btn.dataset.collBadgeRank;
+          const rv = btn.dataset.collBadgeVal;
+          collectiveTaxonSelection = { rankKey: rk, value: rv };
+          renderCollectiveSpecies();
+        });
+      });
+    }
+  }
 
   function getSpeciesKeyFromSighting(s) {
     return String(s?.scientificName || s?.scientific_name || s?.commonName || s?.common_name || "").trim().toLowerCase();
@@ -5713,7 +5901,9 @@
     if ($("collectiveKpiUnique")) $("collectiveKpiUnique").textContent = allRows.length.toLocaleString();
     if ($("collectiveKpiWild")) $("collectiveKpiWild").textContent = livingSpeciesCount.toLocaleString();
     if ($("collectiveKpiTotal")) $("collectiveKpiTotal").textContent = totalSightingsSum.toLocaleString();
-    if ($("collectiveKpiUnseen")) $("collectiveKpiUnseen").textContent = unseenCount.toLocaleString();
+    if ($("collectiveKpiUnseenSub")) $("collectiveKpiUnseenSub").textContent = `${unseenCount.toLocaleString()} not seen by you`;
+
+    renderCollectiveProgressAndBadges(allRows);
 
     if ($("collTabAllCount")) $("collTabAllCount").textContent = String(allRows.length);
     if ($("collTabLivingCount")) $("collTabLivingCount").textContent = String(livingSpeciesCount);
@@ -5729,6 +5919,10 @@
       if (collectiveScope === "living" && !(Number(r.living_count) > 0)) return false;
       if (collectiveScope === "signs" && Number(r.living_count) > 0) return false;
       if (collectiveScope === "unseen" && seenByMe) return false;
+      if (collectiveTaxonSelection) {
+        const rv = getCollectiveRankValue(r, collectiveTaxonSelection.rankKey).toLowerCase();
+        if (rv !== collectiveTaxonSelection.value.toLowerCase()) return false;
+      }
       if (groupFilter !== "all" && (r.tax_group || r.tax_class || "") !== groupFilter) return false;
       if (q) {
         const hay = [r.common_name, r.scientific_name, r.kingdom, r.phylum, r.tax_class, r.tax_order, r.tax_group, r.family, r.genus]
@@ -6480,6 +6674,20 @@
         renderCollectiveSpecies();
       });
     });
+    $("collectiveRankTabs")?.querySelectorAll("[data-coll-rank]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("collectiveRankTabs").querySelectorAll("[data-coll-rank]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        collectiveRankFilter = btn.dataset.collRank || "all";
+        renderCollectiveSpecies();
+      });
+    });
+    const clearCollTaxon = () => {
+      collectiveTaxonSelection = null;
+      renderCollectiveSpecies();
+    };
+    $("collectiveTaxonClearBtn")?.addEventListener("click", clearCollTaxon);
+    $("collectiveClearChipBtn")?.addEventListener("click", clearCollTaxon);
     $("friendsSignInCtaBtn")?.addEventListener("click", () => { updateAuthUI(); openModal("authModal"); });
     $("friendsShareAppOutBtn")?.addEventListener("click", shareWildSpotApp);
     $("shareAppBtn")?.addEventListener("click", shareWildSpotApp);
