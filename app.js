@@ -228,41 +228,35 @@
     return sci === "zelus longipes" || common === "milkweed assassin bug";
   }
 
+  const KNOWN_SEED_IDS = new Set([
+    "seed-red-shouldered-hawk",
+    "seed-milkweed-assassin-bug",
+    ...PRELOADED_SIGHTINGS.map((s) => s.id)
+  ]);
+
   function mergeWithPreloaded(records) {
     const dismissed = getDismissedSeeds();
     let list = Array.isArray(records) ? records.map(normalizeSighting) : [];
-
-    // Remove photoless Milkweed Assassin Bug copy/seed record as requested
-    const hasMilkweedWithPhoto = list.some((s) => isMilkweedAssassinBug(s) && Boolean(s.photo));
     const beforeLen = list.length;
+
+    // Never auto-inject starter sightings for new users or friends.
+    // Also clean up any photoless legacy auto-seeded records while ALWAYS keeping any sighting that has a photo!
     list = list.filter((s) => {
+      if (KNOWN_SEED_IDS.has(s.id) && !s.photo) {
+        dismissed.add(s.id);
+        return false;
+      }
       if (isMilkweedAssassinBug(s) && !s.photo) {
-        if (hasMilkweedWithPhoto || s.id === "seed-milkweed-assassin-bug") {
-          dismissed.add("seed-milkweed-assassin-bug");
-          return false;
-        }
+        dismissed.add("seed-milkweed-assassin-bug");
+        return false;
       }
       return true;
     });
+
     if (list.length !== beforeLen) {
       saveDismissedSeeds(dismissed);
     }
-
-    const existingIds = new Set(list.map((r) => r.id));
-    const existingSpeciesWithPhoto = new Set(
-      list.filter((r) => Boolean(r.photo)).map(speciesIdentityKey).filter(Boolean)
-    );
-    const merged = [...list];
-
-    PRELOADED_SIGHTINGS.forEach((seed) => {
-      const seedKey = speciesIdentityKey(seed);
-      // Do not resurrect deleted starter records or photoless copies of species already saved with a photo
-      if (dismissed.has(seed.id)) return;
-      if (existingIds.has(seed.id)) return;
-      if (seedKey && existingSpeciesWithPhoto.has(seedKey)) return;
-      merged.push(normalizeSighting({ ...seed }));
-    });
-    return merged;
+    return list;
   }
 
   function normalizeSighting(s) {
@@ -4149,7 +4143,7 @@
         lastFittedOnce = false;
         renderAll();
         refreshBackupStats();
-        showToast("Backup Restored", `Loaded ${state.sightings.length} sightings (starter records preserved).`, "success");
+        showToast("Backup Restored", `Loaded ${state.sightings.length} sightings.`, "success");
       } catch {
         showToast("Invalid JSON Backup", "Expected a wildspot-backup.json array or export object.", "error");
       }
