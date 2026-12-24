@@ -904,6 +904,8 @@
     setConditionValue("alive");
     setAutoScoredBadge("hidden");
     setLookupStatus("");
+    $("manualRefGalleryWrap")?.classList.add("hidden");
+    if ($("manualRefGalleryWrap")) $("manualRefGalleryWrap").innerHTML = "";
     setPhotoPreview("");
     $("exifStatusMsg").classList.add("hidden");
     $("exifStatusMsg").textContent = "";
@@ -2915,87 +2917,479 @@
 
   let aiResultsRenderToken = 0;
   const refPhotoCache = new Map();
+  const refTaxonMetaCache = new Map();
+  const refGalleryCache = new Map();
+  let lightboxState = { items: [], index: 0 };
 
-  function openLightboxUrl(url, captionText) {
-    if (!url) return;
-    $("lightboxImg").src = url;
-    $("lightboxImg").alt = captionText || "Reference photo";
-    $("lightboxCaption").textContent = captionText || "";
+  const REF_VARIANT_TABS = [
+    { key: "all", label: "All" },
+    { key: "adult", label: "Adult", term: [1, 2] },
+    { key: "juvenile", label: "Juvenile", term: [1, 8] },
+    { key: "larva", label: "Larva / Caterpillar", term: [1, 6] },
+    { key: "pupa", label: "Pupa / Chrysalis", term: [1, 4] },
+    { key: "nymph", label: "Nymph", term: [1, 5] },
+    { key: "egg", label: "Egg", term: [1, 7], altTerm: [22, 30] },
+    { key: "male", label: "Male", term: [9, 11] },
+    { key: "female", label: "Female", term: [9, 10] },
+    { key: "signs", label: "Signs / Sheds", term: [22, "23,25,26,27,28,29,30,31,32,35"] },
+    { key: "morph", label: "Morph / Variant" }
+  ];
+
+  const SIGN_CONDITION_TO_TERM = {
+    feather: "23",
+    scat: "25",
+    tracks: "26",
+    remains: "27,28,35",
+    shed: "28",
+    eggs: "30,35",
+    antlers: "27",
+    fossil: "27",
+    other_sign: "23,25,26,27,28,29,30,31,32,35"
+  };
+
+  function renderLightboxCurrent() {
+    const { items, index } = lightboxState;
+    const item = items[index];
+    if (!item) return;
+    $("lightboxImg").src = item.fullUrl || item.url;
+    $("lightboxImg").alt = item.caption || "Reference photo";
+    $("lightboxCaption").textContent = item.caption || "";
+    const showNav = items.length > 1;
+    $("lightboxPrevBtn")?.classList.toggle("hidden", !showNav);
+    $("lightboxNextBtn")?.classList.toggle("hidden", !showNav);
+    const counter = $("lightboxCounter");
+    if (counter) {
+      if (showNav) {
+        counter.textContent = `${index + 1} / ${items.length}`;
+        counter.classList.remove("hidden");
+      } else {
+        counter.classList.add("hidden");
+      }
+    }
+  }
+
+  function stepLightbox(delta) {
+    const n = lightboxState.items.length;
+    if (n <= 1) return;
+    lightboxState.index = (lightboxState.index + delta + n) % n;
+    renderLightboxCurrent();
+  }
+
+  function openLightboxGallery(items, startIndex = 0) {
+    const valid = (Array.isArray(items) ? items : []).filter((it) => it && (it.fullUrl || it.url));
+    if (!valid.length) return;
+    lightboxState = {
+      items: valid,
+      index: Math.max(0, Math.min(valid.length - 1, Number(startIndex) || 0))
+    };
+    renderLightboxCurrent();
     openModal("lightboxModal");
   }
 
-  async function fetchOnlineReferencePhoto(candidate) {
-    const cacheKey = `${candidate.category || "sp"}|${(candidate.scientificName || "").toLowerCase()}|${(candidate.commonName || "").toLowerCase()}`;
-    if (refPhotoCache.has(cacheKey)) return refPhotoCache.get(cacheKey);
+  function openLightboxUrl(url, captionText) {
+    if (!url) return;
+    openLightboxGallery([{ url, fullUrl: url, caption: captionText || "" }], 0);
+  }
 
-    const tryInat = async (q) => {
-      if (!q || q.length < 2) return null;
-      try {
-        const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`);
-        if (!res.ok) return null;
-        const json = await res.json();
-        const t = json.results?.[0];
-        const url = t?.default_photo?.medium_url || t?.default_photo?.square_url || "";
-        return url ? { url, fullUrl: t.default_photo?.large_url || t.default_photo?.medium_url || url, source: "iNaturalist" } : null;
-      } catch {
-        return null;
-      }
-    };
+  function stripStageWordsFromQuery(raw) {
+    return String(raw || "")
+      .replace(/\b(caterpillars?|larvae?|larval|grubs?|maggots?|pupae?|pupa|chrysalis|chrysalides|cocoons?|nymphs?|adults?|juveniles?|immatures?|subadults?|chicks?|fledglings?|hatchlings?|tadpoles?|cubs?|pups?|kits?|calves?|foals?|females?|males?|hens?|roosters?|bulls?|cows?|eggs?|nests?|tracks?|footprints?|prints?|scats?|droppings?|sheds?|shed skin|molts?|exoskeleton|feathers?|furs?|shells?|bones?|skulls?|antlers?|horns?|fossils?|dark morph|light morph|rufous morph|melanistic|leucistic|albino|piebald|breeding plumage|non-breeding)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
 
-    const tryWiki = async (q) => {
-      if (!q || q.length < 2) return null;
-      const w = await fetchWikiSummary(q);
-      if (w?.thumbnail) {
-        return { url: w.thumbnail, fullUrl: w.thumbnail, source: "Wikipedia" };
-      }
-      return null;
-    };
+  function detectDesiredRefFilter(result, candidate, hintText = "", conditionHint = "") {
+    const blob = [
+      hintText,
+      conditionHint,
+      result?.traits?.lifeStageOrAge,
+      result?.traits?.morphOrPhase,
+      result?.traits?.sex,
+      result?.traits?.conditionOrSign,
+      candidate?.commonName,
+      candidate?.breedMorphDetail,
+      ...(Array.from(aiContext?.selectedTags || []))
+    ].filter(Boolean).join(" ").toLowerCase();
 
-    const commonClean = String(candidate.commonName || "").replace(/\([^)]*\)/g, "").trim();
-    const sciClean = String(candidate.scientificName || "").trim();
-    const sciParts = sciClean.split(/\s+/);
-    const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
-
-    let found = null;
-    // For domestic breeds, prefer Wikipedia by breed common name first so we get the actual breed photo
-    if (candidate.category === "breed" || candidate.origin === "domestic") {
-      found = await tryWiki(commonClean);
+    if (/\b(caterpillar|larva|larvae|larval|grub|maggot|wriggler)\b/.test(blob)) return "larva";
+    if (/\b(pupa|pupae|chrysalis|chrysalides|cocoon)\b/.test(blob)) return "pupa";
+    if (/\bnymph\b/.test(blob)) return "nymph";
+    if (/\b(tracks?|footprints?|scat|droppings?|shed|molt|exoskeleton|feather|fur|remains|bone|skull|antler|horn|fossil|shell)\b/.test(blob)) return "signs";
+    if (/\b(eggs?|nest)\b/.test(blob)) return "egg";
+    if (/\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|puppy|kitten|calf|foal|cub|young|seedling)\b/.test(blob)) return "juvenile";
+    if (candidate?.category === "breed" || candidate?.origin === "domestic" || /\b(morph|phase|melanistic|leucistic|albino|piebald|brindle|calico|tabby|breed|subspecies|breeding plumage|non-breeding)\b/.test(blob)) {
+      return "morph";
     }
-    if (!found && sciClean) found = await tryInat(sciClean);
-    if (!found && parentBinomial) found = await tryInat(parentBinomial);
-    if (!found && commonClean) found = await tryInat(commonClean);
-    if (!found && sciClean) found = await tryWiki(sciClean);
-    if (!found && parentBinomial) found = await tryWiki(parentBinomial);
-    if (!found && commonClean) found = await tryWiki(commonClean);
+    const hasMale = /\bmale\b/.test(blob) && !/\bfemale\b/.test(blob);
+    const hasFemale = /\bfemale\b/.test(blob) && !/\bnon-female\b/.test(blob);
+    if (hasFemale && !hasMale) return "female";
+    if (hasMale && !hasFemale) return "male";
+    if (/\badult\b/.test(blob)) return "adult";
+    return "all";
+  }
 
-    refPhotoCache.set(cacheKey, found);
-    return found;
+  function normalizeInatPhoto(p, label) {
+    if (!p) return null;
+    const raw = p.medium_url || p.url || p.square_url || "";
+    if (!raw) return null;
+    const med = raw.replace(/\/(square|small|thumb)\./, "/medium.");
+    const large = (p.large_url || raw).replace(/\/(square|small|medium|thumb)\./, "/large.");
+    return {
+      url: med,
+      fullUrl: large,
+      label: label || "iNaturalist",
+      source: "iNaturalist",
+      dedupeKey: p.id ? `inat-${p.id}` : med.split("?")[0]
+    };
+  }
+
+  async function resolveInatTaxonPhotos(candidate) {
+    const sciClean = String(candidate.scientificName || "").trim();
+    const commonClean = stripStageWordsFromQuery(String(candidate.commonName || "").replace(/\([^)]*\)/g, ""));
+    const key = `${candidate.inatId || ""}|${sciClean.toLowerCase()}|${commonClean.toLowerCase()}`;
+    if (refTaxonMetaCache.has(key)) return refTaxonMetaCache.get(key);
+
+    let taxon = null;
+    try {
+      if (candidate.inatId) {
+        const res = await fetch(`https://api.inaturalist.org/v1/taxa/${encodeURIComponent(candidate.inatId)}`);
+        if (res.ok) taxon = (await res.json())?.results?.[0] || null;
+      }
+      const queries = [];
+      if (sciClean) queries.push(sciClean);
+      const sciParts = sciClean.split(/\s+/);
+      if (sciParts.length >= 3) queries.push(`${sciParts[0]} ${sciParts[1]}`);
+      if (commonClean) queries.push(commonClean);
+
+      for (const q of queries) {
+        if (taxon) break;
+        if (!q || q.length < 2) continue;
+        const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`);
+        if (res.ok) {
+          taxon = (await res.json())?.results?.[0] || null;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    let photos = [];
+    if (taxon) {
+      if (Array.isArray(taxon.taxon_photos)) {
+        taxon.taxon_photos.forEach((tp) => {
+          const item = normalizeInatPhoto(tp?.photo, "Curated · iNat");
+          if (item) photos.push(item);
+        });
+      } else if (taxon.default_photo) {
+        const item = normalizeInatPhoto(taxon.default_photo, "Curated · iNat");
+        if (item) photos.push(item);
+      }
+    }
+
+    const meta = { inatId: taxon?.id || candidate.inatId || null, name: taxon?.preferred_common_name || commonClean, sciName: taxon?.name || sciClean, taxonPhotos: photos };
+    refTaxonMetaCache.set(key, meta);
+    return meta;
+  }
+
+  async function fetchWikimediaVariantPhotos(query, label = "Wikimedia", page = 1) {
+    const clean = String(query || "").trim();
+    if (!clean || clean.length < 2) return [];
+    const offset = Math.max(0, (page - 1) * 10);
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsroffset=${offset}&gsrsearch=${encodeURIComponent(clean)}&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=500&format=json&origin=*`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const pages = Object.values(json?.query?.pages || {});
+      return pages
+        .map((pg) => {
+          const ii = pg?.imageinfo?.[0];
+          if (!ii || !/^image\/(jpeg|png|webp)$/i.test(ii.mime || "")) return null;
+          if ((ii.width || 0) < 250 || (ii.height || 0) < 180) return null;
+          if (/map|range|distribution|chart|diagram|logo|icon|flag|coat_of_arms/i.test(pg.title || "")) return null;
+          const thumb = ii.thumburl || ii.url;
+          const full = ii.url || thumb;
+          return {
+            url: thumb,
+            fullUrl: full,
+            label,
+            source: "Wikimedia",
+            dedupeKey: `wm-${pg.pageid}`
+          };
+        })
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  function dedupeRefPhotos(list) {
+    const seen = new Set();
+    const out = [];
+    (list || []).forEach((p) => {
+      if (!p || !p.url) return;
+      const k = p.dedupeKey || p.url.split("?")[0];
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(p);
+      }
+    });
+    return out;
+  }
+
+  async function fetchCandidatePhotoGallery(candidate, filterKey = "all", { hintText = "", conditionHint = "", page = 1 } = {}) {
+    const tabMeta = REF_VARIANT_TABS.find((t) => t.key === filterKey) || REF_VARIANT_TABS[0];
+    const cacheKey = `${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${filterKey}|${conditionHint}|${page}|${hintText.slice(0, 40).toLowerCase()}`;
+    if (refGalleryCache.has(cacheKey)) return refGalleryCache.get(cacheKey);
+
+    const taxMeta = await resolveInatTaxonPhotos(candidate);
+    const baseName = stripStageWordsFromQuery(String(candidate.commonName || "").replace(/\([^)]*\)/g, "")) || taxMeta.sciName || candidate.scientificName;
+    const sciParts = String(taxMeta.sciName || candidate.scientificName || "").trim().split(/\s+/);
+    const parentBinomial = sciParts.length >= 2 ? `${sciParts[0]} ${sciParts[1]}` : "";
+    let collected = [];
+    let note = "";
+
+    const fetchInatObs = async (termPair, labelText) => {
+      if (!taxMeta.inatId) return [];
+      let url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxMeta.inatId)}&photos=true&quality_grade=research&order_by=votes&per_page=10&page=${page}`;
+      if (termPair) {
+        url += `&term_id=${encodeURIComponent(termPair[0])}&term_value_id=${encodeURIComponent(termPair[1])}`;
+      }
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const json = await res.json();
+        const rows = [];
+        (json.results || []).forEach((obs) => {
+          const p = obs.photos?.[0];
+          const item = normalizeInatPhoto(p, labelText);
+          if (item) {
+            item.captionSuffix = obs.place_guess ? ` • ${obs.place_guess}` : "";
+            rows.push(item);
+          }
+        });
+        return rows;
+      } catch {
+        return [];
+      }
+    };
+
+    if (filterKey === "all") {
+      const obsPhotos = await fetchInatObs(null, "iNaturalist");
+      collected = dedupeRefPhotos([...(page === 1 ? taxMeta.taxonPhotos : []), ...obsPhotos]);
+      if (collected.length < 4) {
+        const wm = await fetchWikimediaVariantPhotos(`${baseName} ${parentBinomial}`.trim(), "Wikimedia", page);
+        collected = dedupeRefPhotos([...collected, ...wm]);
+      }
+    } else if (filterKey === "morph") {
+      const extraTokens = [candidate.category === "breed" ? "" : "", hintText, candidate.breedMorphDetail]
+        .join(" ")
+        .replace(/selected traits:/gi, "")
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !/^(the|and|with|for|from|this|that|looks?|like)$/i.test(w))
+        .slice(0, 4)
+        .join(" ");
+      const q = `${baseName} ${extraTokens}`.trim();
+      const wm = await fetchWikimediaVariantPhotos(q, "Morph / Variant", page);
+      collected = dedupeRefPhotos(wm);
+      if (collected.length < 4 && parentBinomial) {
+        const wm2 = await fetchWikimediaVariantPhotos(`${parentBinomial} morph variant`, "Morph / Variant", page);
+        collected = dedupeRefPhotos([...collected, ...wm2]);
+      }
+      if (!collected.length && page === 1) {
+        const obs = await fetchInatObs(null, "iNaturalist");
+        collected = dedupeRefPhotos([...taxMeta.taxonPhotos, ...obs]);
+        note = "No morph-specific Wikimedia photos found — showing varied species photos.";
+      }
+    } else {
+      let termPair = tabMeta.term;
+      if (filterKey === "signs" && conditionHint && SIGN_CONDITION_TO_TERM[conditionHint]) {
+        termPair = [22, SIGN_CONDITION_TO_TERM[conditionHint]];
+      }
+      const labelShort = tabMeta.label.split("/")[0].trim();
+      let obs = await fetchInatObs(termPair, `${labelShort} · iNat`);
+      if (!obs.length && tabMeta.altTerm) {
+        obs = await fetchInatObs(tabMeta.altTerm, `${labelShort} · iNat`);
+      }
+      collected = dedupeRefPhotos(obs);
+
+      // Supplement or fallback via Wikimedia Commons so caterpillars/juveniles/morphs always have rich photos!
+      if (collected.length < 4) {
+        const wmWord = filterKey === "larva" ? "caterpillar larva"
+          : (filterKey === "pupa" ? "chrysalis pupa"
+          : (filterKey === "signs" ? (conditionHint && conditionHint !== "alive" ? conditionHint : "track feather shed")
+          : labelShort));
+        const wm = await fetchWikimediaVariantPhotos(`${baseName} ${wmWord}`.trim(), `${labelShort} · Wiki`, page);
+        collected = dedupeRefPhotos([...collected, ...wm]);
+      }
+
+      if (!collected.length && page === 1) {
+        const fallbackObs = await fetchInatObs(null, "General · iNat");
+        collected = dedupeRefPhotos([...taxMeta.taxonPhotos, ...fallbackObs]);
+        note = `No photos tagged as "${tabMeta.label}" yet — showing general photos instead.`;
+      }
+    }
+
+    const result = {
+      photos: collected,
+      note,
+      hasMore: collected.length >= 6 && page < 4
+    };
+    refGalleryCache.set(cacheKey, result);
+    return result;
+  }
+
+  function mountReferenceGallery(containerEl, candidate, {
+    defaultFilter = "all",
+    matchedFilter = "",
+    hintText = "",
+    conditionHint = "",
+    onMainPhoto = null
+  } = {}) {
+    if (!containerEl || !candidate) return;
+    let activeFilter = defaultFilter || "all";
+    let currentPage = 1;
+    let loadedPhotos = [];
+    let reqSeq = 0;
+
+    const captionBase = `${candidate.commonName || ""}${candidate.scientificName ? ` (${candidate.scientificName})` : ""}`;
+
+    containerEl.innerHTML = `
+      <div class="ref-gallery-box">
+        <div class="ref-gallery-tabs" role="tablist" aria-label="Reference photo variants">
+          ${REF_VARIANT_TABS.map((t) => {
+            const isMatch = matchedFilter && t.key === matchedFilter && matchedFilter !== "all";
+            const isAct = t.key === activeFilter;
+            return `<button type="button" class="ref-tab-btn ${isMatch ? "matched" : ""} ${isAct ? "active" : ""}" data-ref-tab="${t.key}" title="${isMatch ? "Auto-matched to predicted/searched variant" : `Show ${t.label} photos`}">${isMatch ? "★ " : ""}${escapeHtml(t.label)}</button>`;
+          }).join("")}
+        </div>
+        <div class="ref-gallery-status" data-ref-status>Loading reference photos...</div>
+        <div class="ref-gallery-strip" data-ref-strip>
+          <div class="ref-loading-skel"></div>
+          <div class="ref-loading-skel"></div>
+          <div class="ref-loading-skel"></div>
+          <div class="ref-loading-skel"></div>
+        </div>
+      </div>
+    `;
+
+    const statusEl = containerEl.querySelector("[data-ref-status]");
+    const stripEl = containerEl.querySelector("[data-ref-strip]");
+
+    const renderStrip = (hasMore, note) => {
+      const tabLabel = (REF_VARIANT_TABS.find((t) => t.key === activeFilter)?.label) || "All";
+      if (!loadedPhotos.length) {
+        statusEl.textContent = note || `No "${tabLabel}" photos found — try another tab.`;
+        stripEl.innerHTML = `<div style="font-size:0.75rem;color:var(--text-muted);padding:0.5rem;">Try switching to <strong>All</strong> or <strong>Morph / Variant</strong>.</div>`;
+        return;
+      }
+      statusEl.textContent = note
+        ? `${note} (${loadedPhotos.length} photos — click any to zoom & browse)`
+        : `${loadedPhotos.length} ${tabLabel} photo${loadedPhotos.length === 1 ? "" : "s"} — click any to zoom & flip through`;
+
+      const galleryItems = loadedPhotos.map((p) => ({
+        url: p.url,
+        fullUrl: p.fullUrl || p.url,
+        caption: `${captionBase} — ${p.label}${p.captionSuffix || ""}`
+      }));
+
+      stripEl.innerHTML = loadedPhotos.map((p, i) => `
+        <button type="button" class="ref-photo-tile" data-ref-tile-idx="${i}" title="Click to zoom (${escapeHtml(p.label)})">
+          <img src="${escapeHtml(p.url)}" alt="${escapeHtml(captionBase)} ${escapeHtml(p.label)}" loading="lazy" />
+          <span class="ref-photo-tile-tag">${escapeHtml(p.label)}</span>
+        </button>
+      `).join("") + (hasMore ? `
+        <button type="button" class="ref-more-btn" data-ref-load-more title="Load more reference photos">
+          <span style="font-size:1.1rem;line-height:1;">+</span>
+          <span>More</span>
+        </button>
+      ` : "");
+
+      stripEl.querySelectorAll("[data-ref-tile-idx]").forEach((tile) => {
+        tile.addEventListener("click", () => {
+          openLightboxGallery(galleryItems, Number(tile.dataset.refTileIdx));
+        });
+      });
+
+      const moreBtn = stripEl.querySelector("[data-ref-load-more]");
+      if (moreBtn) {
+        moreBtn.addEventListener("click", () => load(activeFilter, currentPage + 1, true));
+      }
+    };
+
+    const load = async (filterKey, page, append) => {
+      const seq = ++reqSeq;
+      activeFilter = filterKey;
+      currentPage = page;
+
+      containerEl.querySelectorAll("[data-ref-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.refTab === activeFilter);
+      });
+
+      if (!append) {
+        loadedPhotos = [];
+        statusEl.textContent = `Loading ${REF_VARIANT_TABS.find((t) => t.key === activeFilter)?.label || ""} photos...`;
+        stripEl.innerHTML = `<div class="ref-loading-skel"></div><div class="ref-loading-skel"></div><div class="ref-loading-skel"></div><div class="ref-loading-skel"></div>`;
+      } else {
+        statusEl.textContent = "Loading more photos...";
+      }
+
+      const res = await fetchCandidatePhotoGallery(candidate, filterKey, { hintText, conditionHint, page });
+      if (seq !== reqSeq) return;
+
+      loadedPhotos = append ? dedupeRefPhotos([...loadedPhotos, ...res.photos]) : res.photos;
+      if (!append && loadedPhotos[0] && typeof onMainPhoto === "function") {
+        onMainPhoto(loadedPhotos[0]);
+      }
+      renderStrip(res.hasMore, res.note);
+    };
+
+    containerEl.querySelectorAll("[data-ref-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => load(btn.dataset.refTab, 1, false));
+    });
+
+    load(activeFilter, 1, false);
+  }
+
+  async function fetchOnlineReferencePhoto(candidate) {
+    const res = await fetchCandidatePhotoGallery(candidate, "all", { page: 1 });
+    return res.photos?.[0] || null;
   }
 
   function enrichAiCandidatePhotos(candidates, token) {
+    // Hydrate top cards with their full multi-photo variant galleries immediately;
+    // remaining cards also load smoothly in parallel so every species shows many photos!
+    const hintText = $("aiHintInput")?.value.trim() || "";
+    const result = aiContext.lastResult;
+
     candidates.forEach((c, idx) => {
-      const hasHttpPhoto = typeof c.thumb === "string" && /^https?:\/\//i.test(c.thumb);
-      if (hasHttpPhoto) return;
+      const galleryEl = document.querySelector(`[data-ref-gallery-idx="${idx}"]`);
+      if (!galleryEl) return;
+      if (token !== aiResultsRenderToken) return;
 
-      const img = document.querySelector(`[data-ref-img-idx="${idx}"]`);
-      const tag = document.querySelector(`[data-ref-tag-idx="${idx}"]`);
-      if (img) img.classList.add("loading");
+      const matchedFilter = detectDesiredRefFilter(result, c, hintText, result?.traits?.conditionOrSign || "");
 
-      fetchOnlineReferencePhoto(c).then((res) => {
-        if (token !== aiResultsRenderToken) return;
-        const curImg = document.querySelector(`[data-ref-img-idx="${idx}"]`);
-        const curTag = document.querySelector(`[data-ref-tag-idx="${idx}"]`);
-        if (curImg) curImg.classList.remove("loading");
-        if (res && res.url && curImg) {
-          c.thumb = res.url;
-          c.fullThumb = res.fullUrl || res.url;
-          c.refSource = res.source;
-          curImg.src = res.url;
-          curImg.title = `Reference photo (${res.source}) — click to zoom`;
-          curImg.dataset.fullUrl = res.fullUrl || res.url;
-          if (curTag) {
-            curTag.textContent = res.source;
-            curTag.classList.remove("hidden");
+      mountReferenceGallery(galleryEl, c, {
+        defaultFilter: matchedFilter,
+        matchedFilter,
+        hintText: `${hintText} ${result?.traits?.morphOrPhase || ""}`.trim(),
+        conditionHint: result?.traits?.conditionOrSign || "",
+        onMainPhoto: (firstPhoto) => {
+          if (token !== aiResultsRenderToken) return;
+          const curImg = document.querySelector(`[data-ref-img-idx="${idx}"]`);
+          const curTag = document.querySelector(`[data-ref-tag-idx="${idx}"]`);
+          if (firstPhoto && firstPhoto.url && curImg) {
+            c.thumb = firstPhoto.url;
+            c.fullThumb = firstPhoto.fullUrl || firstPhoto.url;
+            c.refSource = firstPhoto.label || firstPhoto.source;
+            curImg.src = firstPhoto.url;
+            curImg.dataset.fullUrl = firstPhoto.fullUrl || firstPhoto.url;
+            curImg.classList.remove("loading");
+            if (curTag) {
+              curTag.textContent = firstPhoto.label || firstPhoto.source;
+              curTag.classList.remove("hidden");
+            }
           }
         }
       });
@@ -3177,6 +3571,8 @@
 
           ${c.breedMorphDetail ? `<div class="ai-cand-detail">${escapeHtml(c.breedMorphDetail)}</div>` : ""}
           ${c.reasoning ? `<div class="ai-cand-reason">${escapeHtml(c.reasoning)}</div>` : ""}
+
+          <div data-ref-gallery-idx="${idx}"></div>
 
           <div class="ai-cand-footer">
             <div class="ai-cand-badges">
@@ -3412,25 +3808,35 @@
 
     let inatMatches = [];
     try {
-      const url = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&rank=species,subspecies&per_page=10&is_active=true`;
-      const res = await fetch(url, { signal: aiAbortController.signal });
-      if (res.ok) {
-        const json = await res.json();
-        const results = Array.isArray(json.results) ? json.results : [];
-        inatMatches = results.map((t) => {
-          const tax = extractTaxonomyFromInat(t);
-          return {
-            ...tax,
-            inatId: t.id,
-            thumb: t.default_photo?.medium_url || t.default_photo?.square_url || "",
-            fullThumb: t.default_photo?.large_url || t.default_photo?.medium_url || t.default_photo?.square_url || "",
-            refSource: t.default_photo ? "iNaturalist" : "",
-            category: t.rank === "subspecies" ? "subspecies" : "species",
-            reasoning: "Live match from iNaturalist global described taxa.",
-            breedMorphDetail: aiContext.selectedTags.size ? `Selected traits: ${Array.from(aiContext.selectedTags).join(", ")}` : "",
-            source: "inat"
-          };
-        });
+      const strippedQuery = stripStageWordsFromQuery(query);
+      const searchQueries = strippedQuery && strippedQuery.toLowerCase() !== query.toLowerCase()
+        ? [strippedQuery, query]
+        : [query];
+
+      for (const sq of searchQueries) {
+        const url = `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(sq)}&rank=species,subspecies&per_page=8&is_active=true`;
+        const res = await fetch(url, { signal: aiAbortController.signal });
+        if (res.ok) {
+          const json = await res.json();
+          const results = Array.isArray(json.results) ? json.results : [];
+          if (results.length) {
+            inatMatches = results.map((t) => {
+              const tax = extractTaxonomyFromInat(t);
+              return {
+                ...tax,
+                inatId: t.id,
+                thumb: t.default_photo?.medium_url || t.default_photo?.square_url || "",
+                fullThumb: t.default_photo?.large_url || t.default_photo?.medium_url || t.default_photo?.square_url || "",
+                refSource: t.default_photo ? "iNaturalist" : "",
+                category: t.rank === "subspecies" ? "subspecies" : "species",
+                reasoning: "Live match from iNaturalist global described taxa.",
+                breedMorphDetail: aiContext.selectedTags.size ? `Selected traits: ${Array.from(aiContext.selectedTags).join(", ")}` : "",
+                source: "inat"
+              };
+            });
+            break;
+          }
+        }
       }
     } catch (err) {
       if (err.name === "AbortError") {
@@ -3535,10 +3941,11 @@
   function openLightbox(sightingId) {
     const s = state.sightings.find((item) => item.id === sightingId);
     if (!s || !s.photo) return;
-    $("lightboxImg").src = s.photo;
-    $("lightboxImg").alt = s.commonName;
-    $("lightboxCaption").textContent = `${s.commonName} (${s.scientificName || "unknown"}) — ${s.location} • ${formatDisplayDate(s.datetime)}`;
-    openModal("lightboxModal");
+    openLightboxGallery([{
+      url: s.photo,
+      fullUrl: s.photo,
+      caption: `${s.commonName} (${s.scientificName || "unknown"}) — ${s.location} • ${formatDisplayDate(s.datetime)}`
+    }], 0);
   }
 
   const ENCYC_CACHE_KEY = "wildspot_encyclopedia_cache_v1";
@@ -4548,6 +4955,31 @@
     // Smart AI Identification modal events
     $("openAiIdBtn").addEventListener("click", () => openAiModal({ sourceMode: "standalone" }));
     $("openAiFromLogBtn").addEventListener("click", openAiModalFromLogForm);
+    $("toggleManualRefBtn")?.addEventListener("click", () => {
+      const wrap = $("manualRefGalleryWrap");
+      if (!wrap) return;
+      const opening = wrap.classList.contains("hidden");
+      if (!opening) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      const commonName = $("inputCommonName").value.trim();
+      const scientificName = $("inputScientificName").value.trim();
+      if (!commonName && !scientificName) {
+        showToast("Enter a Species First", "Type a common or scientific name (e.g. Monarch caterpillar) to browse reference photos.", "warn");
+        $("inputCommonName").focus();
+        return;
+      }
+      wrap.classList.remove("hidden");
+      const cond = $("inputCondition").value || "alive";
+      const matched = detectDesiredRefFilter(null, { commonName, scientificName }, commonName, cond);
+      mountReferenceGallery(wrap, { commonName, scientificName }, {
+        defaultFilter: matched,
+        matchedFilter: matched,
+        hintText: commonName,
+        conditionHint: cond
+      });
+    });
     $("toggleAiSettingsBtn").addEventListener("click", () => {
       const panel = $("aiSettingsPanel");
       const hidden = panel.classList.toggle("hidden");
@@ -4616,14 +5048,20 @@
       });
     });
 
-    // Lightbox close
+    // Lightbox close & gallery navigation
     $("lightboxCloseBtn").addEventListener("click", () => closeModal("lightboxModal"));
+    $("lightboxPrevBtn")?.addEventListener("click", () => stepLightbox(-1));
+    $("lightboxNextBtn")?.addEventListener("click", () => stepLightbox(1));
     $("lightboxModal").addEventListener("click", (e) => {
       if (e.target === $("lightboxModal")) closeModal("lightboxModal");
     });
 
-    // Global Escape key
+    // Global Escape & Lightbox Arrow keys
     document.addEventListener("keydown", (e) => {
+      if (!$("lightboxModal").classList.contains("hidden")) {
+        if (e.key === "ArrowLeft") { stepLightbox(-1); return; }
+        if (e.key === "ArrowRight") { stepLightbox(1); return; }
+      }
       if (e.key !== "Escape") return;
       if (!$("lightboxModal").classList.contains("hidden")) closeModal("lightboxModal");
       else if (!$("challengeModal").classList.contains("hidden")) closeModal("challengeModal");
