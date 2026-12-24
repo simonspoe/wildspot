@@ -81,49 +81,8 @@ window.WILDSPOT_DATA = (() => {
     return makeSpeciesIcon("🧬", "#4c1420", "#14141b", "TAXON");
   }
 
-  // Required Pre-Loaded Sightings (always merged so they never disappear)
-  const PRELOADED_SIGHTINGS = [
-    {
-      id: "seed-red-shouldered-hawk",
-      commonName: "Florida Red-shouldered Hawk",
-      scientificName: "Buteo lineatus extimus",
-      kingdom: "Animalia",
-      phylum: "Chordata",
-      taxClass: "Aves",
-      order: "Accipitriformes",
-      group: "Birds",
-      family: "Accipitridae",
-      genus: "Buteo",
-      location: "Lynn Haven, FL, USA",
-      datetime: "2026-04-12T08:40",
-      notes: "Subspecies endemic to peninsular and panhandle Florida; spotted perched along a pine-cypress edge calling repeatedly.",
-      origin: "wild",
-      condition: "alive",
-      conservation: "LC",
-      status: "native",
-      photo: ""
-    },
-    {
-      id: "seed-milkweed-assassin-bug",
-      commonName: "Milkweed Assassin Bug",
-      scientificName: "Zelus longipes",
-      kingdom: "Animalia",
-      phylum: "Arthropoda",
-      taxClass: "Insecta",
-      order: "Hemiptera",
-      group: "Insects",
-      family: "Reduviidae",
-      genus: "Zelus",
-      location: "Lynn Haven, FL, USA",
-      datetime: "2026-04-15T14:15",
-      notes: "Bright orange-and-black ambush predator resting on garden foliage near milkweed stems.",
-      origin: "wild",
-      condition: "alive",
-      conservation: "LC",
-      status: "native",
-      photo: ""
-    }
-  ];
+  // No default preloaded sightings — every new user/friend starts with a clean empty life list.
+  const PRELOADED_SIGHTINGS = [];
 
   // Fast Local Quick-Search DB (11 required Florida Panhandle species)
   const LOCAL_SPECIES_DB = [
