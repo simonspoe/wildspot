@@ -1718,6 +1718,15 @@ details[open] > .form-details-summary {
   margin-bottom: 0.55rem;
 }
 
+@media (max-width: 768px) {
+  /* Disable heavy GPU backdrop blur on mobile so returning from camera/photo picker never flashes black! */
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(0, 0, 0, 0.86);
+  }
+}
+
 @media (max-width: 600px) {
   .modal-backdrop {
     padding: 0.45rem;
