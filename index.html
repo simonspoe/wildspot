@@ -165,6 +165,10 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
         <span>Dashboard</span>
       </button>
+      <button type="button" id="tabAroundBtn" class="page-tab" data-page-tab="around">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        <span>Around You</span>
+      </button>
       <button type="button" id="tabEncyclopediaBtn" class="page-tab" data-page-tab="encyclopedia">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         <span>Encyclopedia</span>
@@ -792,6 +796,121 @@
       </div>
     </section>
 
+    <!-- ==================== PAGE VIEW: Right Now Around You (Season + Time + Location + Weather) ==================== -->
+    <section id="aroundView" class="page-view hidden" aria-label="Wildlife common around you right now">
+      <div class="panel" style="padding:1rem 1.15rem;margin-bottom:0.9rem;">
+        <div class="panel-header" style="padding:0 0 0.75rem 0;border-bottom:1px solid var(--border);margin-bottom:0.75rem;">
+          <div class="panel-title-group">
+            <h2 class="panel-title">Common Life Around You Right Now</h2>
+            <span class="mono-pill" id="aroundCountBadge">0</span>
+            <span class="map-free-note" style="color:var(--emerald);">Live Open-Meteo Weather + iNaturalist Seasonal Data</span>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" id="aroundUseGpsBtn" class="btn-secondary btn-sm">Use My GPS</button>
+            <button type="button" id="aroundRefreshBtn" class="btn-primary btn-sm">Refresh Forecast</button>
+          </div>
+        </div>
+
+        <!-- Live Conditions Banner -->
+        <div id="aroundConditionsCard" class="around-conditions-card">
+          <div class="around-weather-main">
+            <div class="around-weather-icon" id="aroundWeatherIcon">&#9925;</div>
+            <div>
+              <div class="around-weather-title" id="aroundWeatherTitle">Loading local weather &amp; season...</div>
+              <div class="around-weather-sub" id="aroundWeatherSub">Checking temperature, precipitation, humidity, wind, and daylight phase.</div>
+            </div>
+          </div>
+          <div class="around-weather-pills" id="aroundWeatherPills"></div>
+        </div>
+
+        <!-- Interactive Location / Season / Time / Weather Controls -->
+        <div class="around-controls-grid">
+          <div class="form-field" style="margin:0;">
+            <label for="aroundLocationInput">Location (City or Lat, Lng)</label>
+            <div style="display:flex;gap:0.35rem;">
+              <input type="text" id="aroundLocationInput" class="toolbar-input" style="flex:1;min-width:0;" placeholder="e.g. Lynn Haven, FL, USA" />
+              <button type="button" id="aroundApplyLocBtn" class="btn-secondary btn-sm">Go</button>
+            </div>
+          </div>
+          <div class="form-field" style="margin:0;">
+            <label for="aroundMonthSelect">Time of Year</label>
+            <select id="aroundMonthSelect" class="toolbar-select" style="width:100%;">
+              <option value="auto">Current Month (Auto)</option>
+              <option value="1">January</option>
+              <option value="2">February</option>
+              <option value="3">March</option>
+              <option value="4">April</option>
+              <option value="5">May</option>
+              <option value="6">June</option>
+              <option value="7">July</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+          </div>
+          <div class="form-field" style="margin:0;">
+            <label for="aroundTimeSelect">Time of Day</label>
+            <select id="aroundTimeSelect" class="toolbar-select" style="width:100%;">
+              <option value="auto">Right Now (Auto)</option>
+              <option value="dawn">Dawn (5–8 AM)</option>
+              <option value="day">Daytime (8 AM–5 PM)</option>
+              <option value="dusk">Dusk (5–8 PM)</option>
+              <option value="night">Night (8 PM–5 AM)</option>
+            </select>
+          </div>
+          <div class="form-field" style="margin:0;">
+            <label for="aroundWeatherSelect">Weather</label>
+            <select id="aroundWeatherSelect" class="toolbar-select" style="width:100%;">
+              <option value="auto">Live Weather (Auto)</option>
+              <option value="sunny">Sunny / Clear</option>
+              <option value="cloudy">Cloudy / Mild</option>
+              <option value="rain">Rainy / Wet</option>
+              <option value="humid">Warm &amp; Humid</option>
+              <option value="cold">Cold / Chilly</option>
+            </select>
+          </div>
+          <div class="form-field" style="margin:0;">
+            <label for="aroundGroupSelect">Group</label>
+            <select id="aroundGroupSelect" class="toolbar-select" style="width:100%;">
+              <option value="all">All Life</option>
+              <option value="Aves">Birds</option>
+              <option value="Mammalia">Mammals</option>
+              <option value="Reptilia">Reptiles</option>
+              <option value="Amphibia">Amphibians</option>
+              <option value="Insecta">Insects</option>
+              <option value="Arachnida">Arachnids</option>
+              <option value="Actinopterygii">Fishes</option>
+              <option value="Plantae">Plants</option>
+              <option value="Fungi">Fungi &amp; Mushrooms</option>
+              <option value="Mollusca">Mollusks &amp; Shells</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="feed-section-tabs" id="aroundScopeTabs" style="margin-top:0.75rem;" role="tablist" aria-label="Filter nearby wildlife">
+          <button type="button" class="section-tab active" data-around-scope="all">
+            <span>All Common Nearby</span>
+            <span class="section-tab-count" id="aroundTabAllCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-around-scope="peak">
+            <span class="sec-dot sec-dot-living"></span>
+            <span>Peak Activity Now</span>
+            <span class="section-tab-count" id="aroundTabPeakCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-around-scope="unseen">
+            <span style="color:#fcd34d;">&#10022;</span>
+            <span>Not Seen By You</span>
+            <span class="section-tab-count" id="aroundTabUnseenCount">0</span>
+          </button>
+        </div>
+
+        <div id="aroundStatusBanner" class="lookup-status hidden" style="margin-top:0.6rem;" role="status"></div>
+        <div id="aroundGridContainer" style="margin-top:0.85rem;"></div>
+      </div>
+    </section>
+
     <!-- ==================== PAGE VIEW: Collective Sightings (All App Users) ==================== -->
     <section id="collectiveView" class="page-view hidden" aria-label="Collective species sightings across WildSpot">
       <div class="panel" style="padding:1rem 1.15rem;margin-bottom:0.9rem;">
@@ -935,6 +1054,53 @@
 
       <form id="sightingForm" class="modal-body" novalidate>
         <input type="hidden" id="editingSightingId" />
+
+        <!-- Photo, Video, Sound & Smart AI ID (Pinned at Top!) -->
+        <div class="form-section" style="border-color:rgba(165,28,48,0.35);background:rgba(165,28,48,0.04);">
+          <div class="photo-section-header">
+            <div class="fieldset-title" style="margin:0;">Photo, Video, Sound &amp; Smart AI ID</div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button type="button" id="pasteLogPhotoBtn" class="btn-secondary btn-sm" title="Paste an image or screenshot from clipboard (or press Ctrl+V)">Paste Photo</button>
+              <button type="button" id="openAiFromLogBtn" class="btn-ai-inline">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                <span>Smart AI Identify</span>
+              </button>
+            </div>
+          </div>
+          <div class="photo-upload-row" style="margin-top:0.6rem;">
+            <label class="photo-dropzone" id="logPhotoDropzone" for="inputPhotoFile">
+              <input type="file" id="inputPhotoFile" accept="image/*,video/*" class="sr-only" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              <span>Upload, drop, or paste (<code class="mono-inline">Ctrl+V</code>) a photo or video (up to 25 MB)</span>
+            </label>
+            <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+              <img id="photoPreviewImg" src="" alt="Sighting preview" />
+              <video id="photoPreviewVideo" class="hidden" controls playsinline muted preload="metadata"></video>
+              <span id="photoPreviewVideoTag" class="video-preview-tag hidden">&#9654; VIDEO</span>
+              <button type="button" id="removePhotoBtn" class="photo-remove-btn" title="Remove photo or video">&times;</button>
+            </div>
+          </div>
+          <div id="exifStatusMsg" class="exif-status hidden" role="status"></div>
+
+          <!-- Optional Sound / Call Sign Recording -->
+          <div class="sound-attach-bar" id="logSoundBar">
+            <div class="sound-attach-left">
+              <button type="button" id="logRecordSoundBtn" class="btn-secondary btn-sm sound-rec-btn">
+                <span class="rec-dot" aria-hidden="true"></span>
+                <span id="logRecordSoundLabel">Record Sound</span>
+              </button>
+              <label class="btn-secondary btn-sm sound-rec-btn" for="logAudioFileInput">
+                <span>Upload Audio</span>
+                <input type="file" id="logAudioFileInput" accept="audio/*" class="sr-only" />
+              </label>
+              <span id="logSoundTimer" class="mono-pill hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.45);">0:00</span>
+            </div>
+            <div id="logAudioPreviewWrap" class="sound-preview-wrap hidden">
+              <audio id="logAudioPreview" controls preload="metadata"></audio>
+              <button type="button" id="removeLogAudioBtn" class="btn-ghost btn-sm" style="color:#fda4af;" title="Remove audio">&times;</button>
+            </div>
+          </div>
+        </div>
 
         <!-- Species Identity -->
         <div class="form-row form-row-2">
@@ -1113,53 +1279,6 @@
             </div>
           </div>
         </details>
-
-        <!-- Photo Upload & EXIF Auto-Fill -->
-        <div class="form-section">
-          <div class="photo-section-header">
-            <div class="fieldset-title" style="margin:0;">Photo &amp; EXIF Metadata Auto-Fill</div>
-            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-              <button type="button" id="pasteLogPhotoBtn" class="btn-secondary btn-sm" title="Paste an image or screenshot from clipboard (or press Ctrl+V)">Paste Photo</button>
-              <button type="button" id="openAiFromLogBtn" class="btn-ai-inline">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-                <span>Smart AI Identify</span>
-              </button>
-            </div>
-          </div>
-          <div class="photo-upload-row" style="margin-top:0.6rem;">
-            <label class="photo-dropzone" id="logPhotoDropzone" for="inputPhotoFile">
-              <input type="file" id="inputPhotoFile" accept="image/*,video/*" class="sr-only" />
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-              <span>Upload, drop, or paste (<code class="mono-inline">Ctrl+V</code>) a photo or video (up to 25 MB)</span>
-            </label>
-            <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
-              <img id="photoPreviewImg" src="" alt="Sighting preview" />
-              <video id="photoPreviewVideo" class="hidden" controls playsinline muted preload="metadata"></video>
-              <span id="photoPreviewVideoTag" class="video-preview-tag hidden">&#9654; VIDEO</span>
-              <button type="button" id="removePhotoBtn" class="photo-remove-btn" title="Remove photo or video">&times;</button>
-            </div>
-          </div>
-          <div id="exifStatusMsg" class="exif-status hidden" role="status"></div>
-
-          <!-- Optional Sound / Call Sign Recording -->
-          <div class="sound-attach-bar" id="logSoundBar">
-            <div class="sound-attach-left">
-              <button type="button" id="logRecordSoundBtn" class="btn-secondary btn-sm sound-rec-btn">
-                <span class="rec-dot" aria-hidden="true"></span>
-                <span id="logRecordSoundLabel">Record Sound</span>
-              </button>
-              <label class="btn-secondary btn-sm sound-rec-btn" for="logAudioFileInput">
-                <span>Upload Audio</span>
-                <input type="file" id="logAudioFileInput" accept="audio/*" class="sr-only" />
-              </label>
-              <span id="logSoundTimer" class="mono-pill hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.45);">0:00</span>
-            </div>
-            <div id="logAudioPreviewWrap" class="sound-preview-wrap hidden">
-              <audio id="logAudioPreview" controls preload="metadata"></audio>
-              <button type="button" id="removeLogAudioBtn" class="btn-ghost btn-sm" style="color:#fda4af;" title="Remove audio">&times;</button>
-            </div>
-          </div>
-        </div>
 
         <!-- Notes -->
         <div class="form-field">
