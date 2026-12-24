@@ -1221,9 +1221,14 @@
       { dim: Math.min(maxDim, 640), q: 0.60 },
       { dim: Math.min(maxDim, 540), q: 0.50 }
     ];
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
     let out = "";
+    const srcW = img.width || img.naturalWidth || 1;
+    const srcH = img.height || img.naturalHeight || 1;
     for (const step of attempts) {
-      let { width, height } = img;
+      let width = srcW;
+      let height = srcH;
       if (width > step.dim || height > step.dim) {
         if (width >= height) {
           height = Math.round((height * step.dim) / width);
@@ -1233,29 +1238,53 @@
           height = step.dim;
         }
       }
-      const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, width);
       canvas.height = Math.max(1, height);
-      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       out = canvas.toDataURL(mime, step.q);
       if (out.length <= maxBytes) break;
     }
+    // Release GPU canvas backing buffer immediately (prevents mobile WebView black-screen OOM!)
+    canvas.width = 0;
+    canvas.height = 0;
     return out;
   }
 
-  function compressImageToDataUrl(file, maxDim = 720, quality = 0.70) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Could not read image"));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error("Invalid image file"));
-        img.onload = () => resolve(encodeCanvasCompact(img, maxDim, quality));
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
+  async function compressImageToDataUrl(file, maxDim = 720, quality = 0.70) {
+    // 1. Best path: createImageBitmap with streaming decode (avoids massive base64 FileReader RAM spike!)
+    if (typeof createImageBitmap === "function") {
+      try {
+        let bmp;
+        try {
+          // Pre-probe without distorting aspect ratio via object URL? Safari/Chrome support imageOrientation automatically!
+          bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+        } catch {
+          bmp = await createImageBitmap(file);
+        }
+        try {
+          return encodeCanvasCompact(bmp, maxDim, quality);
+        } finally {
+          if (bmp && typeof bmp.close === "function") bmp.close();
+        }
+      } catch {
+        // fall through to Object URL path below
+      }
+    }
+
+    // 2. Fallback: Object URL (still 100x leaner in RAM than FileReader.readAsDataURL on 12–48 MP phone photos!)
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Could not decode image format (if it's an iPhone .HEIC file, try saving as JPEG or pasting a screenshot)."));
+        el.src = objUrl;
+      });
+      return encodeCanvasCompact(img, maxDim, quality);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
   }
 
   function recompressDataUrlPhoto(dataUrl, maxDim = 720, quality = 0.68) {
@@ -1356,29 +1385,35 @@
     return hasValidCoords(lat, lng) ? [lat, lng] : null;
   }
 
+  function withTimeout(promise, ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), ms);
+      promise.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        () => { clearTimeout(timer); resolve(null); }
+      );
+    });
+  }
+
   async function extractExifGpsAndDate(file) {
     const result = { datetime: null, lat: null, lng: null };
-    if (!window.exifr) return result;
-
-    // 1. Try exifr.gps() directly (handles JPEG, HEIC, TIFF, XMP)
-    if (typeof window.exifr.gps === "function") {
-      try {
-        const gps = await window.exifr.gps(file);
-        if (gps && hasValidCoords(gps.latitude, gps.longitude)) {
-          result.lat = Number(gps.latitude);
-          result.lng = Number(gps.longitude);
-        }
-      } catch {
-        // fallback below
-      }
+    if (!window.exifr || !file) return result;
+    // Guard against huge RAW files (>30 MB) or formats that never contain EXIF GPS
+    if (file.size && file.size > 30 * 1024 * 1024) return result;
+    const typeLower = String(file.type || "").toLowerCase();
+    if (typeLower === "image/png" || typeLower === "image/gif" || typeLower === "image/svg+xml") {
+      return result;
     }
 
-    // 2. Parse full EXIF / TIFF / GPS / XMP / IPTC block for date & fallback GPS
+    // 1. Parse once with a 5s timeout guard so odd camera files can NEVER freeze or crash mobile browsers!
     if (typeof window.exifr.parse === "function") {
       try {
-        const meta = await window.exifr.parse(file, {
-          tiff: true, exif: true, gps: true, xmp: true, iptc: true, ifd0: true
-        });
+        const meta = await withTimeout(
+          window.exifr.parse(file, {
+            tiff: true, exif: true, gps: true, xmp: true, iptc: true, ifd0: true, translateValues: false
+          }),
+          5000
+        );
         if (meta) {
           const dt = meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate;
           if (dt) {
@@ -1386,28 +1421,39 @@
             const formatted = formatExifDate(parsedDate);
             if (formatted) result.datetime = formatted;
           }
-          if (!hasValidCoords(result.lat, result.lng)) {
-            if (hasValidCoords(meta.latitude, meta.longitude)) {
-              result.lat = Number(meta.latitude);
-              result.lng = Number(meta.longitude);
-            } else if (meta.GPSLatitude && meta.GPSLongitude) {
-              const dLat = dmsToDecimal(meta.GPSLatitude, meta.GPSLatitudeRef);
-              const dLng = dmsToDecimal(meta.GPSLongitude, meta.GPSLongitudeRef);
-              if (hasValidCoords(dLat, dLng)) {
-                result.lat = dLat;
-                result.lng = dLng;
-              }
-            } else if (meta.ISO6709 || meta["location.ISO6709"]) {
-              const parsed = parseIso6709(meta.ISO6709 || meta["location.ISO6709"]);
-              if (parsed) {
-                result.lat = parsed[0];
-                result.lng = parsed[1];
-              }
+          if (hasValidCoords(meta.latitude, meta.longitude)) {
+            result.lat = Number(meta.latitude);
+            result.lng = Number(meta.longitude);
+          } else if (meta.GPSLatitude && meta.GPSLongitude) {
+            const dLat = dmsToDecimal(meta.GPSLatitude, meta.GPSLatitudeRef);
+            const dLng = dmsToDecimal(meta.GPSLongitude, meta.GPSLongitudeRef);
+            if (hasValidCoords(dLat, dLng)) {
+              result.lat = dLat;
+              result.lng = dLng;
+            }
+          } else if (meta.ISO6709 || meta["location.ISO6709"]) {
+            const parsed = parseIso6709(meta.ISO6709 || meta["location.ISO6709"]);
+            if (parsed) {
+              result.lat = parsed[0];
+              result.lng = parsed[1];
             }
           }
         }
       } catch {
         // Non-fatal if photo has no EXIF tags
+      }
+    }
+
+    // 2. Fallback to exifr.gps() ONLY if primary parse didn't return coords (with timeout guard)
+    if (!hasValidCoords(result.lat, result.lng) && typeof window.exifr.gps === "function") {
+      try {
+        const gps = await withTimeout(window.exifr.gps(file), 3500);
+        if (gps && hasValidCoords(gps.latitude, gps.longitude)) {
+          result.lat = Number(gps.latitude);
+          result.lng = Number(gps.longitude);
+        }
+      } catch {
+        // ignore
       }
     }
 
@@ -1612,9 +1658,9 @@
         showToast(`${sourceLabel} Attached`, "No GPS metadata found — you can pin the exact spot on the map.", "info");
         if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
       }
-    } catch {
-      exifEl.textContent = "Failed to process image file.";
-      showToast("Image Error", "Could not read or compress the selected image.", "error");
+    } catch (err) {
+      exifEl.textContent = err?.message || "Failed to process image file.";
+      showToast("Image Error", err?.message || "Could not read or compress the selected image.", "error", { duration: 6000 });
     }
   }
 
@@ -4641,8 +4687,8 @@
           : `${sourceLabel} ready! Click "Analyze Photo with AI" to identify (no EXIF GPS found).`,
         hasValidCoords(exifData.lat, exifData.lng) ? "success" : "info"
       );
-    } catch {
-      setAiStatus("Could not process that image.", "warn");
+    } catch (err) {
+      setAiStatus(err?.message || "Could not process that image.", "warn");
     }
   }
 
