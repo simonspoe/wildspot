@@ -140,6 +140,16 @@ window.WILDSPOT_CLOUD = (() => {
     if (error) throw error;
   }
 
+  async function updatePassword(newPassword) {
+    const sb = getClient();
+    if (!sb) throw new Error("Cloud service unavailable offline.");
+    const pw = String(newPassword || "");
+    if (pw.length < 6) throw new Error("Password must be at least 6 characters.");
+    const { data, error } = await sb.auth.updateUser({ password: pw });
+    if (error) throw error;
+    return data;
+  }
+
   // ---------- Row <-> Sighting Mapping ----------
   function toDbRow(s, userId) {
     return {
@@ -294,6 +304,7 @@ window.WILDSPOT_CLOUD = (() => {
     signIn,
     signOut,
     resetPassword,
+    updatePassword,
     getRequireAuth,
     setRequireAuth,
     getLastSync,
