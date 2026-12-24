@@ -1694,30 +1694,57 @@
   }
 
   function computeFirstDiscoveryBadges() {
-    // Earliest sighting (by datetime ascending) unlocks each unique value per rank
+    // Only award prestige badges for:
+    // 1. 100% completion of a taxonomic category (Wild Native sightings)
+    // 2. Extremely rare species (Mythic / Very Rare contextual rarity, OR CR / EN conservation status)
+    const badges = [];
+
+    // 1. Category Master (100% completion)
+    const completionEntries = computeCompletionEntries();
+    completionEntries.forEach((e) => {
+      if (e.seen >= e.total && e.total > 0) {
+        badges.push({
+          type: "category",
+          rankKey: e.rankKey,
+          rankLabel: `${e.rankLabel} Master`,
+          name: e.name,
+          detail: `100% complete (${e.seen.toLocaleString()} / ${e.total.toLocaleString()} species)`,
+          badgeTag: "100% CATEGORY"
+        });
+      }
+    });
+
+    // 2. Extremely Rare Finds (deduplicated per unique species)
+    const seenRareSpecies = new Set();
     const sorted = [...state.sightings].sort((a, b) =>
       String(a.datetime || "").localeCompare(String(b.datetime || ""))
     );
 
-    const seen = new Set();
-    const badges = [];
-
     sorted.forEach((s) => {
-      TAXON_RANKS.forEach(({ key, label }) => {
-        const val = (s[key] || "").trim();
-        if (!val) return;
-        const k = `${key}::${val.toLowerCase()}`;
-        if (!seen.has(k)) {
-          seen.add(k);
-          badges.push({
-            rankKey: key,
-            rankLabel: label,
-            name: val,
-            unlockedBy: s.commonName,
-            unlockedAt: s.datetime
-          });
-        }
-      });
+      const spKey = (s.scientificName || s.commonName).trim().toLowerCase();
+      if (!spKey || seenRareSpecies.has(spKey)) return;
+
+      const isConsExtreme = s.conservation === "CR" || s.conservation === "EN";
+      const isRarityExtreme = s.rarity && (s.rarity.tier === "Mythic" || s.rarity.tier === "Very Rare");
+
+      if (isConsExtreme || isRarityExtreme) {
+        seenRareSpecies.add(spKey);
+        const reasons = [];
+        if (isRarityExtreme) reasons.push(`${s.rarity.tier} (${s.rarity.score}/100)`);
+        if (isConsExtreme) reasons.push(getConservationMeta(s.conservation).label);
+
+        badges.push({
+          type: "rare",
+          rankKey: "rare",
+          rankLabel: isConsExtreme ? s.conservation : s.rarity.tier,
+          name: s.commonName,
+          sciName: s.scientificName,
+          detail: reasons.join(" • "),
+          location: s.location,
+          unlockedAt: s.datetime,
+          badgeTag: "EXTREMELY RARE"
+        });
+      }
     });
 
     return badges;
@@ -1976,28 +2003,59 @@
 
   function renderTrophyCase() {
     const badges = computeFirstDiscoveryBadges();
+    const catCount = badges.filter((b) => b.type === "category").length;
+    const rareCount = badges.filter((b) => b.type === "rare").length;
     const tab = state.trophyRankTab;
-    const filtered = tab === "all" ? badges : badges.filter((b) => b.rankKey === tab);
+    const filtered = tab === "all"
+      ? badges
+      : badges.filter((b) => b.type === tab);
 
-    $("trophySummaryText").textContent = `${badges.length} First-Discovery badges unlocked across 7 taxonomic ranks.`;
+    $("trophySummaryText").textContent =
+      `${badges.length} prestige ${badges.length === 1 ? "badge" : "badges"} unlocked — ${catCount} Category Master (100%) & ${rareCount} Extremely Rare.`;
 
     const grid = $("trophyGrid");
     if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h4>No badges unlocked in this rank yet</h4>Log more species to earn First-Discovery medals.</div>`;
+      const closestCats = computeCompletionEntries().slice(0, 3);
+      const rarestFind = [...state.sightings]
+        .filter((s) => s.rarity)
+        .sort((a, b) => (b.rarity?.score || 0) - (a.rarity?.score || 0))[0];
+
+      const catLines = closestCats.length
+        ? closestCats.map((c) => `<li><strong>${escapeHtml(c.rankLabel)}: ${escapeHtml(c.name)}</strong> — ${formatPct(c.pct)} (${c.seen}/${c.total} species)</li>`).join("")
+        : `<li>Log Wild Native sightings to start progressing toward 100% of a category.</li>`;
+
+      const rareLine = rarestFind
+        ? `Closest rarity find so far: <strong>${escapeHtml(rarestFind.commonName)}</strong> — ${escapeHtml(rarestFind.rarity.tier)} (${rarestFind.rarity.score}/100; reach <strong>75+</strong> or find an <strong>EN / CR</strong> species to unlock a badge!).`
+        : `Find a <strong>Very Rare (75+)</strong>, <strong>Mythic (90+)</strong>, <strong>EN</strong>, or <strong>CR</strong> species to unlock a rarity badge.`;
+
+      grid.innerHTML = `
+        <div class="trophy-progress-hint">
+          <h4>${tab === "category" ? "No 100% category badges unlocked yet" : (tab === "rare" ? "No extremely rare badges unlocked yet" : "No prestige badges unlocked yet — keep exploring!")}</h4>
+          <p>Badges are reserved for completing <strong>100% of a taxonomic category</strong> (Wild Native) or discovering an <strong>extremely rare species</strong> (Very Rare, Mythic, Endangered, or Critically Endangered).</p>
+          <div class="fieldset-title" style="margin:0.2rem 0 0;">Closest Categories to 100%</div>
+          <ul class="encyc-bullet-list">${catLines}</ul>
+          <p style="margin-top:0.25rem;">${rareLine}</p>
+        </div>
+      `;
       return;
     }
 
-    grid.innerHTML = filtered.map((b) => `
-      <div class="trophy-card">
-        <div class="trophy-card-top">
-          <div class="trophy-medal" aria-hidden="true">★</div>
-          <span class="trophy-rank">${escapeHtml(b.rankLabel)}</span>
+    grid.innerHTML = filtered.map((b) => {
+      const isRare = b.type === "rare";
+      return `
+        <div class="trophy-card ${isRare ? "rare-badge" : "category-badge"}">
+          <div class="trophy-card-top">
+            <div class="trophy-medal ${isRare ? "rare-medal" : ""}" aria-hidden="true">${isRare ? "◆" : "🏆"}</div>
+            <span class="trophy-rank" style="${isRare ? "color:#f0abfc;" : ""}">${escapeHtml(b.rankLabel)}</span>
+          </div>
+          <div class="trophy-name">${escapeHtml(b.name)}</div>
+          ${b.sciName ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-style:italic;font-size:0.69rem;">${escapeHtml(b.sciName)}</div>` : ""}
+          <div class="trophy-origin">${escapeHtml(b.detail)}</div>
+          ${b.location ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.65rem;">${escapeHtml(b.location)}</div>` : ""}
+          ${b.unlockedAt ? `<div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.65rem;">${escapeHtml(formatDisplayDate(b.unlockedAt))}</div>` : ""}
         </div>
-        <div class="trophy-name">${escapeHtml(b.name)}</div>
-        <div class="trophy-origin">First seen: ${escapeHtml(b.unlockedBy)}</div>
-        <div class="trophy-origin" style="font-family:var(--font-mono);font-size:0.66rem;">${escapeHtml(formatDisplayDate(b.unlockedAt))}</div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
@@ -2343,6 +2401,7 @@
     const rarity = await ECO.computeContextualRarity(s, coords);
     s.rarity = rarity;
     saveSightings(false);
+    renderKPIs(computeFirstDiscoveryBadges());
     renderFeedAndMap();
     if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(s);
     if (notify) {
@@ -2371,6 +2430,7 @@
       }
       if (updated > 0) {
         saveSightings(false);
+        renderKPIs(computeFirstDiscoveryBadges());
         renderFeedAndMap();
         if (forceAll) {
           showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings for season, time of day & place.`, "success");
