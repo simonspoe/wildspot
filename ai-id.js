@@ -27,7 +27,7 @@ window.WILDSPOT_AI = (() => {
   };
 
   const VALID_CONDITIONS = new Set([
-    "alive", "tracks", "scat", "shed", "eggs", "antlers", "remains", "feather", "deceased", "other_sign"
+    "alive", "tracks", "scat", "shed", "eggs", "antlers", "remains", "fossil", "feather", "deceased", "other_sign"
   ]);
   const VALID_CONSERVATION = new Set(["CR", "EN", "VU", "NT", "LC", "INV", "DD"]);
   const VALID_ORIGINS = new Set(["wild", "domestic"]);
