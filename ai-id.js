@@ -27,7 +27,7 @@ window.WILDSPOT_AI = (() => {
   };
 
   const VALID_CONDITIONS = new Set([
-    "alive", "tracks", "trail", "scat", "pellet", "nest", "burrow", "web", "hive", "lodge",
+    "alive", "call", "tracks", "trail", "scat", "pellet", "nest", "burrow", "web", "hive", "lodge",
     "eggs", "shed", "antlers", "feather", "chew", "gall", "remains", "fossil", "deceased", "other_sign"
   ]);
   const VALID_CONSERVATION = new Set(["CR", "EN", "VU", "NT", "LC", "INV", "DD"]);
@@ -710,6 +710,145 @@ window.WILDSPOT_AI = (() => {
     return lines.join("\n");
   }
 
+  async function identifySoundWithGemini({
+    apiKey,
+    model,
+    audioBase64,
+    audioMimeType,
+    location = "",
+    datetime = "",
+    notes = "",
+    hint = "",
+    focusTags = [],
+    signal,
+    onProgress
+  }) {
+    const key = String(apiKey || getApiKey()).trim();
+    if (!key) throw new Error("Please add your Gemini API key in Configure Key first.");
+    if (!audioBase64) throw new Error("Record or upload an audio clip first.");
+
+    // Normalize audio MIME type for Gemini compatibility
+    let mime = String(audioMimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+    if (mime === "audio/x-m4a" || mime === "audio/m4a") mime = "audio/mp4";
+    if (mime === "audio/x-wav") mime = "audio/wav";
+    if (mime === "audio/mp3") mime = "audio/mpeg";
+    if (!mime.startsWith("audio/")) mime = "audio/webm";
+
+    const contextLines = [];
+    if (location) contextLines.push(`Location: ${location}`);
+    if (datetime) contextLines.push(`Date/Time: ${datetime}`);
+    if (hint) contextLines.push(`Listener hint: ${hint}`);
+    if (focusTags.length) contextLines.push(`Focus traits: ${focusTags.join(", ")}`);
+    if (notes) contextLines.push(`Field notes: ${notes}`);
+
+    const prompt = `You are an expert wildlife bioacoustician, ornithologist, herpetologist, entomologist, and mammalogist.
+Listen carefully to the attached audio recording and identify the most likely wildlife species making the sound(s) (bird songs/calls, owl hoots, frog/toad choruses, cricket/katydid/cicada stridulation, mammal vocalizations, buzzing insects, etc.).
+Always treat this as an animal SOUND sign ("conditionOrSign": "call").
+
+${contextLines.length ? `Context:\n${contextLines.join("\n")}\n` : ""}
+Pay close attention to pitch, cadence, phrasing, harmonics, buzzing/trilling rate, repetition, time of day, season, and geographic region!
+Return STRICT JSON ONLY (no markdown fences) matching this exact schema:
+{
+  "summary": "Brief 1-2 sentence acoustic assessment describing the sound heard and top match.",
+  "traits": {
+    "breedOrSubspecies": "Likely subspecies/regional dialect or Not applicable",
+    "morphOrPhase": "Call type (e.g. Territorial Song, Alarm Call, Flight Call, Breeding Chorus, Begging Call)",
+    "lifeStageOrAge": "Adult / Juvenile / Unknown",
+    "estimatedAge": "Best estimate from voice if possible, otherwise Unable to estimate",
+    "sex": "Male / Female / Indeterminate",
+    "conditionOrSign": "call",
+    "variantMutation": "standard",
+    "keyFieldMarks": ["3 to 6 acoustic cues such as pitch, rhythm, trill speed, syllable pattern"]
+  },
+  "health": {
+    "overallStatus": "Cannot Assess",
+    "urgencyLevel": "None",
+    "possibleConditions": [],
+    "whatItNeeds": ["Brief note on background noise/confidence or listening tip"]
+  },
+  "candidates": [
+    {
+      "commonName": "Exact species common name",
+      "scientificName": "Genus species",
+      "confidence": 85,
+      "category": "species",
+      "breedMorphDetail": "e.g. Classic 'tea-kettle' song or harsh alarm rattle",
+      "reasoning": "Why the pitch, cadence, location, and season match this species.",
+      "origin": "wild",
+      "status": "native",
+      "conservation": "LC",
+      "kingdom": "Animalia",
+      "phylum": "Chordata",
+      "taxClass": "Aves",
+      "order": "Passeriformes",
+      "group": "Birds",
+      "family": "Troglodytidae",
+      "genus": "Thryothorus"
+    }
+  ]
+}
+Include up to 5 ranked candidate species ordered highest to lowest confidence.`;
+
+    const { json, usedModel, usedFallback } = await callGeminiWithFallback({
+      key,
+      primaryModel: model || DEFAULT_MODEL,
+      signal,
+      onProgress,
+      bodyObj: {
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: mime, data: audioBase64 } }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: "application/json"
+        }
+      }
+    });
+
+    const rawText = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+    if (!rawText) throw new Error("Empty sound ID response received from Gemini.");
+
+    let parsed;
+    try {
+      parsed = JSON.parse(stripCodeFences(rawText));
+    } catch {
+      throw new Error("Could not parse AI sound ID response JSON. Try again with a clearer clip.");
+    }
+
+    const candidates = Array.isArray(parsed?.candidates)
+      ? parsed.candidates.map(normalizeCandidate).filter((c) => c.commonName && c.commonName !== "Unknown").slice(0, 6)
+      : [];
+
+    if (!candidates.length) {
+      throw new Error("No clear wildlife sound matches found — try recording a closer 5–15 second clip with less wind or background noise.");
+    }
+
+    const traitsRaw = parsed?.traits && typeof parsed.traits === "object" ? parsed.traits : {};
+    return {
+      summary: String(parsed?.summary || "").trim(),
+      traits: {
+        breedOrSubspecies: String(traitsRaw.breedOrSubspecies || "Not applicable").trim(),
+        morphOrPhase: String(traitsRaw.morphOrPhase || "Call / Vocalization").trim(),
+        lifeStageOrAge: String(traitsRaw.lifeStageOrAge || "Unknown").trim(),
+        estimatedAge: String(traitsRaw.estimatedAge || "Unable to estimate").trim(),
+        sex: String(traitsRaw.sex || "Indeterminate").trim(),
+        conditionOrSign: "call",
+        variantMutation: "standard",
+        keyFieldMarks: Array.isArray(traitsRaw.keyFieldMarks) ? traitsRaw.keyFieldMarks.map((x) => String(x || "").trim()).filter(Boolean) : []
+      },
+      health: parsed?.health && typeof parsed.health === "object" ? parsed.health : null,
+      candidates,
+      usedModel: usedModel || model || DEFAULT_MODEL,
+      usedFallback: Boolean(usedFallback),
+      isSoundId: true
+    };
+  }
+
   return {
     AI_KEY_STORAGE,
     AI_MODEL_STORAGE,
@@ -722,6 +861,7 @@ window.WILDSPOT_AI = (() => {
     saveModel,
     fetchAvailableModels,
     identifyPhotoWithGemini,
+    identifySoundWithGemini,
     generateEncyclopediaDossier,
     formatTraitsForNotes
   };
