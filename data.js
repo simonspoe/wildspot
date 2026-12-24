@@ -493,6 +493,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v50",
+      version: "v50",
+      date: "Dec 24, 2026",
+      title: "Easy Share via Text, Email & Device Sheet",
+      highlights: [
+        "Added a Share WildSpot button in the header and Friends tab with one-tap Text (SMS), Email, native Share sheet, Copy Link, and Copy Full Invite.",
+        "Optionally includes your private Friend Code automatically so new people can add you right away."
+      ]
+    },
+    {
       id: "v49",
       version: "v49",
       date: "Dec 24, 2026",
