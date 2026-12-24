@@ -188,6 +188,7 @@ window.WILDSPOT_CLOUD = (() => {
       conservation: String(s.conservation || "DD").toUpperCase(),
       status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
       photo: typeof s.photo === "string" ? s.photo : "",
+      video_path: typeof s.videoPath === "string" ? s.videoPath : "",
       rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
     };
   }
@@ -216,6 +217,7 @@ window.WILDSPOT_CLOUD = (() => {
       conservation: r.conservation || "DD",
       status: r.status || "native",
       photo: r.photo || "",
+      videoPath: r.video_path || "",
       rarity: r.rarity || null
     };
   }
@@ -307,6 +309,58 @@ window.WILDSPOT_CLOUD = (() => {
     return true;
   }
 
+  // ---------- Private Friends-Only Video Storage (sighting-media bucket) ----------
+  const VIDEO_BUCKET = "sighting-media";
+  const signedVideoCache = new Map(); // videoPath -> { url, expiresAt }
+
+  function guessVideoExt(file) {
+    const t = String(file?.type || "").toLowerCase();
+    if (t.includes("webm")) return "webm";
+    if (t.includes("quicktime")) return "mov";
+    if (t.includes("3gpp")) return "3gp";
+    const name = String(file?.name || "").toLowerCase();
+    const m = name.match(/\.(mp4|webm|mov|m4v|3gp)$/);
+    return m ? m[1] : "mp4";
+  }
+
+  async function uploadSightingVideo(sightingId, file) {
+    const sb = getClient();
+    if (!sb || !currentUser) throw new Error("Sign in required to upload videos.");
+    if (!file) throw new Error("No video file provided.");
+    if (file.size && file.size > 25 * 1024 * 1024) {
+      throw new Error("Video is larger than 25 MB. Trim it slightly before uploading.");
+    }
+    const ext = guessVideoExt(file);
+    const path = `${currentUser.id}/${String(sightingId)}.${ext}`;
+    const contentType = file.type || (ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4");
+    const { error } = await sb.storage
+      .from(VIDEO_BUCKET)
+      .upload(path, file, { upsert: true, contentType });
+    if (error) throw error;
+    signedVideoCache.delete(path);
+    return path;
+  }
+
+  async function createSignedVideoUrl(videoPath) {
+    const sb = getClient();
+    if (!sb || !currentUser || !videoPath) return "";
+    const cached = signedVideoCache.get(videoPath);
+    if (cached && cached.expiresAt > Date.now()) return cached.url;
+    const { data, error } = await sb.storage
+      .from(VIDEO_BUCKET)
+      .createSignedUrl(videoPath, 3600);
+    if (error || !data?.signedUrl) return "";
+    signedVideoCache.set(videoPath, { url: data.signedUrl, expiresAt: Date.now() + 50 * 60 * 1000 });
+    return data.signedUrl;
+  }
+
+  async function deleteSightingVideo(videoPath) {
+    const sb = getClient();
+    if (!sb || !currentUser || !videoPath) return;
+    signedVideoCache.delete(videoPath);
+    await sb.storage.from(VIDEO_BUCKET).remove([videoPath]).catch(() => {});
+  }
+
   return {
     SUPABASE_URL,
     getClient,
@@ -328,6 +382,9 @@ window.WILDSPOT_CLOUD = (() => {
     upsertSighting,
     upsertAllSightings,
     deleteCloudSighting,
+    uploadSightingVideo,
+    createSignedVideoUrl,
+    deleteSightingVideo,
     fetchCloudPreferences,
     saveCloudPreferences
   };
