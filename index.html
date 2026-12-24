@@ -616,6 +616,48 @@
           </div>
         </div>
 
+        <!-- Friends-Only Points & Average Score Leaderboards -->
+        <div class="panel friends-card friends-span-2" id="friendsLeaderboardPanel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">Friends Leaderboard — Points &amp; Rarity</h2>
+              <span class="mono-pill" id="myPointsHeaderPill" style="color:#fbbf24;border-color:rgba(245,158,11,0.38);background:rgba(245,158,11,0.12);">0 pts</span>
+            </div>
+            <span class="map-free-note" style="color:var(--emerald);">Living sightings only &bull; Rarer = more pts</span>
+          </div>
+          <div class="friends-card-body">
+            <div class="points-legend-bar" aria-label="Points per rarity tier">
+              <span class="points-legend-chip tier-mythic">Mythic 590–600</span>
+              <span class="points-legend-chip tier-vrare">Very Rare 325–339</span>
+              <span class="points-legend-chip tier-rare">Rare 180–194</span>
+              <span class="points-legend-chip tier-uncommon">Uncommon 90–109</span>
+              <span class="points-legend-chip tier-common">Common 40–59</span>
+              <span class="points-legend-chip tier-abundant">Abundant 10–29</span>
+              <span class="points-legend-note">(Base + Rarity Score)</span>
+            </div>
+
+            <div class="leaderboard-split-grid">
+              <!-- Total Points Ranking -->
+              <section class="leaderboard-subcard" aria-label="Highest Total Points">
+                <div class="leaderboard-subhead">
+                  <h3>&#127942; Total Points</h3>
+                  <span class="encyc-item-sci" style="font-style:normal;">Sum of all living finds</span>
+                </div>
+                <div id="totalPointsLeaderboard" class="leaderboard-list"></div>
+              </section>
+
+              <!-- Average Score Ranking -->
+              <section class="leaderboard-subcard" aria-label="Highest Average Score">
+                <div class="leaderboard-subhead">
+                  <h3>&#128202; Average Score / Sighting</h3>
+                  <span class="encyc-item-sci" style="font-style:normal;">Who finds the rarest on average</span>
+                </div>
+                <div id="avgPointsLeaderboard" class="leaderboard-list"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+
         <!-- Wildlife Challenges -->
         <div class="panel friends-card friends-span-2">
           <div class="panel-header">
