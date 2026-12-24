@@ -108,6 +108,14 @@
           </svg>
         </button>
 
+        <button type="button" id="openUpdatesBtn" class="icon-btn" title="What's New — App Update Log" aria-label="Open Update Log">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8v4l3 3" />
+            <circle cx="12" cy="12" r="9" />
+          </svg>
+          <span class="btn-badge hidden" id="updatesUnreadBadge" style="background:#10b981;color:#052e16;">0</span>
+        </button>
+
         <button type="button" id="openGuideBtn" class="icon-btn" title="Quick Start Guide &amp; One-Time AI Key Setup" aria-label="Open Quick Start Guide">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10" />
@@ -653,6 +661,11 @@
               <span class="sec-dot" style="background:var(--emerald);"></span>
               <span>All-Friends Chat Pool</span>
               <span class="section-tab-count" id="chatPoolUnreadPill">0</span>
+            </button>
+            <button type="button" id="chatModeGroupsBtn" class="section-tab" data-chat-mode="groups">
+              <span class="sec-dot" style="background:#a855f7;"></span>
+              <span>Selective Groups</span>
+              <span class="section-tab-count" id="chatGroupsCountPill">0</span>
             </button>
           </div>
           <div class="friends-chat-layout" id="friendsChatLayout">
@@ -1736,6 +1749,67 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-close-modal="guideModal">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Create / Edit Selective Group Chat ==================== -->
+  <div id="groupChatModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="groupChatModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="groupChatModalTitle" class="modal-title">New Selective Group Chat</h3>
+          <p class="modal-subtitle">Choose exactly which friends can see &amp; post in this group chat.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="groupChatModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="groupChatForm" class="modal-body" style="gap:0.75rem;" novalidate>
+        <input type="hidden" id="editingGroupChatId" value="" />
+        <div class="form-field">
+          <label for="groupChatNameInput">Group Name *</label>
+          <input type="text" id="groupChatNameInput" maxlength="60" placeholder="e.g. Weekend Birding Squad, Family Only..." required />
+        </div>
+        <div>
+          <div class="fieldset-title" style="margin:0 0 0.35rem;">Include Friends</div>
+          <div id="groupChatFriendsChecklist" class="group-member-checks"></div>
+        </div>
+        <div id="groupChatFormStatus" class="lookup-status hidden" role="status"></div>
+        <div class="modal-footer" style="margin:0 -1.2rem -0.95rem;justify-content:space-between;">
+          <button type="button" id="deleteGroupChatBtn" class="btn-secondary btn-sm hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.45);">Delete Group</button>
+          <div style="display:flex;gap:0.5rem;margin-left:auto;">
+            <button type="button" class="btn-secondary" data-close-modal="groupChatModal">Cancel</button>
+            <button type="submit" id="saveGroupChatBtn" class="btn-primary">Create Group</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: What's New / Update Log ==================== -->
+  <div id="updatesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updatesModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="updatesModalTitle" class="modal-title">What's New in WildSpot</h3>
+          <p class="modal-subtitle" id="updatesModalSubtitle">See everything updated or changed since your last visit.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="updatesModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:0.75rem;">
+        <div class="feed-section-tabs" id="updatesFilterTabs" role="tablist" aria-label="Filter update log">
+          <button type="button" class="section-tab active" data-updates-tab="since">
+            <span>Since Last Visit</span>
+            <span class="section-tab-count" id="updatesSinceCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-updates-tab="all">
+            <span>All Updates</span>
+            <span class="section-tab-count" id="updatesAllCount">0</span>
+          </button>
+        </div>
+        <div id="updatesListContainer" style="display:flex;flex-direction:column;gap:0.65rem;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="markUpdatesReadBtn" class="btn-primary">Got It — Mark All Seen</button>
       </div>
     </div>
   </div>
