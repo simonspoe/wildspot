@@ -5445,7 +5445,14 @@
     });
 
     if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-      navigator.serviceWorker.register("./sw.js").then((reg) => {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
         if (reg && typeof reg.update === "function") reg.update().catch(() => {});
       }).catch(() => {
         // Non-fatal if offline or unsupported
