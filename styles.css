@@ -3591,6 +3591,141 @@ details[open] > .form-details-summary {
   box-shadow: 0 0 14px rgba(0, 0, 0, 0.7);
 }
 
+/* Custom WildSpot Photo / Emblem Teardrop Map Pins */
+.ws-pin-wrapper {
+  background: transparent !important;
+  border: none !important;
+}
+
+.ws-map-pin {
+  position: relative;
+  width: 38px;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transform-origin: 50% 96%;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+}
+
+.ws-pin-wrapper:hover {
+  z-index: 9999 !important;
+}
+
+.ws-pin-wrapper:hover .ws-map-pin {
+  transform: scale(1.22) translateY(-3px);
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85));
+}
+
+.ws-pin-head {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--pin-color, #10b981);
+  padding: 2.5px;
+  box-shadow: 0 0 0 1.5px rgba(9, 9, 11, 0.9), 0 0 12px color-mix(in srgb, var(--pin-color, #10b981) 48%, transparent);
+  z-index: 2;
+}
+
+.ws-map-pin.is-exact .ws-pin-head {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.88), 0 0 14px color-mix(in srgb, var(--pin-color, #10b981) 55%, transparent);
+}
+
+.ws-map-pin.is-approx .ws-pin-head {
+  outline: 1.5px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.ws-map-pin.is-sign .ws-pin-head {
+  border-radius: 10px;
+  transform: rotate(45deg) scale(0.86);
+  margin-top: 2px;
+}
+
+.ws-map-pin.is-sign .ws-pin-inner {
+  border-radius: 7px;
+  transform: rotate(-45deg);
+}
+
+.ws-map-pin.is-sign .ws-pin-tip {
+  margin-top: -1px;
+}
+
+.ws-map-pin.is-mutation .ws-pin-head {
+  background: linear-gradient(135deg, #f59e0b 0%, #ec4899 50%, #38bdf8 100%);
+}
+
+.ws-pin-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #121218;
+  display: grid;
+  place-items: center;
+}
+
+.ws-pin-inner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ws-pin-glyph {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ws-pin-tip {
+  width: 0;
+  height: 0;
+  margin-top: -3px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 11px solid var(--pin-color, #10b981);
+  z-index: 1;
+}
+
+.ws-pin-spark {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #09090b;
+  border: 1px solid rgba(250, 204, 21, 0.8);
+  font-size: 8px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  z-index: 3;
+}
+
+.ws-pin-pulse {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 24px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--pin-color, #f59e0b) 55%, transparent);
+  animation: wsPinPulse 2s ease-out infinite;
+  z-index: 0;
+  pointer-events: none;
+}
+
+@keyframes wsPinPulse {
+  0% { transform: translateX(-50%) scale(0.75); opacity: 0.85; }
+  70% { transform: translateX(-50%) scale(1.9); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1.9); opacity: 0; }
+}
+
 .encyc-mini-map {
   width: 100%;
   height: 260px;
