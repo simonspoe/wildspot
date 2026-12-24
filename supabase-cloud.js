@@ -1,0 +1,307 @@
+/* ==========================================================================
+   WildSpot — Supabase Auth & Cross-Device Cloud Sync
+   (Uses Publishable Key ONLY + Postgres Row-Level Security)
+   ========================================================================== */
+
+window.WILDSPOT_CLOUD = (() => {
+  "use strict";
+
+  const SUPABASE_URL = "https://ylepxvmtmkxvqpbamzgb.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Wj5vLyG8iPpwT0mzX4ns0A_7pFSR7PY";
+
+  const REQUIRE_AUTH_KEY = "wildspot_require_auth_v1";
+  const LAST_SYNC_KEY = "wildspot_last_sync_v1";
+
+  let client = null;
+  let currentUser = null;
+
+  function getClient() {
+    if (client) return client;
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      return null;
+    }
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+    return client;
+  }
+
+  function isAvailable() {
+    return Boolean(getClient());
+  }
+
+  function getCurrentUser() {
+    return currentUser;
+  }
+
+  function setCurrentUser(u) {
+    currentUser = u || null;
+  }
+
+  function getRequireAuth() {
+    try {
+      return localStorage.getItem(REQUIRE_AUTH_KEY) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function setRequireAuth(enabled) {
+    try {
+      localStorage.setItem(REQUIRE_AUTH_KEY, enabled ? "true" : "false");
+    } catch {
+      // ignore
+    }
+  }
+
+  function getLastSync() {
+    try {
+      return localStorage.getItem(LAST_SYNC_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setLastSync(iso) {
+    try {
+      localStorage.setItem(LAST_SYNC_KEY, iso || new Date().toISOString());
+    } catch {
+      // ignore
+    }
+  }
+
+  // ---------- Auth Actions ----------
+  async function getSession() {
+    const sb = getClient();
+    if (!sb) return null;
+    const { data, error } = await sb.auth.getSession();
+    if (error) return null;
+    currentUser = data?.session?.user || null;
+    return data?.session || null;
+  }
+
+  function onAuthStateChange(callback) {
+    const sb = getClient();
+    if (!sb) return null;
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+      currentUser = session?.user || null;
+      if (typeof callback === "function") callback(event, session);
+    });
+    return data?.subscription || null;
+  }
+
+  async function signUp(email, password, displayName = "") {
+    const sb = getClient();
+    if (!sb) throw new Error("Cloud service unavailable offline.");
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { data, error } = await sb.auth.signUp({
+      email: String(email || "").trim(),
+      password: String(password || ""),
+      options: {
+        emailRedirectTo: redirectTo,
+        data: { display_name: String(displayName || "").trim() }
+      }
+    });
+    if (error) throw error;
+    currentUser = data?.session?.user || null;
+    return data;
+  }
+
+  async function signIn(email, password) {
+    const sb = getClient();
+    if (!sb) throw new Error("Cloud service unavailable offline.");
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: String(email || "").trim(),
+      password: String(password || "")
+    });
+    if (error) throw error;
+    currentUser = data?.user || null;
+    return data;
+  }
+
+  async function signOut() {
+    const sb = getClient();
+    if (!sb) return;
+    await sb.auth.signOut();
+    currentUser = null;
+  }
+
+  async function resetPassword(email) {
+    const sb = getClient();
+    if (!sb) throw new Error("Cloud service unavailable offline.");
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { error } = await sb.auth.resetPasswordForEmail(String(email || "").trim(), {
+      redirectTo
+    });
+    if (error) throw error;
+  }
+
+  // ---------- Row <-> Sighting Mapping ----------
+  function toDbRow(s, userId) {
+    return {
+      user_id: userId,
+      id: String(s.id),
+      common_name: String(s.commonName || "Unknown Species"),
+      scientific_name: String(s.scientificName || ""),
+      kingdom: String(s.kingdom || ""),
+      phylum: String(s.phylum || ""),
+      tax_class: String(s.taxClass || ""),
+      tax_order: String(s.order || ""),
+      tax_group: String(s.group || ""),
+      family: String(s.family || ""),
+      genus: String(s.genus || ""),
+      location: String(s.location || "Lynn Haven, FL, USA"),
+      lat: Number.isFinite(Number(s.lat)) && s.lat !== null && s.lat !== "" ? Number(s.lat) : null,
+      lng: Number.isFinite(Number(s.lng)) && s.lng !== null && s.lng !== "" ? Number(s.lng) : null,
+      coord_source: String(s.coordSource || ""),
+      datetime: String(s.datetime || ""),
+      notes: String(s.notes || ""),
+      origin: s.origin === "domestic" ? "domestic" : "wild",
+      condition: String(s.condition || "alive"),
+      conservation: String(s.conservation || "DD").toUpperCase(),
+      status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
+      photo: typeof s.photo === "string" ? s.photo : "",
+      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
+    };
+  }
+
+  function fromDbRow(r) {
+    return {
+      id: r.id,
+      commonName: r.common_name,
+      scientificName: r.scientific_name || "",
+      kingdom: r.kingdom || "",
+      phylum: r.phylum || "",
+      taxClass: r.tax_class || "",
+      order: r.tax_order || "",
+      group: r.tax_group || "",
+      family: r.family || "",
+      genus: r.genus || "",
+      location: r.location || "Lynn Haven, FL, USA",
+      lat: r.lat === null || r.lat === undefined ? null : Number(r.lat),
+      lng: r.lng === null || r.lng === undefined ? null : Number(r.lng),
+      coordSource: r.coord_source || "",
+      datetime: r.datetime || "",
+      notes: r.notes || "",
+      origin: r.origin === "domestic" ? "domestic" : "wild",
+      condition: r.condition || "alive",
+      conservation: r.conservation || "DD",
+      status: r.status || "native",
+      photo: r.photo || "",
+      rarity: r.rarity || null
+    };
+  }
+
+  // ---------- Cloud CRUD ----------
+  async function fetchCloudSightings() {
+    const sb = getClient();
+    if (!sb || !currentUser) throw new Error("Sign in required.");
+    const { data, error } = await sb
+      .from("sightings")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("datetime", { ascending: false });
+    if (error) throw error;
+    return (data || []).map(fromDbRow);
+  }
+
+  async function upsertSighting(sighting) {
+    const sb = getClient();
+    if (!sb || !currentUser) return false;
+    const row = toDbRow(sighting, currentUser.id);
+    const { error } = await sb
+      .from("sightings")
+      .upsert(row, { onConflict: "user_id,id" });
+    if (error) throw error;
+    setLastSync(new Date().toISOString());
+    return true;
+  }
+
+  async function upsertAllSightings(sightings) {
+    const sb = getClient();
+    if (!sb || !currentUser || !Array.isArray(sightings) || !sightings.length) return 0;
+    // Chunk upserts to keep request bodies compact (photos can be ~50-120KB each)
+    const chunkSize = 5;
+    let pushed = 0;
+    for (let i = 0; i < sightings.length; i += chunkSize) {
+      const chunk = sightings.slice(i, i + chunkSize).map((s) => toDbRow(s, currentUser.id));
+      const { error } = await sb
+        .from("sightings")
+        .upsert(chunk, { onConflict: "user_id,id" });
+      if (error) throw error;
+      pushed += chunk.length;
+    }
+    setLastSync(new Date().toISOString());
+    return pushed;
+  }
+
+  async function deleteCloudSighting(id) {
+    const sb = getClient();
+    if (!sb || !currentUser || !id) return false;
+    const { error } = await sb
+      .from("sightings")
+      .delete()
+      .eq("user_id", currentUser.id)
+      .eq("id", String(id));
+    if (error) throw error;
+    setLastSync(new Date().toISOString());
+    return true;
+  }
+
+  async function fetchCloudPreferences() {
+    const sb = getClient();
+    if (!sb || !currentUser) return null;
+    const { data, error } = await sb
+      .from("user_preferences")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+
+  async function saveCloudPreferences(prefs) {
+    const sb = getClient();
+    if (!sb || !currentUser) return false;
+    const payload = {
+      user_id: currentUser.id,
+      display_name: String(prefs.displayName || ""),
+      alert_prefs: prefs.alertPrefs || {},
+      map_filters: prefs.mapFilters || {},
+      dismissed_seeds: Array.isArray(prefs.dismissedSeeds) ? prefs.dismissedSeeds : [],
+      encyclopedia_cache: prefs.encyclopediaCache || {}
+    };
+    const { error } = await sb
+      .from("user_preferences")
+      .upsert(payload, { onConflict: "user_id" });
+    if (error) throw error;
+    setLastSync(new Date().toISOString());
+    return true;
+  }
+
+  return {
+    SUPABASE_URL,
+    isAvailable,
+    getSession,
+    getCurrentUser,
+    setCurrentUser,
+    onAuthStateChange,
+    signUp,
+    signIn,
+    signOut,
+    resetPassword,
+    getRequireAuth,
+    setRequireAuth,
+    getLastSync,
+    fetchCloudSightings,
+    upsertSighting,
+    upsertAllSightings,
+    deleteCloudSighting,
+    fetchCloudPreferences,
+    saveCloudPreferences
+  };
+})();
