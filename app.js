@@ -5708,6 +5708,7 @@
     outgoing: [],
     profileMap: {},
     friendSightings: [],
+    friendScoreSightings: [],
     notifications: [],
     challenges: [],
     activeChatFriendId: "",
@@ -5927,6 +5928,121 @@
     `).join("");
   }
 
+  function renderFriendsLeaderboards() {
+    const totalEl = $("totalPointsLeaderboard");
+    const avgEl = $("avgPointsLeaderboard");
+    const myPill = $("myPointsHeaderPill");
+    if (!totalEl || !avgEl || !FRIENDS) return;
+
+    const myId = CLOUD?.getCurrentUser()?.id;
+    const byUser = new Map();
+
+    // Always include yourself
+    if (myId) {
+      const myProf = friendsCache.myProfile || friendsCache.profileMap[myId] || {};
+      byUser.set(myId, {
+        userId: myId,
+        name: myProf.display_name || myProf.username || "You",
+        username: myProf.username || "",
+        isMe: true,
+        sightings: state.sightings || []
+      });
+    }
+
+    // Include every accepted friend (even if 0 sightings yet)
+    (friendsCache.friends || []).forEach((f) => {
+      if (!f?.otherId || byUser.has(f.otherId)) return;
+      byUser.set(f.otherId, {
+        userId: f.otherId,
+        name: f.profile?.display_name || f.profile?.username || "Friend",
+        username: f.profile?.username || "",
+        isMe: false,
+        sightings: []
+      });
+    });
+
+    // Attach lightweight score-only sightings for friends (no photo payload!)
+    const scoreRows = friendsCache.friendScoreSightings?.length
+      ? friendsCache.friendScoreSightings
+      : friendsCache.friendSightings;
+    (scoreRows || []).forEach((s) => {
+      if (!s.user_id || s.user_id === myId) return;
+      if (byUser.has(s.user_id)) {
+        byUser.get(s.user_id).sightings.push(s);
+      }
+    });
+
+    const players = Array.from(byUser.values()).map((p) => ({
+      ...p,
+      ...FRIENDS.computeUserScoreSummary(p.sightings)
+    }));
+
+    const me = players.find((p) => p.isMe);
+    if (myPill && me) {
+      myPill.textContent = `${me.totalPoints.toLocaleString()} pts • ${me.avgPoints.toFixed(1)} avg`;
+    }
+
+    const medal = (idx) => (idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `#${idx + 1}`)));
+
+    // 1. Total Points Ranking
+    const byTotal = [...players].sort((a, b) => (b.totalPoints - a.totalPoints) || (b.livingCount - a.livingCount));
+    const maxTotal = Math.max(1, byTotal[0]?.totalPoints || 1);
+
+    totalEl.innerHTML = byTotal.length ? byTotal.map((p, idx) => {
+      const pct = Math.min(100, (p.totalPoints / maxTotal) * 100);
+      const bestText = p.bestFind
+        ? `Rarest: ${escapeHtml(p.bestFind.name)} (${escapeHtml(p.bestFind.tier)} · ${p.bestFind.points} pts)`
+        : "No living sightings yet";
+      return `
+        <div class="lb-row ${p.isMe ? "is-me" : ""}">
+          <div class="lb-row-top">
+            <div class="lb-player">
+              <span class="lb-rank-badge">${medal(idx)}</span>
+              <span class="lb-name">${escapeHtml(p.name)}${p.isMe ? " (You)" : ""}</span>
+            </div>
+            <span class="lb-score-val">${p.totalPoints.toLocaleString()} pts</span>
+          </div>
+          <div class="taxon-bar-track" style="margin:0;">
+            <div class="taxon-bar-fill" style="width:${pct}%;"></div>
+          </div>
+          <div class="lb-meta">
+            <span>${p.livingCount} living sighting${p.livingCount === 1 ? "" : "s"}</span>
+            <span>${bestText}</span>
+          </div>
+        </div>
+      `;
+    }).join("") : `<div class="empty-state" style="padding:0.9rem;">Sign in and add friends to see rankings!</div>`;
+
+    // 2. Average Score / Sighting Ranking (separate section!)
+    const byAvg = [...players].sort((a, b) => (b.avgPoints - a.avgPoints) || (b.totalPoints - a.totalPoints));
+    const maxAvg = Math.max(1, byAvg[0]?.avgPoints || 1);
+
+    avgEl.innerHTML = byAvg.length ? byAvg.map((p, idx) => {
+      const pct = Math.min(100, (p.avgPoints / maxAvg) * 100);
+      const unscoredNote = p.livingCount > p.scoredCount
+        ? `${p.livingCount - p.scoredCount} unscored`
+        : "All scored";
+      return `
+        <div class="lb-row ${p.isMe ? "is-me" : ""}">
+          <div class="lb-row-top">
+            <div class="lb-player">
+              <span class="lb-rank-badge">${medal(idx)}</span>
+              <span class="lb-name">${escapeHtml(p.name)}${p.isMe ? " (You)" : ""}</span>
+            </div>
+            <span class="lb-score-val avg">${p.avgPoints.toFixed(1)} avg</span>
+          </div>
+          <div class="taxon-bar-track" style="margin:0;">
+            <div class="taxon-bar-fill lb-bar-fill-avg" style="width:${pct}%;"></div>
+          </div>
+          <div class="lb-meta">
+            <span>${p.livingCount} living sighting${p.livingCount === 1 ? "" : "s"} (${p.totalPoints.toLocaleString()} total)</span>
+            <span>${unscoredNote}</span>
+          </div>
+        </div>
+      `;
+    }).join("") : `<div class="empty-state" style="padding:0.9rem;">No scores yet.</div>`;
+  }
+
   function renderChallengesPanel() {
     const el = $("challengesContainer");
     if (!el) return;
@@ -6059,7 +6175,7 @@
               <div class="card-meta-item"><span>${escapeHtml(s.location || "")}</span></div>
               <div class="card-meta-item"><span>${escapeHtml(formatDisplayDate(s.datetime))}</span></div>
             </div>
-            ${s.rarity ? `<div><span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span></div>` : ""}
+            ${s.rarity ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;"><span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>${isAliveSighting(s) && FRIENDS ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${FRIENDS.getSightingPoints(s)} pts</span>` : ""}</div>` : (isAliveSighting(s) && FRIENDS ? `<div><span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${FRIENDS.getSightingPoints(s)} pts</span></div>` : "")}
           </div>
         </article>
       `;
@@ -6275,12 +6391,13 @@
         FRIENDS.ensureMyProfile(),
         FRIENDS.fetchFriendsOverview(),
         FRIENDS.fetchFriendsSightings(),
+        FRIENDS.fetchFriendsScoreSightings(),
         FRIENDS.fetchNotifications(),
         FRIENDS.fetchChallenges(),
         FRIENDS.fetchUnreadChatCounts()
       ]);
 
-      const [profRes, ovRes, sigRes, notifRes, chalRes, unreadRes] = results;
+      const [profRes, ovRes, sigRes, scoreRes, notifRes, chalRes, unreadRes] = results;
       const errors = [];
 
       const myProfile = profRes.status === "fulfilled" ? profRes.value : friendsCache.myProfile;
@@ -6293,6 +6410,8 @@
 
       const friendSightings = sigRes.status === "fulfilled" ? sigRes.value : friendsCache.friendSightings;
       if (sigRes.status === "rejected") errors.push(`Sightings: ${sigRes.reason?.message || "error"}`);
+
+      const friendScoreSightings = scoreRes.status === "fulfilled" ? scoreRes.value : friendsCache.friendScoreSightings;
 
       const notifications = notifRes.status === "fulfilled" ? notifRes.value : friendsCache.notifications;
       if (notifRes.status === "rejected") errors.push(`Notifications: ${notifRes.reason?.message || "error"}`);
@@ -6315,6 +6434,7 @@
         outgoing: overview.outgoing || [],
         profileMap: overview.profileMap || {},
         friendSightings: friendSightings || [],
+        friendScoreSightings: friendScoreSightings || [],
         notifications: notifications || [],
         challenges: challenges || [],
         activeChatFriendId: nextActiveChat,
@@ -6339,6 +6459,7 @@
       renderFriendsListPanel();
       renderFriendNotificationsPanel();
       renderChatFriendsList();
+      renderFriendsLeaderboards();
       renderChallengesPanel();
       renderFriendsSightingsOnly();
       updateFriendsTabBadge();
