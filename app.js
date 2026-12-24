@@ -2819,9 +2819,9 @@
         icon: L.divIcon({
           className: "ws-pin-wrapper",
           html: pinHtml,
-          iconSize: [38, 46],
-          iconAnchor: [19, 44],
-          popupAnchor: [0, -40]
+          iconSize: [44, 52],
+          iconAnchor: [22, 50],
+          popupAnchor: [0, -46]
         }),
         zIndexOffset: isHighRarity ? 300 : (isCountable ? 100 : 0)
       });
