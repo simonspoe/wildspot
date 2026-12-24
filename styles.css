@@ -1789,6 +1789,71 @@ button, input, select, textarea {
   color: #fde68a;
 }
 
+.collective-progress-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.collective-subpanel {
+  background: rgba(18, 18, 22, 0.72);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.collective-subpanel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.collective-subpanel-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.collective-subpanel-sub {
+  margin: 0.18rem 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.collective-bars-scroll {
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.collective-badges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 0.65rem;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.collective-badges-grid .trophy-card {
+  padding: 0.65rem 0.55rem;
+}
+
+@media (max-width: 900px) {
+  .collective-progress-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==========================================================================
    Cross-Platform Mobile Polish (Pixel / Android Chrome, iOS Safari, Desktop)
    ========================================================================== */
