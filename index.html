@@ -491,6 +491,7 @@
           <select id="filterCondition" class="toolbar-select" aria-label="Filter by condition or sign">
             <option value="all">All Conditions / Signs</option>
             <option value="alive">Alive (Direct)</option>
+            <option value="call">Call / Sound (Sign)</option>
             <option value="tracks">Tracks / Footprints</option>
             <option value="trail">Trail / Slide / Slime</option>
             <option value="scat">Scat / Droppings</option>
@@ -965,6 +966,7 @@
               <label for="inputCondition">Condition / Wildlife Sign</label>
               <select id="inputCondition">
                 <option value="alive">Alive (Direct Sighting)</option>
+                <option value="call">Call / Song / Sound Recording</option>
                 <option value="tracks">Tracks / Footprints</option>
                 <option value="trail">Trail / Slide / Slime Trail</option>
                 <option value="scat">Scat / Droppings</option>
@@ -1138,6 +1140,25 @@
             </div>
           </div>
           <div id="exifStatusMsg" class="exif-status hidden" role="status"></div>
+
+          <!-- Optional Sound / Call Sign Recording -->
+          <div class="sound-attach-bar" id="logSoundBar">
+            <div class="sound-attach-left">
+              <button type="button" id="logRecordSoundBtn" class="btn-secondary btn-sm sound-rec-btn">
+                <span class="rec-dot" aria-hidden="true"></span>
+                <span id="logRecordSoundLabel">Record Sound</span>
+              </button>
+              <label class="btn-secondary btn-sm sound-rec-btn" for="logAudioFileInput">
+                <span>Upload Audio</span>
+                <input type="file" id="logAudioFileInput" accept="audio/*" class="sr-only" />
+              </label>
+              <span id="logSoundTimer" class="mono-pill hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.45);">0:00</span>
+            </div>
+            <div id="logAudioPreviewWrap" class="sound-preview-wrap hidden">
+              <audio id="logAudioPreview" controls preload="metadata"></audio>
+              <button type="button" id="removeLogAudioBtn" class="btn-ghost btn-sm" style="color:#fda4af;" title="Remove audio">&times;</button>
+            </div>
+          </div>
         </div>
 
         <!-- Notes -->
@@ -1405,8 +1426,19 @@
           </div>
         </div>
 
+        <!-- Mode Switcher: Photo / Video ID vs Sound / Call ID -->
+        <div class="feed-section-tabs" id="aiModeTabs" role="tablist" aria-label="AI identification mode">
+          <button type="button" id="aiModePhotoBtn" class="section-tab active" data-ai-mode="photo">
+            <span>Photo / Video ID</span>
+          </button>
+          <button type="button" id="aiModeSoundBtn" class="section-tab" data-ai-mode="sound">
+            <span aria-hidden="true" style="color:#38bdf8;">&#9834;</span>
+            <span>Sound / Call ID</span>
+          </button>
+        </div>
+
         <!-- Photo & Visual Hints Row -->
-        <div class="ai-input-grid">
+        <div class="ai-input-grid" id="aiPhotoInputSection">
           <div class="ai-photo-box" id="aiPhotoDropBox">
             <img id="aiPreviewImg" class="hidden" src="" alt="Photo to identify" />
             <video id="aiPreviewVideo" class="hidden" controls playsinline muted preload="metadata"></video>
@@ -1425,8 +1457,8 @@
 
           <div class="ai-clues-col">
             <div class="form-field">
-              <label for="aiHintInput">Visual Clues / Focus Hint <span class="mono-hint">(optional)</span></label>
-              <input type="text" id="aiHintInput" placeholder="e.g. dark morph, spotted juvenile, orange assassin bug, brindle coat..." autocomplete="off" />
+              <label for="aiHintInput">Visual / Sound Clues <span class="mono-hint">(optional)</span></label>
+              <input type="text" id="aiHintInput" placeholder="e.g. dark morph, spotted juvenile, orange assassin bug, tea-kettle song..." autocomplete="off" />
             </div>
 
             <div>
@@ -1436,9 +1468,32 @@
 
             <label class="ai-checkbox-row">
               <input type="checkbox" id="aiAppendTraitsCheck" checked />
-              <span>Append detected breed, morph, age, health, needs &amp; field marks to Field Notes</span>
+              <span>Append detected breed, morph, age, health, call cues &amp; field marks to Field Notes</span>
             </label>
           </div>
+        </div>
+
+        <!-- Sound / Call Recorder & Upload Section (shown in Sound ID mode) -->
+        <div id="aiSoundInputSection" class="ai-sound-box hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;font-size:0.9rem;color:#f4f4f5;">Record or Upload Wildlife Sound</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">Hear a bird, frog, owl, insect, or mammal you can't see? Record 5–30 seconds — logs automatically as a <strong>Call / Sound</strong> sign!</div>
+            </div>
+            <span id="aiSoundTimer" class="mono-pill hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.45);font-size:0.76rem;">0:00 / 1:00</span>
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="aiRecordSoundBtn" class="btn-primary btn-sm sound-rec-btn">
+              <span class="rec-dot" aria-hidden="true"></span>
+              <span id="aiRecordSoundLabel">Start Recording</span>
+            </button>
+            <label class="btn-secondary btn-sm sound-rec-btn" for="aiAudioFileInput">
+              <span>Upload Audio File</span>
+              <input type="file" id="aiAudioFileInput" accept="audio/*" class="sr-only" />
+            </label>
+            <button type="button" id="clearAiAudioBtn" class="btn-ghost btn-sm hidden" style="color:#fda4af;">Clear Audio</button>
+          </div>
+          <audio id="aiAudioPreview" class="hidden" controls preload="metadata" style="width:100%;height:38px;"></audio>
         </div>
 
         <!-- Action Buttons -->
