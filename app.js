@@ -289,6 +289,7 @@
         : "DD",
       status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
       photo: typeof s.photo === "string" ? s.photo : "",
+      videoPath: typeof s.videoPath === "string" ? s.videoPath : (typeof s.video_path === "string" ? s.video_path : ""),
       rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
     };
   }
@@ -1051,6 +1052,7 @@
     $("manualRefGalleryWrap")?.classList.add("hidden");
     if ($("manualRefGalleryWrap")) $("manualRefGalleryWrap").innerHTML = "";
     setPhotoPreview("");
+    clearVideoPreviewState();
     $("exifStatusMsg").classList.add("hidden");
     $("exifStatusMsg").textContent = "";
     state.lastAutoLookupKey = "";
@@ -1106,6 +1108,21 @@
     $("inputConservation").value = s.conservation;
     setConditionValue(s.condition);
     setPhotoPreview(s.photo || "");
+    state.currentVideoPath = s.videoPath || "";
+    if (s.videoPath) {
+      $("photoPreviewVideoTag")?.classList.remove("hidden");
+      $("photoPreviewWrap")?.classList.remove("hidden");
+      if (CLOUD?.createSignedVideoUrl) {
+        CLOUD.createSignedVideoUrl(s.videoPath).then((url) => {
+          if (url && state.currentVideoPath === s.videoPath && !state.currentVideoFile) {
+            const vid = $("photoPreviewVideo");
+            const img = $("photoPreviewImg");
+            if (vid) { vid.src = url; vid.classList.remove("hidden"); }
+            if (img) img.classList.add("hidden");
+          }
+        }).catch(() => {});
+      }
+    }
     state.lastAutoLookupKey = `${s.commonName.trim().toLowerCase()}|${s.scientificName.trim().toLowerCase()}`;
     openModal("logModal");
     if (openPicker) {
@@ -1181,17 +1198,139 @@
     }
   }
 
-  // ---------- Photo Upload, EXIF Parsing & Canvas Compression ----------
+  // ---------- Photo & Video Upload, EXIF Parsing & Canvas Compression ----------
+  function isVideoFile(file) {
+    if (!file) return false;
+    const t = String(file.type || "").toLowerCase();
+    if (t.startsWith("video/")) return true;
+    return /\.(mp4|webm|mov|m4v|3gp|3gpp)$/i.test(String(file.name || ""));
+  }
+
+  function formatVideoDuration(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const mins = Math.floor(n / 60);
+    const rem = Math.round(n % 60);
+    return `${mins}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function extractVideoPosterAndMeta(file, maxDim = 720) {
+    return new Promise((resolve, reject) => {
+      if (!file) { reject(new Error("No video file selected.")); return; }
+      if (file.size && file.size > 25 * 1024 * 1024) {
+        reject(new Error("Video is over 25 MB. Trim the clip slightly or pick a shorter video."));
+        return;
+      }
+      const objUrl = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.crossOrigin = "anonymous";
+
+      let done = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        video.onloadedmetadata = null;
+        video.onseeked = null;
+        video.onloadeddata = null;
+        video.onerror = null;
+        try { video.pause(); } catch {}
+        video.removeAttribute("src");
+        try { video.load(); } catch {}
+        URL.revokeObjectURL(objUrl);
+      };
+
+      const finishWithFrame = () => {
+        if (done) return;
+        done = true;
+        try {
+          const w = video.videoWidth || 640;
+          const h = video.videoHeight || 360;
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const mime = supportsCanvasWebp() ? "image/webp" : "image/jpeg";
+          const posterDataUrl = canvas.toDataURL(mime, 0.72);
+          canvas.width = 0;
+          canvas.height = 0;
+          const dur = Number.isFinite(video.duration) ? video.duration : 0;
+          cleanup();
+          resolve({ posterDataUrl, durationSec: dur });
+        } catch (err) {
+          cleanup();
+          reject(err || new Error("Could not grab a thumbnail frame from that video."));
+        }
+      };
+
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        cleanup();
+        reject(new Error("Video took too long to load (try a shorter MP4 or WebM clip)."));
+      }, 9000);
+
+      video.onerror = () => {
+        if (done) return;
+        done = true;
+        cleanup();
+        reject(new Error("Your browser could not play this video format (try MP4 or WebM)."));
+      };
+
+      video.onloadedmetadata = () => {
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        const target = dur > 0 ? Math.min(0.6, Math.max(0.05, dur * 0.1)) : 0.1;
+        try {
+          video.currentTime = target;
+        } catch {
+          finishWithFrame();
+        }
+      };
+      video.onseeked = finishWithFrame;
+      video.onloadeddata = () => {
+        // Fallback if seeking doesn't fire on some mobile codecs
+        setTimeout(() => { if (!done && video.videoWidth > 0) finishWithFrame(); }, 400);
+      };
+
+      video.src = objUrl;
+    });
+  }
+
+  function clearVideoPreviewState() {
+    if (state.currentVideoObjectUrl) {
+      URL.revokeObjectURL(state.currentVideoObjectUrl);
+      state.currentVideoObjectUrl = "";
+    }
+    state.currentVideoFile = null;
+    state.currentVideoPath = "";
+    const vid = $("photoPreviewVideo");
+    if (vid) {
+      try { vid.pause(); } catch {}
+      vid.removeAttribute("src");
+      vid.classList.add("hidden");
+    }
+    $("photoPreviewVideoTag")?.classList.add("hidden");
+    $("photoPreviewImg")?.classList.remove("hidden");
+  }
+
   function setPhotoPreview(dataUrl) {
     state.currentPhotoDataUrl = dataUrl || "";
     const wrap = $("photoPreviewWrap");
     const img = $("photoPreviewImg");
     if (dataUrl) {
       img.src = dataUrl;
+      if (!state.currentVideoFile) {
+        img.classList.remove("hidden");
+      }
       wrap.classList.remove("hidden");
     } else {
       img.src = "";
-      wrap.classList.add("hidden");
+      if (!state.currentVideoFile && !state.currentVideoPath) {
+        wrap.classList.add("hidden");
+      }
     }
   }
 
@@ -1709,8 +1848,47 @@
     const dropzone = $("logPhotoDropzone");
     const exifEl = $("exifStatusMsg");
     exifEl.classList.remove("hidden");
-    exifEl.textContent = "Processing photo & reading EXIF metadata...";
     if (dropzone) dropzone.classList.add("is-processing");
+
+    // Video attachment path (extracts crisp thumbnail frame + keeps playable video for upload!)
+    if (isVideoFile(file)) {
+      exifEl.textContent = "Processing video & grabbing thumbnail frame...";
+      try {
+        clearVideoPreviewState();
+        const { posterDataUrl, durationSec } = await extractVideoPosterAndMeta(file, 720);
+        if (mySeq !== logPhotoSeq) return;
+        state.currentVideoFile = file;
+        state.currentVideoObjectUrl = URL.createObjectURL(file);
+        setPhotoPreview(posterDataUrl);
+        const vid = $("photoPreviewVideo");
+        const img = $("photoPreviewImg");
+        if (vid) {
+          vid.src = state.currentVideoObjectUrl;
+          vid.classList.remove("hidden");
+        }
+        if (img) img.classList.add("hidden");
+        const tag = $("photoPreviewVideoTag");
+        const durText = formatVideoDuration(durationSec);
+        if (tag) {
+          tag.textContent = durText ? `▶ ${durText}` : "▶ VIDEO";
+          tag.classList.remove("hidden");
+        }
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        exifEl.textContent = `${sourceLabel === "Photo" ? "Video" : sourceLabel} ready (${mb} MB${durText ? ` • ${durText}` : ""}). Pick exact spot on the map below!`;
+        showToast("Video Attached!", `Grabbed thumbnail frame${durText ? ` (${durText})` : ""}. Save to upload privately to your account & friends.`, "success");
+        if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
+      } catch (err) {
+        if (mySeq !== logPhotoSeq) return;
+        exifEl.textContent = err?.message || "Could not process that video file.";
+        showToast("Video Error", err?.message || "Could not read the selected video.", "error", { duration: 7000 });
+      } finally {
+        if (mySeq === logPhotoSeq && dropzone) dropzone.classList.remove("is-processing");
+      }
+      return;
+    }
+
+    clearVideoPreviewState();
+    exifEl.textContent = "Processing photo & reading EXIF metadata...";
 
     try {
       // Run compression & EXIF extraction IN PARALLEL so preview never stalls behind metadata/network!
@@ -1833,8 +2011,11 @@
       variant: $("inputVariant")?.value || "standard",
       conservation: $("inputConservation").value,
       status: $("inputStatus").value,
-      photo: state.currentPhotoDataUrl
+      photo: state.currentPhotoDataUrl,
+      videoPath: state.currentVideoPath || ""
     });
+
+    const pendingVideoFile = state.currentVideoFile || null;
 
     const prevBadgeKeys = new Set(
       computeFirstDiscoveryBadges().map((b) => `${b.rankKey}::${String(b.name || "").toLowerCase()}`)
@@ -1874,6 +2055,27 @@
       refreshRarityForSighting(record.id, false);
     }
     if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
+
+    // Upload attached video privately to Supabase Storage (owner + accepted friends only)
+    if (pendingVideoFile) {
+      if (CLOUD?.getCurrentUser() && typeof CLOUD.uploadSightingVideo === "function") {
+        showToast("Uploading Video...", `Saving "${record.commonName}" clip (${(pendingVideoFile.size / (1024 * 1024)).toFixed(1)} MB) to cloud.`, "info", { duration: 4000 });
+        CLOUD.uploadSightingVideo(record.id, pendingVideoFile).then((uploadedPath) => {
+          const target = state.sightings.find((s) => s.id === record.id);
+          if (target) {
+            target.videoPath = uploadedPath;
+            saveSightings(true);
+            renderAll();
+            cloudUpsertSightingBg(target);
+          }
+          showToast("Video Synced!", `"${record.commonName}" video is now playable on your devices & friends.`, "success");
+        }).catch((err) => {
+          showToast("Video Upload Failed", err?.message || "Saved thumbnail frame locally; try uploading a shorter clip while online.", "warn", { duration: 7000 });
+        });
+      } else {
+        showToast("Sign In to Sync Video", "Thumbnail saved locally — sign in online to upload and play videos across devices & friends.", "warn", { duration: 6000 });
+      }
+    }
 
     // Gently pan to the newly saved exact pin so the user immediately sees it on the map
     if (isNew && hasValidCoords(record.lat, record.lng) && map) {
@@ -1941,7 +2143,7 @@
 
     saveSightings(true);
     renderAll();
-    if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id);
+    if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id, removed.videoPath || "");
 
     showToast(
       "Sighting Deleted",
@@ -2352,6 +2554,7 @@
         <article class="sighting-card clickable-encyc-card ${isSignSection ? "sign-card" : ""}" data-open-encyc-id="${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.commonName)}">
           <div class="card-media">
             ${mediaHtml}
+            ${s.videoPath ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : ""}
             <button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Remove from Starred" : "Add to Starred"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>
             <div class="card-media-overlay">
               <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
@@ -2671,6 +2874,7 @@
       <article class="sighting-card friend-starred-card clickable-encyc-card" data-open-friend-encyc="${escapeHtml(s.user_id)}::${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.common_name)}">
         <div style="position:relative;">
           ${media}
+          ${s.video_path ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : ""}
           ${showStarBtn ? `<button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(s.user_id)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.common_name)}" title="${starred ? "Remove from Starred" : "Star friend's sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.common_name)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>` : ""}
           <div class="card-media-overlay">
             <span class="badge ${cm.badgeClass}">${cm.code}</span>
@@ -2703,11 +2907,12 @@
   function openFriendPhotoLightbox(ownerId, sightingId) {
     const row = (friendsCache.friendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId))
       || (starredExtraFriendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId));
-    if (!row || !row.photo) return;
+    if (!row || (!row.photo && !row.video_path)) return;
     const prof = friendsCache.profileMap?.[ownerId] || { display_name: "Friend", username: "" };
     openLightboxGallery([{
-      url: row.photo,
-      fullUrl: row.photo,
+      url: row.photo || "",
+      fullUrl: row.photo || "",
+      videoPath: row.video_path || "",
       caption: `${row.common_name} (${row.scientific_name || "unknown"}) — Spotted by ${prof.display_name || prof.username} • ${row.location || ""} • ${formatDisplayDate(row.datetime)}`
     }], 0);
   }
@@ -4293,21 +4498,34 @@
     }
   }
 
-  function setAiPhoto(dataUrl) {
+  function setAiPhoto(dataUrl, videoObjectUrl = "") {
     aiContext.photoDataUrl = dataUrl || "";
     const img = $("aiPreviewImg");
+    const vid = $("aiPreviewVideo");
     const placeholder = $("aiNoPhotoPlaceholder");
     const label = $("aiUploadBtnLabel");
-    if (dataUrl) {
+    if (aiContext.videoObjectUrl && aiContext.videoObjectUrl !== videoObjectUrl) {
+      URL.revokeObjectURL(aiContext.videoObjectUrl);
+      aiContext.videoObjectUrl = "";
+    }
+    if (videoObjectUrl) {
+      aiContext.videoObjectUrl = videoObjectUrl;
+      if (vid) { vid.src = videoObjectUrl; vid.classList.remove("hidden"); }
+      img.classList.add("hidden");
+      placeholder.classList.add("hidden");
+      label.textContent = "Change Photo / Video";
+    } else if (dataUrl) {
+      if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
       img.src = dataUrl;
       img.classList.remove("hidden");
       placeholder.classList.add("hidden");
-      label.textContent = "Change Photo";
+      label.textContent = "Change Photo / Video";
     } else {
+      if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
       img.src = "";
       img.classList.add("hidden");
       placeholder.classList.remove("hidden");
-      label.textContent = "Upload Photo";
+      label.textContent = "Upload Photo / Video";
     }
   }
 
@@ -4337,6 +4555,7 @@
     aiContext.datetime = datetime || "";
     aiContext.notes = notes || "";
     aiContext.pendingExif = null;
+    aiContext.videoFile = null;
     aiContext.selectedTags.clear();
     $("aiTraitTagList").querySelectorAll("[data-ai-tag]").forEach((b) => b.classList.remove("active"));
     $("aiHintInput").value = hint || "";
@@ -4419,8 +4638,33 @@
     const { items, index } = lightboxState;
     const item = items[index];
     if (!item) return;
-    $("lightboxImg").src = item.fullUrl || item.url;
-    $("lightboxImg").alt = item.caption || "Reference photo";
+    const imgEl = $("lightboxImg");
+    const vidEl = $("lightboxVideo");
+    const resetVideo = () => {
+      if (!vidEl) return;
+      try { vidEl.pause(); } catch {}
+      vidEl.removeAttribute("src");
+      vidEl.classList.add("hidden");
+    };
+
+    if (item.videoPath && vidEl && CLOUD?.createSignedVideoUrl) {
+      imgEl.src = item.fullUrl || item.url || "";
+      imgEl.classList.remove("hidden");
+      resetVideo();
+      CLOUD.createSignedVideoUrl(item.videoPath).then((signedUrl) => {
+        if (signedUrl && lightboxState.items[lightboxState.index] === item) {
+          vidEl.src = signedUrl;
+          vidEl.classList.remove("hidden");
+          imgEl.classList.add("hidden");
+        }
+      }).catch(() => {});
+    } else {
+      resetVideo();
+      imgEl.src = item.fullUrl || item.url || "";
+      imgEl.alt = item.caption || "Reference photo";
+      imgEl.classList.remove("hidden");
+    }
+
     $("lightboxCaption").textContent = item.caption || "";
     const showNav = items.length > 1;
     $("lightboxPrevBtn")?.classList.toggle("hidden", !showNav);
@@ -4444,7 +4688,7 @@
   }
 
   function openLightboxGallery(items, startIndex = 0) {
-    const valid = (Array.isArray(items) ? items : []).filter((it) => it && (it.fullUrl || it.url));
+    const valid = (Array.isArray(items) ? items : []).filter((it) => it && (it.fullUrl || it.url || it.videoPath));
     if (!valid.length) return;
     lightboxState = {
       items: valid,
@@ -5139,6 +5383,16 @@
       openLogModalEdit(aiContext.sightingId);
       applyTaxonomyFields(enriched, true);
       if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
+      if (aiContext.videoFile) {
+        clearVideoPreviewState();
+        state.currentVideoFile = aiContext.videoFile;
+        state.currentVideoObjectUrl = URL.createObjectURL(aiContext.videoFile);
+        const vid = $("photoPreviewVideo");
+        if (vid) { vid.src = state.currentVideoObjectUrl; vid.classList.remove("hidden"); }
+        $("photoPreviewImg")?.classList.add("hidden");
+        $("photoPreviewVideoTag")?.classList.remove("hidden");
+        $("photoPreviewWrap")?.classList.remove("hidden");
+      }
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
       }
@@ -5161,6 +5415,16 @@
         notes: extraNote
       }, true);
       if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
+      if (aiContext.videoFile) {
+        clearVideoPreviewState();
+        state.currentVideoFile = aiContext.videoFile;
+        state.currentVideoObjectUrl = URL.createObjectURL(aiContext.videoFile);
+        const vid = $("photoPreviewVideo");
+        if (vid) { vid.src = state.currentVideoObjectUrl; vid.classList.remove("hidden"); }
+        $("photoPreviewImg")?.classList.add("hidden");
+        $("photoPreviewVideoTag")?.classList.remove("hidden");
+        $("photoPreviewWrap")?.classList.remove("hidden");
+      }
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
       }
@@ -5183,6 +5447,32 @@
     const mySeq = ++aiPhotoSeq;
     const dropBox = $("aiPhotoDropBox");
     if (dropBox) dropBox.classList.add("is-processing");
+
+    // Video attachment path for Smart AI ID: grab crisp frame so AI can identify right from a video!
+    if (isVideoFile(file)) {
+      setAiStatus("Extracting a crisp video frame for Smart AI ID...", "info");
+      try {
+        const { posterDataUrl, durationSec } = await extractVideoPosterAndMeta(file, 720);
+        if (mySeq !== aiPhotoSeq) return;
+        aiContext.videoFile = file;
+        const vidUrl = URL.createObjectURL(file);
+        setAiPhoto(posterDataUrl, vidUrl);
+        const durText = formatVideoDuration(durationSec);
+        setAiStatus(
+          `Video frame ready${durText ? ` (${durText})` : ""}! Click "Analyze Photo with AI" to identify right from the video.`,
+          "success"
+        );
+      } catch (err) {
+        if (mySeq !== aiPhotoSeq) return;
+        setAiStatus(err?.message || "Could not read that video.", "warn");
+        showToast("Video Error", err?.message || "Could not read that video.", "error", { duration: 7000 });
+      } finally {
+        if (mySeq === aiPhotoSeq && dropBox) dropBox.classList.remove("is-processing");
+      }
+      return;
+    }
+
+    aiContext.videoFile = null;
     setAiStatus(`Processing ${sourceLabel.toLowerCase()} & reading EXIF metadata...`, "info");
 
     try {
@@ -5249,17 +5539,22 @@
 
   function extractImageFileFromDataTransfer(dt) {
     if (!dt) return null;
+    const isMedia = (f) => {
+      if (!f) return false;
+      const t = String(f.type || "").toLowerCase();
+      return t.startsWith("image/") || t.startsWith("video/") || /\.(mp4|webm|mov|m4v|3gp|jpg|jpeg|png|webp|heic|heif)$/i.test(String(f.name || ""));
+    };
     if (dt.items) {
       for (const item of dt.items) {
-        if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+        if (item.kind === "file") {
           const f = item.getAsFile();
-          if (f) return f;
+          if (isMedia(f)) return f;
         }
       }
     }
     if (dt.files && dt.files.length) {
       for (const f of dt.files) {
-        if (f.type && f.type.startsWith("image/")) return f;
+        if (isMedia(f)) return f;
       }
     }
     return null;
@@ -5544,6 +5839,10 @@
   function closeModal(id) {
     const el = $(id);
     if (el) el.classList.add("hidden");
+    if (id === "lightboxModal") {
+      const vid = $("lightboxVideo");
+      if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
+    }
     const existingIdx = openModalStack.indexOf(id);
     if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
     syncModalStackVisuals();
@@ -5554,10 +5853,11 @@
 
   function openLightbox(sightingId) {
     const s = state.sightings.find((item) => item.id === sightingId);
-    if (!s || !s.photo) return;
+    if (!s || (!s.photo && !s.videoPath)) return;
     openLightboxGallery([{
-      url: s.photo,
-      fullUrl: s.photo,
+      url: s.photo || "",
+      fullUrl: s.photo || "",
+      videoPath: s.videoPath || "",
       caption: `${s.commonName} (${s.scientificName || "unknown"}) — ${s.location} • ${formatDisplayDate(s.datetime)}`
     }], 0);
   }
@@ -7193,6 +7493,7 @@
     $("inputPhotoFile").addEventListener("change", handlePhotoUpload);
     $("gpsOnlyFileInput").addEventListener("change", handleGpsOnlyUpload);
     $("removePhotoBtn").addEventListener("click", () => {
+      clearVideoPreviewState();
       setPhotoPreview("");
       $("exifStatusMsg").classList.add("hidden");
     });
@@ -7657,11 +7958,14 @@
     }
   }
 
-  async function cloudDeleteSightingBg(id) {
+  async function cloudDeleteSightingBg(id, videoPath = "") {
     if (!CLOUD || !CLOUD.getCurrentUser()) return;
     setSyncDotState("syncing");
     try {
       await CLOUD.deleteCloudSighting(id);
+      if (videoPath && typeof CLOUD.deleteSightingVideo === "function") {
+        CLOUD.deleteSightingVideo(videoPath).catch(() => {});
+      }
       setSyncDotState("synced");
       $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
     } catch {
