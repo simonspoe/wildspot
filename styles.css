@@ -3577,6 +3577,66 @@ details[open] > .form-details-summary {
   color: #fed7aa;
 }
 
+/* Map Legend Pin Symbol Key */
+.legend-sep {
+  color: rgba(255, 255, 255, 0.16);
+  margin: 0 0.15rem;
+}
+
+.legend-shape {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.legend-teardrop {
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #10b981;
+  border: 1.5px solid #09090b;
+}
+
+.legend-diamond {
+  background: #f59e0b;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.legend-ring {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-size: 8px;
+  line-height: 1;
+}
+
+.legend-exact {
+  background: #1a1a22;
+  border: 2px solid #fff;
+}
+
+.legend-approx {
+  background: #1a1a22;
+  border: 1.5px dashed rgba(255, 255, 255, 0.6);
+}
+
+.legend-pulse {
+  background: rgba(249, 115, 22, 0.3);
+  border: 1.5px solid #f97316;
+  box-shadow: 0 0 6px rgba(249, 115, 22, 0.7);
+}
+
+.legend-mutation {
+  background: linear-gradient(135deg, #f59e0b 0%, #ec4899 50%, #38bdf8 100%);
+  width: 15px;
+  height: 15px;
+  color: #fff;
+}
+
 .season-marker-dot {
   width: 26px;
   height: 26px;
