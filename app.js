@@ -1967,6 +1967,16 @@
     $("kpiBadges").textContent = String(badges.length);
     $("trophyCountBadge").textContent = String(badges.length);
     $("kpiNotable").textContent = String(notable);
+
+    if (FRIENDS && $("kpiTotalPoints")) {
+      const score = FRIENDS.computeUserScoreSummary(state.sightings);
+      $("kpiTotalPoints").textContent = score.totalPoints.toLocaleString();
+      const subParts = [`${score.avgPoints.toFixed(1)} avg/sighting`];
+      if (score.mutationCount > 0) subParts.push(`${score.mutationCount} variant${score.mutationCount === 1 ? "" : "s"}`);
+      else if (score.bestFind) subParts.push(`Best: ${score.bestFind.points.toLocaleString()}`);
+      else subParts.push("Wild living only");
+      $("kpiPointsSub").textContent = subParts.join(" • ");
+    }
   }
 
   function renderTaxonomySidebar() {
@@ -5122,6 +5132,11 @@
     $("filterStatus").addEventListener("change", renderFeedAndMap);
     $("filterRarity").addEventListener("change", renderFeedAndMap);
     $("feedSortSelect").addEventListener("change", renderFeedAndMap);
+    $("kpiPointsCard")?.addEventListener("click", () => {
+      if ($("feedSortSelect")) $("feedSortSelect").value = "points_desc";
+      renderFeedAndMap();
+      $("sightingsFeedContainer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     $("recalcRarityBtn").addEventListener("click", () => refreshAllRarityRankings(true));
     $("activeTaxonChip").addEventListener("click", () => {
       state.selectedTaxonFilter = null;
