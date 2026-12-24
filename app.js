@@ -1671,6 +1671,10 @@
       photo: state.currentPhotoDataUrl
     });
 
+    const prevBadgeKeys = new Set(
+      computeFirstDiscoveryBadges().map((b) => `${b.rankKey}::${String(b.name || "").toLowerCase()}`)
+    );
+
     const isNew = !editingId;
     if (editingId) {
       const idx = state.sightings.findIndex((s) => s.id === editingId);
@@ -1683,11 +1687,28 @@
     saveSightings(true);
     closeModal("logModal");
     renderAll();
-    refreshRarityForSighting(record.id, false);
-    if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
+    const earnedNewBadges = computeFirstDiscoveryBadges().filter(
+      (b) => !prevBadgeKeys.has(`${b.rankKey}::${String(b.name || "").toLowerCase()}`)
+    );
+    earnedNewBadges.forEach((b) => {
+      showToast("🏆 Badge Earned!", `Completed 100% of ${b.name} (${b.rankLabel})!`, "success", { duration: 6500 });
+      if (FRIENDS && CLOUD?.getCurrentUser()) {
+        FRIENDS.notifyFriendsOfBadge(b);
+      }
+    });
+
     if (isNew && countsAsWildLiving(record) && FRIENDS && CLOUD?.getCurrentUser()) {
-      FRIENDS.notifyFriendsOfSighting(record);
+      // Wait briefly for rarity scoring so the friend notification includes accurate tier & +pts!
+      refreshRarityForSighting(record.id, false).then(() => {
+        const latest = state.sightings.find((s) => s.id === record.id) || record;
+        FRIENDS.notifyFriendsOfSighting(latest);
+      }).catch(() => {
+        FRIENDS.notifyFriendsOfSighting(record);
+      });
+    } else {
+      refreshRarityForSighting(record.id, false);
     }
+    if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
 
     // Gently pan to the newly saved exact pin so the user immediately sees it on the map
     if (isNew && hasValidCoords(record.lat, record.lng) && map) {
@@ -6469,6 +6490,21 @@
         if (friendsCache.chatMessages.length !== before) renderChatThread();
       }
     );
+
+    if (typeof FRIENDS.subscribeToNotifications === "function") {
+      FRIENDS.subscribeToNotifications((notif) => {
+        if (!friendsCache.notifications.some((n) => n.id === notif.id)) {
+          friendsCache.notifications.unshift(notif);
+          renderFriendNotificationsPanel();
+          updateFriendsTabBadge();
+        }
+        // Avoid double toast for chat messages (chat subscription already shows a toast)
+        if (notif.type !== "message") {
+          const toastKind = notif.type === "badge" ? "success" : "info";
+          showToast(notif.title || "Friend Update", notif.body || "", toastKind, { duration: 6000 });
+        }
+      });
+    }
   }
 
   async function loadAndRenderFriendsTab(showToastMsg = false) {
