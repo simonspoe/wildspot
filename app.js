@@ -1214,6 +1214,16 @@
     return _webpSupported;
   }
 
+  function withTimeoutReject(promise, ms, errMsg) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(errMsg || "Operation timed out.")), ms);
+      promise.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        (err) => { clearTimeout(timer); reject(err); }
+      );
+    });
+  }
+
   function encodeCanvasCompact(img, maxDim = 720, quality = 0.70, maxBytes = 68000) {
     const mime = supportsCanvasWebp() ? "image/webp" : "image/jpeg";
     const attempts = [
@@ -1223,44 +1233,69 @@
     ];
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas context unavailable on this device.");
     let out = "";
     const srcW = img.width || img.naturalWidth || 1;
     const srcH = img.height || img.naturalHeight || 1;
-    for (const step of attempts) {
-      let width = srcW;
-      let height = srcH;
-      if (width > step.dim || height > step.dim) {
-        if (width >= height) {
-          height = Math.round((height * step.dim) / width);
-          width = step.dim;
-        } else {
-          width = Math.round((width * step.dim) / height);
-          height = step.dim;
+    try {
+      for (const step of attempts) {
+        let width = srcW;
+        let height = srcH;
+        if (width > step.dim || height > step.dim) {
+          if (width >= height) {
+            height = Math.round((height * step.dim) / width);
+            width = step.dim;
+          } else {
+            width = Math.round((width * step.dim) / height);
+            height = step.dim;
+          }
         }
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        out = canvas.toDataURL(mime, step.q);
+        if (out && out.length > 20 && out.length <= maxBytes) break;
       }
-      canvas.width = Math.max(1, width);
-      canvas.height = Math.max(1, height);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      out = canvas.toDataURL(mime, step.q);
-      if (out.length <= maxBytes) break;
+    } finally {
+      // Release GPU canvas backing buffer immediately (prevents mobile WebView black-screen OOM!)
+      canvas.width = 0;
+      canvas.height = 0;
     }
-    // Release GPU canvas backing buffer immediately (prevents mobile WebView black-screen OOM!)
-    canvas.width = 0;
-    canvas.height = 0;
+    if (!out || out === "data:," || out.length < 24) {
+      throw new Error("Could not encode compressed photo.");
+    }
     return out;
   }
 
   async function compressImageToDataUrl(file, maxDim = 720, quality = 0.70) {
-    // 1. Best path: createImageBitmap with streaming decode (avoids massive base64 FileReader RAM spike!)
+    if (!file) throw new Error("No image file selected.");
+    if (file.size && file.size > 40 * 1024 * 1024) {
+      throw new Error("That file is over 40 MB. Try taking a screenshot or saving a smaller JPEG/WebP copy.");
+    }
+    const timeoutMsg = "Photo took too long to load (if it's in iCloud/Google Photos or .HEIC format, save it to your device as JPEG or paste a screenshot).";
+
+    // 1. Best path: createImageBitmap with streaming downsample (prevents 48 MP mobile RAM spikes!)
     if (typeof createImageBitmap === "function") {
       try {
-        let bmp;
+        let bmp = null;
         try {
-          // Pre-probe without distorting aspect ratio via object URL? Safari/Chrome support imageOrientation automatically!
-          bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+          // Downsample at decode time when supported so a 48 MP phone photo never allocates ~192 MB
+          bmp = await withTimeoutReject(
+            createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: 1024, resizeQuality: "medium" }),
+            6000,
+            timeoutMsg
+          );
         } catch {
-          bmp = await createImageBitmap(file);
+          try {
+            bmp = await withTimeoutReject(
+              createImageBitmap(file, { imageOrientation: "from-image" }),
+              6000,
+              timeoutMsg
+            );
+          } catch {
+            bmp = await withTimeoutReject(createImageBitmap(file), 6000, timeoutMsg);
+          }
         }
         try {
           return encodeCanvasCompact(bmp, maxDim, quality);
@@ -1272,17 +1307,27 @@
       }
     }
 
-    // 2. Fallback: Object URL (still 100x leaner in RAM than FileReader.readAsDataURL on 12–48 MP phone photos!)
+    // 2. Fallback: Object URL with strict 6s timeout (far leaner in RAM than FileReader.readAsDataURL!)
     const objUrl = URL.createObjectURL(file);
+    let el = null;
     try {
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error("Could not decode image format (if it's an iPhone .HEIC file, try saving as JPEG or pasting a screenshot)."));
-        el.src = objUrl;
-      });
+      const img = await withTimeoutReject(
+        new Promise((resolve, reject) => {
+          el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error("Could not decode image format (if it's an iPhone .HEIC or RAW file, try saving as JPEG or pasting a screenshot)."));
+          el.src = objUrl;
+        }),
+        6000,
+        timeoutMsg
+      );
       return encodeCanvasCompact(img, maxDim, quality);
     } finally {
+      if (el) {
+        el.onload = null;
+        el.onerror = null;
+        el.src = "";
+      }
       URL.revokeObjectURL(objUrl);
     }
   }
@@ -1328,9 +1373,11 @@
 
   async function reverseGeocodeCoords(lat, lng) {
     if (!hasValidCoords(lat, lng)) return null;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 4000) : null;
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=16&addressdetails=1`;
-      const res = await fetch(url);
+      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
       if (!res.ok) return null;
       const json = await res.json();
       const addr = json?.address || {};
@@ -1356,6 +1403,8 @@
       return json?.display_name ? json.display_name.split(",").slice(0, 3).map((s) => s.trim()).join(", ") : null;
     } catch {
       return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -1398,23 +1447,40 @@
   async function extractExifGpsAndDate(file) {
     const result = { datetime: null, lat: null, lng: null };
     if (!window.exifr || !file) return result;
-    // Guard against huge RAW files (>30 MB) or formats that never contain EXIF GPS
-    if (file.size && file.size > 30 * 1024 * 1024) return result;
+    // Guard against huge RAW files (>40 MB) or formats that never contain EXIF GPS
+    if (file.size && file.size > 40 * 1024 * 1024) return result;
     const typeLower = String(file.type || "").toLowerCase();
     if (typeLower === "image/png" || typeLower === "image/gif" || typeLower === "image/svg+xml") {
       return result;
     }
 
-    // 1. Parse once with a 5s timeout guard so odd camera files can NEVER freeze or crash mobile browsers!
+    // Read only the first 1 MB so exifr never loads an entire 15–30 MB cloud/camera file into mobile RAM
+    const headerSlice = (typeof file.slice === "function" && file.size > 1024 * 1024)
+      ? file.slice(0, 1024 * 1024)
+      : file;
+
+    const TIMED_OUT = Symbol("exif_timeout");
+    const parseWithFlag = (p, ms) => new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(TIMED_OUT), ms);
+      p.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        () => { clearTimeout(timer); resolve(null); }
+      );
+    });
+
+    // 1. Parse once with a strict 3.5s timeout guard so odd camera files can NEVER freeze mobile browsers
+    let parseTimedOut = false;
     if (typeof window.exifr.parse === "function") {
       try {
-        const meta = await withTimeout(
-          window.exifr.parse(file, {
+        const meta = await parseWithFlag(
+          window.exifr.parse(headerSlice, {
             tiff: true, exif: true, gps: true, xmp: true, iptc: true, ifd0: true, translateValues: false
           }),
-          5000
+          3500
         );
-        if (meta) {
+        if (meta === TIMED_OUT) {
+          parseTimedOut = true;
+        } else if (meta) {
           const dt = meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate;
           if (dt) {
             const parsedDate = dt instanceof Date ? dt : new Date(dt);
@@ -1444,10 +1510,10 @@
       }
     }
 
-    // 2. Fallback to exifr.gps() ONLY if primary parse didn't return coords (with timeout guard)
-    if (!hasValidCoords(result.lat, result.lng) && typeof window.exifr.gps === "function") {
+    // 2. Fallback to exifr.gps() ONLY if primary parse finished (didn't time out) and had no coords
+    if (!parseTimedOut && !hasValidCoords(result.lat, result.lng) && typeof window.exifr.gps === "function") {
       try {
-        const gps = await withTimeout(window.exifr.gps(file), 3500);
+        const gps = await withTimeout(window.exifr.gps(headerSlice), 2000);
         if (gps && hasValidCoords(gps.latitude, gps.longitude)) {
           result.lat = Number(gps.latitude);
           result.lng = Number(gps.longitude);
@@ -1592,6 +1658,8 @@
     );
   }
 
+  let logPhotoSeq = 0;
+
   async function handleGpsOnlyUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1599,56 +1667,78 @@
     exifEl.classList.remove("hidden");
     exifEl.textContent = "Reading EXIF GPS from original photo (keeping your saved image)...";
 
-    const exifData = await extractExifGpsAndDate(file);
-    const notes = [];
-    if (exifData.datetime) {
-      $("inputDatetime").value = exifData.datetime;
-      notes.push("Date & Time");
+    try {
+      const exifData = await extractExifGpsAndDate(file);
+      const notes = [];
+      if (exifData.datetime) {
+        $("inputDatetime").value = exifData.datetime;
+        notes.push("Date & Time");
+      }
+      if (hasValidCoords(exifData.lat, exifData.lng)) {
+        notes.push(`Exact GPS (${exifData.lat.toFixed(6)}, ${exifData.lng.toFixed(6)})`);
+        exifEl.textContent = `Applied from original photo (image unchanged): ${notes.join(" & ")}`;
+        // Non-blocking: set exact coords immediately & reverse-geocode in background with 4s timeout
+        applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl).catch(() => {});
+        showToast("GPS Extracted", `Updated ${notes.join(" & ")} without replacing your photo.`, "success");
+      } else if (notes.length) {
+        exifEl.textContent = `Date & Time updated from photo, but no GPS tags were embedded — pick the exact spot on the map.`;
+        showToast("No EXIF GPS Found", "Date applied, but no GPS coordinates were in that file.", "warn");
+      } else {
+        exifEl.textContent = "No EXIF GPS/date found in that file — try Pick on Map or paste coordinates.";
+        showToast("No EXIF GPS Found", "That file does not contain embedded GPS coordinates.", "warn");
+      }
+    } catch (err) {
+      exifEl.textContent = err?.message || "Could not read EXIF metadata from that file.";
+    } finally {
+      e.target.value = "";
     }
-    if (hasValidCoords(exifData.lat, exifData.lng)) {
-      notes.push(`Exact GPS (${exifData.lat.toFixed(6)}, ${exifData.lng.toFixed(6)})`);
-      exifEl.textContent = `Applied from original photo (image unchanged): ${notes.join(" & ")}`;
-      await applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl);
-      showToast("GPS Extracted", `Updated ${notes.join(" & ")} without replacing your photo.`, "success");
-    } else if (notes.length) {
-      exifEl.textContent = `Date & Time updated from photo, but no GPS tags were embedded — pick the exact spot on the map.`;
-      showToast("No EXIF GPS Found", "Date applied, but no GPS coordinates were in that file.", "warn");
-    } else {
-      exifEl.textContent = "No EXIF GPS/date found in that file — try Pick on Map or paste coordinates.";
-      showToast("No EXIF GPS Found", "That file does not contain embedded GPS coordinates.", "warn");
-    }
-    e.target.value = "";
   }
 
   async function processSightingPhotoFile(file, sourceLabel = "Photo") {
     if (!file) return;
-
+    const mySeq = ++logPhotoSeq;
+    const dropzone = $("logPhotoDropzone");
     const exifEl = $("exifStatusMsg");
     exifEl.classList.remove("hidden");
     exifEl.textContent = "Processing photo & reading EXIF metadata...";
-
-    const appliedParts = [];
-    const exifData = await extractExifGpsAndDate(file);
-
-    if (exifData.datetime) {
-      $("inputDatetime").value = exifData.datetime;
-      appliedParts.push("Date & Time");
-    }
-
-    const hasExifGps = hasValidCoords(exifData.lat, exifData.lng);
-    if (hasExifGps) {
-      appliedParts.push(`Exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)})`);
-    }
+    if (dropzone) dropzone.classList.add("is-processing");
 
     try {
-      const compressed = await compressImageToDataUrl(file, 720, 0.70);
+      // Run compression & EXIF extraction IN PARALLEL so preview never stalls behind metadata/network!
+      const [compressedRes, exifRes] = await Promise.allSettled([
+        compressImageToDataUrl(file, 720, 0.70),
+        extractExifGpsAndDate(file)
+      ]);
+
+      if (mySeq !== logPhotoSeq) return; // user already picked a newer photo
+
+      const exifData = exifRes.status === "fulfilled" && exifRes.value ? exifRes.value : { datetime: null, lat: null, lng: null };
+      const appliedParts = [];
+
+      if (exifData.datetime) {
+        $("inputDatetime").value = exifData.datetime;
+        appliedParts.push("Date & Time");
+      }
+
+      const hasExifGps = hasValidCoords(exifData.lat, exifData.lng);
+      if (hasExifGps) {
+        appliedParts.push(`Exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)})`);
+      }
+
+      if (compressedRes.status === "rejected") {
+        throw compressedRes.reason || new Error("Could not read or compress the selected image.");
+      }
+
+      const compressed = compressedRes.value;
       setPhotoPreview(compressed);
       const kb = Math.round((compressed.length * 0.75) / 1024);
       const fmt = compressed.startsWith("data:image/webp") ? "WebP" : "JPEG";
+
       if (hasExifGps) {
         exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} • ~${kb} KB ${fmt}`;
-        await applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl);
-        showToast("EXIF Location & Metadata Applied", `Pinned exact spot from photo (${$("inputLocation").value}).`, "success");
+        // Non-blocking: apply exact GPS immediately, resolve place name asynchronously with 4s timeout
+        applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl).catch(() => {});
+        showToast("EXIF Location & Metadata Applied", `Pinned exact spot from photo (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}).`, "success");
       } else if (appliedParts.length) {
         exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — pick exact spot on map below) • ~${kb} KB ${fmt}`;
         showToast("No GPS in Photo", "Date applied, but no GPS tags found — click Pick on Map to place the exact spot.", "warn");
@@ -1659,8 +1749,11 @@
         if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
       }
     } catch (err) {
+      if (mySeq !== logPhotoSeq) return;
       exifEl.textContent = err?.message || "Failed to process image file.";
-      showToast("Image Error", err?.message || "Could not read or compress the selected image.", "error", { duration: 6000 });
+      showToast("Image Error", err?.message || "Could not read or compress the selected image.", "error", { duration: 7000 });
+    } finally {
+      if (mySeq === logPhotoSeq && dropzone) dropzone.classList.remove("is-processing");
     }
   }
 
@@ -4662,25 +4755,40 @@
     showToast("ID Applied", `Pre-filled "${enriched.commonName}" in the Sighting form.`, "success");
   }
 
+  let aiPhotoSeq = 0;
+
   async function processAiPhotoFile(file, sourceLabel = "Photo") {
     if (!file) return;
-    setAiStatus(`Compressing ${sourceLabel.toLowerCase()} & reading EXIF metadata...`, "info");
+    const mySeq = ++aiPhotoSeq;
+    const dropBox = $("aiPhotoDropBox");
+    if (dropBox) dropBox.classList.add("is-processing");
+    setAiStatus(`Processing ${sourceLabel.toLowerCase()} & reading EXIF metadata...`, "info");
 
     try {
-      const exifData = await extractExifGpsAndDate(file);
+      // Run compression & EXIF extraction IN PARALLEL so preview appears fast and never hangs
+      const [compressedRes, exifRes] = await Promise.allSettled([
+        compressImageToDataUrl(file, 720, 0.70),
+        extractExifGpsAndDate(file)
+      ]);
+
+      if (mySeq !== aiPhotoSeq) return;
+      if (compressedRes.status === "rejected") {
+        throw compressedRes.reason || new Error("Could not process that image.");
+      }
+
+      const exifData = exifRes.status === "fulfilled" && exifRes.value ? exifRes.value : { datetime: null, lat: null, lng: null };
       aiContext.pendingExif = exifData;
       if (exifData.datetime) aiContext.datetime = exifData.datetime;
       if (hasValidCoords(exifData.lat, exifData.lng)) {
         aiContext.location = `${exifData.lat.toFixed(6)}, ${exifData.lng.toFixed(6)}`;
         reverseGeocodeCoords(exifData.lat, exifData.lng).then((place) => {
-          if (place && aiContext.pendingExif === exifData) {
+          if (place && mySeq === aiPhotoSeq && aiContext.pendingExif === exifData) {
             aiContext.location = place;
             setAiStatus(`${sourceLabel} ready! Found exact GPS (${place}). Click "Analyze Photo with AI" or "Search Clues (No Key)".`, "success");
           }
-        });
+        }).catch(() => {});
       }
-      const compressed = await compressImageToDataUrl(file, 720, 0.70);
-      setAiPhoto(compressed);
+      setAiPhoto(compressedRes.value);
       setAiStatus(
         hasValidCoords(exifData.lat, exifData.lng)
           ? `${sourceLabel} ready! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
@@ -4688,7 +4796,11 @@
         hasValidCoords(exifData.lat, exifData.lng) ? "success" : "info"
       );
     } catch (err) {
+      if (mySeq !== aiPhotoSeq) return;
       setAiStatus(err?.message || "Could not process that image.", "warn");
+      showToast("Image Error", err?.message || "Could not process that image.", "error", { duration: 7000 });
+    } finally {
+      if (mySeq === aiPhotoSeq && dropBox) dropBox.classList.remove("is-processing");
     }
   }
 
@@ -4983,15 +5095,39 @@
   }
 
   // ---------- Lightbox & Modal Helpers ----------
+  const openModalStack = [];
+
+  function syncModalStackVisuals() {
+    document.querySelectorAll(".modal-backdrop").forEach((el) => {
+      el.classList.remove("is-underlay", "is-top");
+    });
+    for (let i = 0; i < openModalStack.length; i++) {
+      const el = $(openModalStack[i]);
+      if (!el || el.classList.contains("hidden")) continue;
+      if (i === openModalStack.length - 1) el.classList.add("is-top");
+      else el.classList.add("is-underlay");
+    }
+  }
+
   function openModal(id) {
-    $(id).classList.remove("hidden");
+    const el = $(id);
+    if (!el) return;
+    el.classList.remove("hidden");
+    const existingIdx = openModalStack.indexOf(id);
+    if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
+    openModalStack.push(id);
+    syncModalStackVisuals();
     document.body.style.overflow = "hidden";
   }
 
   function closeModal(id) {
-    $(id).classList.add("hidden");
+    const el = $(id);
+    if (el) el.classList.add("hidden");
+    const existingIdx = openModalStack.indexOf(id);
+    if (existingIdx !== -1) openModalStack.splice(existingIdx, 1);
+    syncModalStackVisuals();
     const anyOpen = Array.from(document.querySelectorAll(".modal-backdrop, .lightbox-backdrop"))
-      .some((el) => !el.classList.contains("hidden"));
+      .some((m) => !m.classList.contains("hidden"));
     if (!anyOpen) document.body.style.overflow = "";
   }
 
