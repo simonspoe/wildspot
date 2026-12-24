@@ -493,6 +493,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v51",
+      version: "v51",
+      date: "Dec 24, 2026",
+      title: "Full Image & Video Support",
+      highlights: [
+        "Attach short wildlife videos (MP4, WebM, MOV up to 25 MB) right in Log Sighting and Smart AI ID — works across Pixel/Android, iPhone, and desktop.",
+        "Videos automatically grab a crisp thumbnail frame for map pins, cards, and Smart AI ID, stream privately to accepted friends, and play inside the fullscreen lightbox."
+      ]
+    },
+    {
       id: "v50",
       version: "v50",
       date: "Dec 24, 2026",
