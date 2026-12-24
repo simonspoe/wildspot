@@ -189,6 +189,7 @@ window.WILDSPOT_CLOUD = (() => {
       status: ["native", "invasive", "domestic"].includes(s.status) ? s.status : "native",
       photo: typeof s.photo === "string" ? s.photo : "",
       video_path: typeof s.videoPath === "string" ? s.videoPath : "",
+      audio_path: typeof s.audioPath === "string" ? s.audioPath : "",
       rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
     };
   }
@@ -218,6 +219,7 @@ window.WILDSPOT_CLOUD = (() => {
       status: r.status || "native",
       photo: r.photo || "",
       videoPath: r.video_path || "",
+      audioPath: r.audio_path || "",
       rarity: r.rarity || null
     };
   }
@@ -361,6 +363,38 @@ window.WILDSPOT_CLOUD = (() => {
     await sb.storage.from(VIDEO_BUCKET).remove([videoPath]).catch(() => {});
   }
 
+  function guessAudioExt(fileOrBlob) {
+    const t = String(fileOrBlob?.type || "").toLowerCase();
+    if (t.includes("webm")) return "webm";
+    if (t.includes("mp4") || t.includes("m4a") || t.includes("aac")) return "m4a";
+    if (t.includes("mpeg") || t.includes("mp3")) return "mp3";
+    if (t.includes("wav")) return "wav";
+    if (t.includes("ogg")) return "ogg";
+    if (t.includes("3gpp")) return "3gp";
+    const name = String(fileOrBlob?.name || "").toLowerCase();
+    const m = name.match(/\.(webm|m4a|mp4|mp3|wav|ogg|aac|3gp)$/);
+    return m ? m[1] : "webm";
+  }
+
+  async function uploadSightingAudio(sightingId, blobOrFile) {
+    const sb = getClient();
+    if (!sb || !currentUser) throw new Error("Sign in required to upload audio.");
+    if (!blobOrFile) throw new Error("No audio clip provided.");
+    if (blobOrFile.size && blobOrFile.size > 15 * 1024 * 1024) {
+      throw new Error("Audio clip is larger than 15 MB. Record a shorter clip.");
+    }
+    const ext = guessAudioExt(blobOrFile);
+    const path = `${currentUser.id}/${String(sightingId)}-audio.${ext}`;
+    const rawType = String(blobOrFile.type || "").split(";")[0].trim().toLowerCase();
+    const contentType = rawType.startsWith("audio/") ? rawType : (ext === "m4a" ? "audio/mp4" : ext === "mp3" ? "audio/mpeg" : ext === "wav" ? "audio/wav" : ext === "ogg" ? "audio/ogg" : "audio/webm");
+    const { error } = await sb.storage
+      .from(VIDEO_BUCKET)
+      .upload(path, blobOrFile, { upsert: true, contentType });
+    if (error) throw error;
+    signedVideoCache.delete(path);
+    return path;
+  }
+
   return {
     SUPABASE_URL,
     getClient,
@@ -383,6 +417,7 @@ window.WILDSPOT_CLOUD = (() => {
     upsertAllSightings,
     deleteCloudSighting,
     uploadSightingVideo,
+    uploadSightingAudio,
     createSignedVideoUrl,
     deleteSightingVideo,
     fetchCloudPreferences,
