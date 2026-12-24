@@ -1927,6 +1927,9 @@
       saveDismissedSeeds(dismissed);
     }
 
+    // Remove deleted sighting from local starred cache
+    if (typeof removeLocalStarForSighting === "function") removeLocalStarForSighting(removed.id);
+
     saveSightings(true);
     renderAll();
     if (typeof cloudDeleteSightingBg === "function") cloudDeleteSightingBg(removed.id);
@@ -2267,10 +2270,13 @@
       const icon = getGroupIcon(s.group, s.taxClass);
       const hasPhoto = Boolean(s.photo);
       const statusBadge = `badge-${s.status}`;
+      const myOwnerId = getMyStarOwnerId();
+      const starred = isSightingStarred(myOwnerId, s.id);
       return `
         <tr>
           <td>
             <div class="table-species-cell">
+              <button type="button" class="star-btn-inline ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Unstar sighting" : "Star favorite sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}">${starred ? "&#9733;" : "&#9734;"}</button>
               <img
                 class="table-thumb ${hasPhoto ? "" : "no-zoom"}"
                 src="${escapeHtml(hasPhoto ? s.photo : icon)}"
@@ -2330,10 +2336,14 @@
         ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.commonName)}" data-lightbox-id="${escapeHtml(s.id)}" />`
         : `<div class="card-media-placeholder"><img src="${escapeHtml(icon)}" alt="" /><span style="font-family:var(--font-mono);font-size:0.68rem;">${escapeHtml(s.group || s.taxClass || "Wildlife")}</span></div>`;
 
+      const myOwnerId = getMyStarOwnerId();
+      const starred = isSightingStarred(myOwnerId, s.id);
+
       return `
         <article class="sighting-card ${isSignSection ? "sign-card" : ""}">
           <div class="card-media">
             ${mediaHtml}
+            <button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Remove from Starred" : "Add to Starred"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>
             <div class="card-media-overlay">
               <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
               <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
@@ -2398,17 +2408,312 @@
     return `<div class="sightings-grid">${cardsHtml}</div>`;
   }
 
-  let activeFeedSection = "all"; // "all" | "living" | "signs"
+  // ---------- Starred Sightings State (Own + Friends', Local + Supabase Sync) ----------
+  const STARRED_STORAGE_KEY = "wildspot_starred_v1";
+  let activeFeedSection = "all"; // "all" | "living" | "signs" | "starred"
+  let activeStarredScope = "all"; // "all" | "mine" | "friends"
+  let showOnlyStarredFriends = false;
+  let starredKeysMap = {}; // { "ownerId::sightingId": createdAtIso }
+  let starredExtraFriendSightings = []; // fetched when a starred friend sighting is older than the latest 60
+  let starredLoadedFromCloud = false;
+
+  function loadLocalStarred() {
+    try {
+      const raw = localStorage.getItem(STARRED_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        starredKeysMap = parsed;
+      } else if (Array.isArray(parsed)) {
+        const m = {};
+        parsed.forEach((k) => { if (typeof k === "string") m[k] = new Date().toISOString(); });
+        starredKeysMap = m;
+      }
+    } catch {
+      starredKeysMap = {};
+    }
+  }
+
+  function saveLocalStarred() {
+    try {
+      localStorage.setItem(STARRED_STORAGE_KEY, JSON.stringify(starredKeysMap));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function getMyStarOwnerId() {
+    return CLOUD?.getCurrentUser?.()?.id || "local";
+  }
+
+  function starKey(ownerId, sightingId) {
+    return `${String(ownerId || "local")}::${String(sightingId || "")}`;
+  }
+
+  function isSightingStarred(ownerId, sightingId) {
+    const id = String(sightingId || "");
+    if (!id) return false;
+    const owner = String(ownerId || "local");
+    if (starredKeysMap[starKey(owner, id)]) return true;
+    // Match pre-sign-in local stars on user's own sightings seamlessly
+    const myId = CLOUD?.getCurrentUser?.()?.id || "";
+    if (myId && (owner === myId || owner === "local")) {
+      return Boolean(starredKeysMap[starKey(myId, id)] || starredKeysMap[starKey("local", id)]);
+    }
+    return false;
+  }
+
+  function removeLocalStarForSighting(sightingId) {
+    const id = String(sightingId || "");
+    const myId = CLOUD?.getCurrentUser?.()?.id || "";
+    let changed = false;
+    [starKey("local", id), ...(myId ? [starKey(myId, id)] : [])].forEach((k) => {
+      if (k in starredKeysMap) {
+        delete starredKeysMap[k];
+        changed = true;
+      }
+    });
+    if (changed) saveLocalStarred();
+  }
+
+  function getCombinedStarredItems(searchQuery = "") {
+    const myId = CLOUD?.getCurrentUser?.()?.id || "";
+    const q = String(searchQuery || "").trim().toLowerCase();
+    const seen = new Set();
+    const ownItems = [];
+    const friendItems = [];
+
+    // 1. Own sightings
+    const myMap = new Map(state.sightings.map((s) => [String(s.id), s]));
+    Object.keys(starredKeysMap).forEach((k) => {
+      const idx = k.indexOf("::");
+      if (idx === -1) return;
+      const ownerId = k.slice(0, idx);
+      const sigId = k.slice(idx + 2);
+      if (ownerId === "local" || (myId && ownerId === myId)) {
+        const s = myMap.get(sigId);
+        if (!s || seen.has(`mine::${sigId}`)) return;
+        seen.add(`mine::${sigId}`);
+        ownItems.push({ ...s, _starredAt: starredKeysMap[k] || "", _isMine: true, _ownerId: myId || "local" });
+      }
+    });
+
+    // 2. Friends' sightings (latest 60 + any extra fetched starred rows)
+    const frPool = new Map();
+    (starredExtraFriendSightings || []).forEach((r) => {
+      if (r && r.user_id && r.id) frPool.set(`${r.user_id}::${r.id}`, r);
+    });
+    (friendsCache.friendSightings || []).forEach((r) => {
+      if (r && r.user_id && r.id) frPool.set(`${r.user_id}::${r.id}`, r);
+    });
+
+    Object.keys(starredKeysMap).forEach((k) => {
+      const idx = k.indexOf("::");
+      if (idx === -1) return;
+      const ownerId = k.slice(0, idx);
+      const sigId = k.slice(idx + 2);
+      if (ownerId === "local" || (myId && ownerId === myId)) return;
+      const row = frPool.get(`${ownerId}::${sigId}`);
+      if (!row || seen.has(`${ownerId}::${sigId}`)) return;
+      seen.add(`${ownerId}::${sigId}`);
+      friendItems.push({ ...row, _starredAt: starredKeysMap[k] || "", _isMine: false, _ownerId: ownerId });
+    });
+
+    const matchesQ = (item) => {
+      if (!q) return true;
+      const prof = item._isMine ? null : (friendsCache.profileMap?.[item._ownerId] || {});
+      const hay = [
+        item.commonName, item.common_name,
+        item.scientificName, item.scientific_name,
+        item.location, item.notes,
+        item.taxClass, item.tax_class, item.group, item.tax_group,
+        item.family, item.genus,
+        prof?.display_name, prof?.username
+      ].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(q);
+    };
+
+    const byStarredDesc = (a, b) => String(b._starredAt || "").localeCompare(String(a._starredAt || ""));
+    return {
+      own: ownItems.filter(matchesQ).sort(byStarredDesc),
+      friends: friendItems.filter(matchesQ).sort(byStarredDesc),
+      totalAll: ownItems.length + friendItems.length,
+      totalOwn: ownItems.length,
+      totalFriends: friendItems.length
+    };
+  }
+
+  function updateStarredTabCount() {
+    const el = $("feedTabStarredCount");
+    if (!el) return;
+    const { totalAll } = getCombinedStarredItems("");
+    el.textContent = String(totalAll);
+  }
+
+  async function syncStarredFromCloud() {
+    if (!FRIENDS || !CLOUD?.getCurrentUser?.()) return;
+    try {
+      const myId = CLOUD.getCurrentUser().id;
+      const rows = await FRIENDS.fetchStarredSightings();
+      const cloudMap = {};
+      const missingFriendRefs = [];
+      const frIds = new Set((friendsCache.friendSightings || []).map((r) => `${r.user_id}::${r.id}`));
+
+      (rows || []).forEach((r) => {
+        const k = starKey(r.owner_id, r.sighting_id);
+        cloudMap[k] = r.created_at || new Date().toISOString();
+        if (r.owner_id !== myId && !frIds.has(`${r.owner_id}::${r.sighting_id}`)) {
+          missingFriendRefs.push({ owner_id: r.owner_id, sighting_id: r.sighting_id });
+        }
+      });
+
+      // Keep any offline "local::" stars that belong to user's own sightings & migrate them up silently
+      const mySightingIds = new Set(state.sightings.map((s) => String(s.id)));
+      Object.entries(starredKeysMap).forEach(([k, ts]) => {
+        if (k.startsWith("local::")) {
+          const sigId = k.slice(7);
+          if (mySightingIds.has(sigId)) {
+            const targetK = starKey(myId, sigId);
+            if (!cloudMap[targetK]) {
+              cloudMap[targetK] = ts;
+              FRIENDS.starSighting(myId, sigId).catch(() => {});
+            }
+          }
+        }
+      });
+
+      starredKeysMap = cloudMap;
+      starredLoadedFromCloud = true;
+      saveLocalStarred();
+
+      if (missingFriendRefs.length) {
+        try {
+          starredExtraFriendSightings = await FRIENDS.fetchSightingsByRefs(missingFriendRefs);
+        } catch {
+          starredExtraFriendSightings = [];
+        }
+      } else {
+        starredExtraFriendSightings = [];
+      }
+
+      updateStarredTabCount();
+      renderFeed(getFilteredSightings());
+      if (activePageTab === "friends") renderFriendsSightingsOnly();
+    } catch {
+      // keep existing local stars gracefully if offline
+    }
+  }
+
+  async function toggleStarSighting(ownerId, sightingId, label = "Sighting") {
+    const id = String(sightingId || "");
+    if (!id) return;
+    const myId = CLOUD?.getCurrentUser?.()?.id || "";
+    const normalizedOwner = String(ownerId || myId || "local");
+    const wasStarred = isSightingStarred(normalizedOwner, id);
+
+    // Optimistic local update
+    if (wasStarred) {
+      delete starredKeysMap[starKey(normalizedOwner, id)];
+      if (myId && (normalizedOwner === myId || normalizedOwner === "local")) {
+        delete starredKeysMap[starKey("local", id)];
+        delete starredKeysMap[starKey(myId, id)];
+      }
+    } else {
+      starredKeysMap[starKey(myId ? normalizedOwner : "local", id)] = new Date().toISOString();
+    }
+    saveLocalStarred();
+    updateStarredTabCount();
+    renderFeed(getFilteredSightings());
+    if (activePageTab === "friends") renderFriendsSightingsOnly();
+
+    if (myId && FRIENDS) {
+      const cloudOwner = normalizedOwner === "local" ? myId : normalizedOwner;
+      try {
+        if (wasStarred) {
+          await FRIENDS.unstarSighting(cloudOwner, id);
+        } else {
+          await FRIENDS.starSighting(cloudOwner, id);
+        }
+      } catch (err) {
+        showToast("Star Sync Issue", err?.message || "Saved locally; sign in & reconnect to sync.", "warn");
+      }
+    }
+
+    showToast(
+      wasStarred ? "Removed from Starred" : "Added to Starred",
+      wasStarred ? `Unstarred "${label}".` : `★ Starred "${label}" in your favorites list!`,
+      wasStarred ? "info" : "success",
+      { duration: 2400 }
+    );
+  }
+
+  function buildFriendCardHtml(s, showStarBtn = true) {
+    const prof = friendsCache.profileMap?.[s.user_id] || { display_name: "Friend", username: "" };
+    const cm = getConservationMeta(s.conservation);
+    const cond = getConditionMeta(s.condition);
+    const icon = getGroupIcon(s.tax_group, s.tax_class);
+    const hasPhoto = Boolean(s.photo);
+    const starred = isSightingStarred(s.user_id, s.id);
+    const ownerName = prof.display_name || prof.username || "Friend";
+    const media = hasPhoto
+      ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.common_name)}" data-friend-lightbox="${escapeHtml(s.user_id)}::${escapeHtml(s.id)}" style="width:100%;height:145px;object-fit:cover;display:block;border-bottom:1px solid var(--border);cursor:zoom-in;" />`
+      : `<div class="card-media-placeholder" style="height:120px;"><img src="${escapeHtml(icon)}" alt="" style="width:58px;height:58px;" /></div>`;
+    return `
+      <article class="sighting-card friend-starred-card">
+        <div style="position:relative;">
+          ${media}
+          ${showStarBtn ? `<button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(s.user_id)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.common_name)}" title="${starred ? "Remove from Starred" : "Star friend's sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.common_name)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>` : ""}
+          <div class="card-media-overlay">
+            <span class="badge ${cm.badgeClass}">${cm.code}</span>
+            <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="encyc-item-sci" style="color:var(--sky);font-style:normal;">Spotted by <strong>${escapeHtml(ownerName)}</strong></div>
+          <h3 class="card-common">${escapeHtml(s.common_name)}</h3>
+          <div class="card-sci">${escapeHtml(s.scientific_name || "")}</div>
+          <div class="card-meta-list">
+            <div class="card-meta-item"><span>${escapeHtml(s.location || "")}</span></div>
+            <div class="card-meta-item"><span>${escapeHtml(formatDisplayDate(s.datetime))}</span></div>
+          </div>
+          ${(() => {
+            const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
+            const hasVar = bd && bd.variantBonus >= 150;
+            const countable = countsAsWildLiving(s);
+            const dom = isDomesticSighting(s);
+            const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
+            const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
+            const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
+            return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
+          })()}
+        </div>
+      </article>
+    `;
+  }
+
+  function openFriendPhotoLightbox(ownerId, sightingId) {
+    const row = (friendsCache.friendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId))
+      || (starredExtraFriendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId));
+    if (!row || !row.photo) return;
+    const prof = friendsCache.profileMap?.[ownerId] || { display_name: "Friend", username: "" };
+    openLightboxGallery([{
+      url: row.photo,
+      fullUrl: row.photo,
+      caption: `${row.common_name} (${row.scientific_name || "unknown"}) — Spotted by ${prof.display_name || prof.username} • ${row.location || ""} • ${formatDisplayDate(row.datetime)}`
+    }], 0);
+  }
 
   function renderFeed(filtered) {
     const container = $("sightingsFeedContainer");
     const livingItems = filtered.filter(countsAsWildLiving);
     const signItems = filtered.filter((s) => !countsAsWildLiving(s));
+    const starredData = getCombinedStarredItems($("feedSearchInput")?.value || "");
 
-    $("feedCountBadge").textContent = String(filtered.length);
+    $("feedCountBadge").textContent = String(activeFeedSection === "starred" ? (starredData.own.length + starredData.friends.length) : filtered.length);
     if ($("feedTabAllCount")) $("feedTabAllCount").textContent = String(filtered.length);
     if ($("feedTabLivingCount")) $("feedTabLivingCount").textContent = String(livingItems.length);
     if ($("feedTabSignsCount")) $("feedTabSignsCount").textContent = String(signItems.length);
+    if ($("feedTabStarredCount")) $("feedTabStarredCount").textContent = String(starredData.totalAll);
     $("clearFiltersBtn").classList.toggle("hidden", !hasActiveFilters());
 
     const chip = $("activeTaxonChip");
@@ -2472,6 +2777,60 @@
       }
     }
 
+    if (activeFeedSection === "starred") {
+      const showOwn = activeStarredScope === "all" || activeStarredScope === "mine";
+      const showFr = activeStarredScope === "all" || activeStarredScope === "friends";
+      const filterBar = `
+        <div class="feed-subsection-header" style="margin-bottom:0.55rem;">
+          <h3 class="feed-subsection-title">
+            <span style="color:#fbbf24;font-size:1rem;">&#9733;</span>
+            <span>Starred Sightings</span>
+            <span class="mono-pill">${starredData.totalAll}</span>
+          </h3>
+          <div class="starred-subfilters" role="group" aria-label="Filter starred sightings">
+            <button type="button" class="starred-pill-btn ${activeStarredScope === "all" ? "active" : ""}" data-starred-scope="all">All (${starredData.totalAll})</button>
+            <button type="button" class="starred-pill-btn ${activeStarredScope === "mine" ? "active" : ""}" data-starred-scope="mine">Mine (${starredData.totalOwn})</button>
+            <button type="button" class="starred-pill-btn ${activeStarredScope === "friends" ? "active" : ""}" data-starred-scope="friends">Friends' (${starredData.totalFriends})</button>
+          </div>
+        </div>
+      `;
+      const parts = [];
+      if (showOwn && starredData.own.length) {
+        parts.push(`
+          <div class="feed-subsection">
+            <div class="feed-subsection-header">
+              <h4 class="feed-subsection-title" style="font-size:0.86rem;">
+                <span class="sec-dot sec-dot-living"></span>
+                <span>Your Starred Sightings</span>
+                <span class="mono-pill">${starredData.own.length}</span>
+              </h4>
+            </div>
+            ${renderGroup(starredData.own, false)}
+          </div>
+        `);
+      }
+      if (showFr && starredData.friends.length) {
+        parts.push(`
+          <div class="feed-subsection">
+            <div class="feed-subsection-header">
+              <h4 class="feed-subsection-title" style="font-size:0.86rem;">
+                <span style="color:var(--sky);">&#9679;</span>
+                <span>Friends' Starred Sightings</span>
+                <span class="mono-pill">${starredData.friends.length}</span>
+              </h4>
+              <span class="feed-subsection-note">Read-only favorites from accepted friends</span>
+            </div>
+            <div class="friend-sightings-grid">${starredData.friends.map((fr) => buildFriendCardHtml(fr, true)).join("")}</div>
+          </div>
+        `);
+      }
+      sectionsHtml.push(
+        parts.length
+          ? `${filterBar}${parts.join("")}`
+          : `${filterBar}<div class="empty-state"><h4>No starred sightings yet</h4>Tap the <strong>&#9734;</strong> star on any of your own sightings or your friends' sightings in the <strong>Friends</strong> tab to save your favorites here.</div>`
+      );
+    }
+
     if (!sectionsHtml.length) {
       container.innerHTML = `
         <div class="empty-state">
@@ -2483,6 +2842,27 @@
     }
 
     container.innerHTML = sectionsHtml.join("");
+
+    // Bind starred sub-filter pills & star toggle buttons
+    container.querySelectorAll("[data-starred-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeStarredScope = btn.dataset.starredScope || "all";
+        renderFeed(getFilteredSightings());
+      });
+    });
+    container.querySelectorAll("[data-star-id]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleStarSighting(btn.dataset.starOwner, btn.dataset.starId, btn.dataset.starLabel || "Sighting");
+      });
+    });
+    container.querySelectorAll("[data-friend-lightbox]").forEach((img) => {
+      img.addEventListener("click", () => {
+        const raw = img.dataset.friendLightbox || "";
+        const idx = raw.indexOf("::");
+        if (idx !== -1) openFriendPhotoLightbox(raw.slice(0, idx), raw.slice(idx + 2));
+      });
+    });
 
     // Bind edit/delete/lightbox/AI/encyclopedia/rarity/range listeners
     container.querySelectorAll("[data-rarity-id]").forEach((el) => {
@@ -5791,6 +6171,11 @@
     $("addFriendForm")?.addEventListener("submit", handleAddFriendSubmit);
     $("markNotifsReadBtn")?.addEventListener("click", handleMarkNotifsRead);
     $("filterFriendSelect")?.addEventListener("change", renderFriendsSightingsOnly);
+    $("toggleStarredFriendsBtn")?.addEventListener("click", () => {
+      showOnlyStarredFriends = !showOnlyStarredFriends;
+      $("toggleStarredFriendsBtn").classList.toggle("active", showOnlyStarredFriends);
+      renderFriendsSightingsOnly();
+    });
     $("openCreateChallengeBtn")?.addEventListener("click", openCreateChallengeModal);
     $("challengeTypeSelect")?.addEventListener("change", updateChallengeTargetInputUI);
     $("challengeForm")?.addEventListener("submit", handleCreateChallengeSubmit);
@@ -6785,8 +7170,12 @@
   async function handleSignOut() {
     if (!CLOUD) return;
     if (FRIENDS) FRIENDS.unsubscribeChat();
+    starredExtraFriendSightings = [];
+    starredLoadedFromCloud = false;
     await CLOUD.signOut();
     updateAuthUI();
+    updateStarredTabCount();
+    renderFeed(getFilteredSightings());
     showToast("Signed Out", "Signed out safely. Your local offline backup stays on this device.", "info");
   }
 
@@ -7245,53 +7634,33 @@
     if (!el) return;
 
     const filterUid = sel?.value || "all";
-    const rows = (friendsCache.friendSightings || []).filter((s) => filterUid === "all" || s.user_id === filterUid);
+    const rows = (friendsCache.friendSightings || []).filter((s) => {
+      if (filterUid !== "all" && s.user_id !== filterUid) return false;
+      if (showOnlyStarredFriends && !isSightingStarred(s.user_id, s.id)) return false;
+      return true;
+    });
     $("friendsSightingsCountPill").textContent = String(rows.length);
 
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">${friendsCache.friends.length ? "No sightings shared by your accepted friends yet." : "Accept a friend request to see family &amp; friends' sightings here. Only friends can view each other's sightings."}</div>`;
+      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">${showOnlyStarredFriends ? "No starred friend sightings yet. Tap the &#9734; star on any friend's sighting to favorite it!" : (friendsCache.friends.length ? "No sightings shared by your accepted friends yet." : "Accept a friend request to see family &amp; friends' sightings here. Only friends can view each other's sightings.")}</div>`;
       return;
     }
 
-    el.innerHTML = `<div class="friend-sightings-grid">${rows.map((s) => {
-      const prof = friendsCache.profileMap[s.user_id] || { display_name: "Friend", username: "" };
-      const cm = getConservationMeta(s.conservation);
-      const cond = getConditionMeta(s.condition);
-      const icon = getGroupIcon(s.tax_group, s.tax_class);
-      const media = s.photo
-        ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.common_name)}" style="width:100%;height:145px;object-fit:cover;display:block;border-bottom:1px solid var(--border);" />`
-        : `<div class="card-media-placeholder" style="height:120px;"><img src="${escapeHtml(icon)}" alt="" style="width:58px;height:58px;" /></div>`;
-      return `
-        <article class="sighting-card">
-          <div style="position:relative;">
-            ${media}
-            <div class="card-media-overlay">
-              <span class="badge ${cm.badgeClass}">${cm.code}</span>
-              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
-            </div>
-          </div>
-          <div class="card-body">
-            <div class="encyc-item-sci" style="color:var(--sky);font-style:normal;">Spotted by <strong>${escapeHtml(prof.display_name || prof.username)}</strong></div>
-            <h3 class="card-common">${escapeHtml(s.common_name)}</h3>
-            <div class="card-sci">${escapeHtml(s.scientific_name || "")}</div>
-            <div class="card-meta-list">
-              <div class="card-meta-item"><span>${escapeHtml(s.location || "")}</span></div>
-              <div class="card-meta-item"><span>${escapeHtml(formatDisplayDate(s.datetime))}</span></div>
-            </div>
-            ${(() => {
-              const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
-              const hasVar = bd && bd.variantBonus >= 150;
-              const countable = countsAsWildLiving(s);
-              const dom = isDomesticSighting(s);
-              const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
-              const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
-              const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
-              return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
-            })()}
-          </div>
-        </article>
-      `;
-    }).join("")}</div>`;
+    el.innerHTML = `<div class="friend-sightings-grid">${rows.map((s) => buildFriendCardHtml(s, true)).join("")}</div>`;
+
+    el.querySelectorAll("[data-star-id]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleStarSighting(btn.dataset.starOwner, btn.dataset.starId, btn.dataset.starLabel || "Sighting");
+      });
+    });
+    el.querySelectorAll("[data-friend-lightbox]").forEach((img) => {
+      img.addEventListener("click", () => {
+        const raw = img.dataset.friendLightbox || "";
+        const idx = raw.indexOf("::");
+        if (idx !== -1) openFriendPhotoLightbox(raw.slice(0, idx), raw.slice(idx + 2));
+      });
+    });
   }
 
   function formatChatTime(iso) {
@@ -7603,6 +7972,7 @@
       renderFriendsLeaderboards();
       renderChallengesPanel();
       renderFriendsSightingsOnly();
+      syncStarredFromCloud();
       updateFriendsTabBadge();
       ensureChatRealtimeSubscription();
 
@@ -7770,6 +8140,7 @@
                   friendsCache.friendSightings = frSightings || [];
                   friendsCache.friendScoreSightings = frScores || [];
                   friendsCache.challenges = challenges || [];
+                  syncStarredFromCloud();
                   updateFriendsTabBadge();
                   ensureChatRealtimeSubscription();
                   renderAll();
@@ -7814,6 +8185,7 @@
     buildVariantOptions();
     buildAiTraitTags();
     loadEncycCache();
+    loadLocalStarred();
     loadAllStorage();
     updateAiKeyStatusUI();
     initMap();
