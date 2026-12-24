@@ -5689,22 +5689,22 @@
             && collectiveTaxonSelection.rankKey === e.rankKey
             && collectiveTaxonSelection.value.toLowerCase() === e.name.toLowerCase();
           const isDone = e.pct >= 100;
-          const pctLabel = e.pct >= 100 ? "100%" : (e.pct < 1 ? `${e.pct.toFixed(2)}%` : `${e.pct.toFixed(1)}%`);
+          const barWidth = Math.max(e.pct > 0 ? 1.8 : 0, Math.min(100, e.pct));
           return `
-            <button type="button" class="taxon-bar-card ${isActive ? "active" : ""}" data-coll-bar-rank="${escapeHtml(e.rankKey)}" data-coll-bar-val="${escapeHtml(e.name)}">
-              <div class="taxon-bar-top">
-                <span class="taxon-bar-name">
-                  <span class="taxon-rank-pill">${escapeHtml(e.rankLabel)}</span>
-                  <span>${escapeHtml(e.name)}</span>
+            <button type="button" class="taxon-row ${isActive ? "selected" : ""}" data-coll-bar-rank="${escapeHtml(e.rankKey)}" data-coll-bar-val="${escapeHtml(e.name)}" title="Filter collective species by ${escapeHtml(e.rankLabel)}: ${escapeHtml(e.name)}">
+              <div class="taxon-row-top">
+                <span class="taxon-name-wrap">
+                  <span class="taxon-rank-tag">${escapeHtml(e.rankLabel)}</span>
+                  <span class="taxon-name">${escapeHtml(e.name)}</span>
                 </span>
-                <span class="taxon-bar-pct ${isDone ? "complete" : ""}">${pctLabel}</span>
+                <span class="taxon-pct">${formatPct(e.pct)}</span>
               </div>
               <div class="taxon-bar-track">
-                <div class="taxon-bar-fill ${isDone ? "complete" : ""}" style="width:${Math.max(2, e.pct)}%;"></div>
+                <div class="taxon-bar-fill" style="width:${barWidth}%;"></div>
               </div>
-              <div class="taxon-bar-meta">
-                <span>${e.seen} / ~${e.total.toLocaleString()} species app-wide</span>
-                <span>${isDone ? "&#127942; 100% Complete" : "Click to filter"}</span>
+              <div class="taxon-counts">
+                <span>${e.seen.toLocaleString()} / ~${e.total.toLocaleString()} species app-wide</span>
+                <span>${isDone ? "&#127942; 100% Complete" : (isActive ? "Filtered" : "Click to filter")}</span>
               </div>
             </button>
           `;
