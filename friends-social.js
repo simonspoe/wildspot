@@ -956,6 +956,17 @@ window.WILDSPOT_FRIENDS = (() => {
     return batches.flat();
   }
 
+  // ---------- Collective Species Dex (Privacy-Safe Community Aggregate RPC) ----------
+  async function fetchCollectiveSpecies() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client.rpc("get_collective_species");
+    if (error) throw error;
+    return data || [];
+  }
+
   function unsubscribeChat() {
     const client = getActiveClient();
     if (chatChannel && client && typeof client.removeChannel === "function") {
@@ -1004,6 +1015,7 @@ window.WILDSPOT_FRIENDS = (() => {
     starSighting,
     unstarSighting,
     fetchSightingsByRefs,
+    fetchCollectiveSpecies,
     subscribeToIncomingMessages,
     subscribeToNotifications,
     unsubscribeChat
