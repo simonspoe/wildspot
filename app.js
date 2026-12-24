@@ -1609,8 +1609,6 @@
     const file = e.target.files?.[0];
     if (!file) return;
     await processSightingPhotoFile(file, "Photo");
-    }
-
     e.target.value = "";
   }
 
