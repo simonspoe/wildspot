@@ -893,21 +893,34 @@
     <div class="modal-card modal-md">
       <div class="modal-header">
         <div>
-          <h3 id="backupModalTitle" class="modal-title">Backup &amp; Restore</h3>
-          <p class="modal-subtitle">Every change auto-saves to <code class="mono-inline">wildspot_local_backup_v1</code> in your browser.</p>
+          <h3 id="backupModalTitle" class="modal-title">Backup, Storage &amp; Restore</h3>
+          <p class="modal-subtitle">Auto-saves full photos to high-capacity <strong>IndexedDB</strong> (hundreds of MB+) with a slim <code class="mono-inline">localStorage</code> backup.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="backupModal" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body backup-body">
-        <div class="backup-stat-row">
+        <div class="backup-stat-row" style="grid-template-columns:repeat(3,minmax(0,1fr));">
           <div>
             <div class="backup-stat-label">Stored Sightings</div>
             <div class="backup-stat-val" id="backupSightingCount">0</div>
           </div>
           <div>
-            <div class="backup-stat-label">Estimated Storage</div>
+            <div class="backup-stat-label">Photo Data Size</div>
             <div class="backup-stat-val" id="backupStorageSize">0 KB</div>
           </div>
+          <div>
+            <div class="backup-stat-label">localStorage Used</div>
+            <div class="backup-stat-val" id="backupLocalStorageSize">0 KB</div>
+          </div>
+        </div>
+        <div id="backupEngineBadge" class="lookup-status info" style="margin:0;">Storage Engine: Checking IndexedDB...</div>
+
+        <div class="backup-action-card">
+          <div>
+            <h4>Optimize Saved Photos</h4>
+            <p>Re-compresses oversized older photos into crisp WebP (&sim;20–45 KB each) to save ~65% space locally and in Supabase.</p>
+          </div>
+          <button type="button" id="optimizePhotosBtn" class="btn-secondary">Optimize Photos</button>
         </div>
 
         <div class="backup-action-card">
