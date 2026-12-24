@@ -1072,6 +1072,217 @@ window.WILDSPOT_FRIENDS = (() => {
     return poolChannel;
   }
 
+  // ---------- Selective Group Chats (RLS: Creator + Selected Accepted Friends Only) ----------
+  let groupMsgChannel = null;
+
+  async function fetchChatGroups() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data: groups, error } = await client
+      .from("chat_groups")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    if (!groups || !groups.length) return [];
+
+    const gIds = groups.map((g) => g.id);
+    const { data: members } = await client
+      .from("chat_group_members")
+      .select("group_id, user_id")
+      .in("group_id", gIds);
+
+    const memMap = {};
+    (members || []).forEach((m) => {
+      if (!memMap[m.group_id]) memMap[m.group_id] = [];
+      memMap[m.group_id].push(m.user_id);
+    });
+
+    return groups.map((g) => ({
+      ...g,
+      memberIds: Array.from(new Set([g.creator_id, ...(memMap[g.id] || [])]))
+    }));
+  }
+
+  async function createChatGroup(name, memberIds) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to create a group chat.");
+    const cleanName = String(name || "").trim().slice(0, 60);
+    if (!cleanName) throw new Error("Enter a group name.");
+
+    const { data: group, error } = await client
+      .from("chat_groups")
+      .insert({ creator_id: user.id, name: cleanName })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    const selected = Array.from(new Set([user.id, ...(memberIds || []).filter(Boolean)]));
+    const rows = selected.map((uid) => ({ group_id: group.id, user_id: uid }));
+    const { error: memErr } = await client.from("chat_group_members").insert(rows);
+    if (memErr) throw memErr;
+
+    // Notify invited friends
+    const invites = selected.filter((uid) => uid !== user.id);
+    if (invites.length) {
+      try {
+        const myProf = await ensureMyProfile();
+        const who = myProf?.display_name || myProf?.username || "A friend";
+        await client.from("friend_notifications").insert(
+          invites.map((uid) => ({
+            recipient_id: uid,
+            sender_id: user.id,
+            type: "message",
+            title: `${who} added you to group "${cleanName}"`,
+            body: "Open Friends → Selective Groups to join the chat.",
+            payload: { groupId: group.id, isGroupInvite: true }
+          }))
+        );
+      } catch {}
+    }
+
+    return { ...group, memberIds: selected };
+  }
+
+  async function updateChatGroup(groupId, name, desiredMemberIds) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !groupId) throw new Error("Sign in required.");
+    const cleanName = String(name || "").trim().slice(0, 60);
+    if (!cleanName) throw new Error("Enter a group name.");
+
+    const { error: upErr } = await client
+      .from("chat_groups")
+      .update({ name: cleanName })
+      .eq("id", groupId)
+      .eq("creator_id", user.id);
+    if (upErr) throw upErr;
+
+    const { data: existingRows } = await client
+      .from("chat_group_members")
+      .select("user_id")
+      .eq("group_id", groupId);
+
+    const existing = new Set((existingRows || []).map((r) => r.user_id));
+    const desired = new Set([user.id, ...(desiredMemberIds || []).filter(Boolean)]);
+
+    const toAdd = Array.from(desired).filter((uid) => !existing.has(uid));
+    const toRemove = Array.from(existing).filter((uid) => !desired.has(uid) && uid !== user.id);
+
+    if (toAdd.length) {
+      await client.from("chat_group_members").insert(toAdd.map((uid) => ({ group_id: groupId, user_id: uid })));
+    }
+    if (toRemove.length) {
+      await client.from("chat_group_members").delete().eq("group_id", groupId).in("user_id", toRemove);
+    }
+
+    return { id: groupId, name: cleanName, memberIds: Array.from(desired) };
+  }
+
+  async function deleteChatGroup(groupId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !groupId) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("chat_groups")
+      .delete()
+      .eq("id", groupId)
+      .eq("creator_id", user.id);
+    if (error) throw error;
+  }
+
+  async function leaveChatGroup(groupId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !groupId) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("chat_group_members")
+      .delete()
+      .eq("group_id", groupId)
+      .eq("user_id", user.id);
+    if (error) throw error;
+  }
+
+  async function fetchGroupMessages(groupId, limit = 150) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !groupId) return [];
+    const { data, error } = await client
+      .from("chat_group_messages")
+      .select("*")
+      .eq("group_id", groupId)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function sendGroupMessage(groupId, text) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !groupId) throw new Error("Pick a group chat first.");
+    const body = String(text || "").trim();
+    if (!body) throw new Error("Type a message first.");
+    if (body.length > 2000) throw new Error("Message is too long (max 2,000 characters).");
+
+    const { data, error } = await client
+      .from("chat_group_messages")
+      .insert({ group_id: groupId, sender_id: user.id, body })
+      .select("*")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  async function deleteGroupMessage(messageId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !messageId) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("chat_group_messages")
+      .delete()
+      .eq("id", messageId)
+      .eq("sender_id", user.id);
+    if (error) throw error;
+  }
+
+  function subscribeToGroupMessages(onInsert, onDelete) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || typeof client.channel !== "function") return null;
+
+    if (groupMsgChannel) {
+      try { client.removeChannel(groupMsgChannel); } catch {}
+      groupMsgChannel = null;
+    }
+
+    groupMsgChannel = client
+      .channel(`wildspot-group-msgs-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_group_messages" },
+        (payload) => {
+          const row = payload?.new;
+          if (row && typeof onInsert === "function") onInsert(row);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "chat_group_messages" },
+        (payload) => {
+          const oldRow = payload?.old;
+          if (oldRow?.id && typeof onDelete === "function") onDelete(oldRow.id);
+        }
+      )
+      .subscribe();
+
+    return groupMsgChannel;
+  }
+
   function unsubscribeChat() {
     const client = getActiveClient();
     if (chatChannel && client && typeof client.removeChannel === "function") {
@@ -1080,11 +1291,15 @@ window.WILDSPOT_FRIENDS = (() => {
     if (poolChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(poolChannel); } catch {}
     }
+    if (groupMsgChannel && client && typeof client.removeChannel === "function") {
+      try { client.removeChannel(groupMsgChannel); } catch {}
+    }
     if (notifChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(notifChannel); } catch {}
     }
     chatChannel = null;
     poolChannel = null;
+    groupMsgChannel = null;
     notifChannel = null;
   }
 
@@ -1124,6 +1339,15 @@ window.WILDSPOT_FRIENDS = (() => {
     sendPoolMessage,
     deletePoolMessage,
     subscribeToPoolMessages,
+    fetchChatGroups,
+    createChatGroup,
+    updateChatGroup,
+    deleteChatGroup,
+    leaveChatGroup,
+    fetchGroupMessages,
+    sendGroupMessage,
+    deleteGroupMessage,
+    subscribeToGroupMessages,
     fetchStarredSightings,
     starSighting,
     unstarSighting,
