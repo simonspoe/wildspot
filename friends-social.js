@@ -877,6 +877,85 @@ window.WILDSPOT_FRIENDS = (() => {
     return notifChannel;
   }
 
+  // ---------- Starred Sightings (Private Favorites of Own or Accepted Friends' Sightings) ----------
+  async function fetchStarredSightings() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client
+      .from("starred_sightings")
+      .select("owner_id, sighting_id, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function starSighting(ownerId, sightingId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required to sync stars.");
+    if (!ownerId || !sightingId) throw new Error("Invalid sighting reference.");
+
+    const { error } = await client
+      .from("starred_sightings")
+      .upsert(
+        { user_id: user.id, owner_id: ownerId, sighting_id: String(sightingId) },
+        { onConflict: "user_id,owner_id,sighting_id" }
+      );
+
+    if (error) throw error;
+    return true;
+  }
+
+  async function unstarSighting(ownerId, sightingId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in required to sync stars.");
+    if (!ownerId || !sightingId) return false;
+
+    const { error } = await client
+      .from("starred_sightings")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("owner_id", ownerId)
+      .eq("sighting_id", String(sightingId));
+
+    if (error) throw error;
+    return true;
+  }
+
+  async function fetchSightingsByRefs(refs) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !Array.isArray(refs) || !refs.length) return [];
+
+    const clean = refs.filter((r) => r && r.owner_id && r.sighting_id).slice(0, 60);
+    if (!clean.length) return [];
+
+    const byOwner = {};
+    clean.forEach((r) => {
+      if (!byOwner[r.owner_id]) byOwner[r.owner_id] = [];
+      byOwner[r.owner_id].push(String(r.sighting_id));
+    });
+
+    const batches = await Promise.all(
+      Object.entries(byOwner).map(async ([ownerId, ids]) => {
+        const { data, error } = await client
+          .from("sightings")
+          .select("*")
+          .eq("user_id", ownerId)
+          .in("id", ids);
+        if (error) return [];
+        return data || [];
+      })
+    );
+
+    return batches.flat();
+  }
+
   function unsubscribeChat() {
     const client = getActiveClient();
     if (chatChannel && client && typeof client.removeChannel === "function") {
@@ -921,6 +1000,10 @@ window.WILDSPOT_FRIENDS = (() => {
     sendChatMessage,
     markChatRead,
     deleteChatMessage,
+    fetchStarredSightings,
+    starSighting,
+    unstarSighting,
+    fetchSightingsByRefs,
     subscribeToIncomingMessages,
     subscribeToNotifications,
     unsubscribeChat
