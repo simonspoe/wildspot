@@ -307,6 +307,7 @@ window.WILDSPOT_CLOUD = (() => {
 
   return {
     SUPABASE_URL,
+    getClient,
     isAvailable,
     normalizeAuthIdentifier,
     getSession,
