@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>WildSpot — Personal Life List &amp; Wildlife Tracker</title>
   <meta name="description" content="Record every life form you see, track taxonomic completion, earn First-Discovery badges, explore sightings on a live world map, and customize nearby wildlife alerts." />
 
@@ -151,6 +151,11 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         <span>Encyclopedia</span>
         <span class="mono-pill tab-count-pill" id="encycSpeciesCount">0</span>
+      </button>
+      <button type="button" id="tabCollectiveBtn" class="page-tab" data-page-tab="collective">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>Collective</span>
+        <span class="mono-pill tab-count-pill" id="collectiveSpeciesCount">0</span>
       </button>
       <button type="button" id="tabFriendsBtn" class="page-tab" data-page-tab="friends">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -751,10 +756,91 @@
         </div>
       </div>
     </section>
+
+    <!-- ==================== PAGE VIEW: Collective Sightings (All App Users) ==================== -->
+    <section id="collectiveView" class="page-view hidden" aria-label="Collective species sightings across WildSpot">
+      <div class="panel" style="padding:1rem 1.15rem;margin-bottom:0.9rem;">
+        <div class="panel-header" style="padding:0 0 0.75rem 0;border-bottom:1px solid var(--border);margin-bottom:0.75rem;">
+          <div class="panel-title-group">
+            <h2 class="panel-title">Collective Sightings Dex</h2>
+            <span class="mono-pill" id="collectiveCountBadge">0</span>
+            <span class="map-free-note" style="color:var(--emerald);">Every species ever spotted on WildSpot &bull; Privacy-Safe (no GPS or names)</span>
+          </div>
+          <button type="button" id="collectiveRefreshBtn" class="btn-secondary btn-sm">Refresh</button>
+        </div>
+
+        <div id="collectiveSignedOutBanner" class="lookup-status info hidden" style="margin-bottom:0.75rem;display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
+          <span>Showing your local species only. Sign in to view every species ever sighted across everyone on WildSpot!</span>
+          <button type="button" id="collectiveSignInBtn" class="btn-primary btn-sm">Sign In</button>
+        </div>
+
+        <div class="collective-kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">Unique Species</span></div>
+            <div class="kpi-value" id="collectiveKpiUnique">0</div>
+            <div class="kpi-sub">All species discovered</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">Wild Living</span></div>
+            <div class="kpi-value" id="collectiveKpiWild" style="color:var(--emerald);">0</div>
+            <div class="kpi-sub">Living wild species</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">Total Sightings</span></div>
+            <div class="kpi-value" id="collectiveKpiTotal" style="color:var(--sky);">0</div>
+            <div class="kpi-sub">Combined logs across app</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">Not Seen By You</span></div>
+            <div class="kpi-value" id="collectiveKpiUnseen" style="color:#fcd34d;">0</div>
+            <div class="kpi-sub">Next species to find!</div>
+          </div>
+        </div>
+
+        <div class="feed-section-tabs" id="collectiveScopeTabs" style="margin-top:0.8rem;" role="tablist" aria-label="Filter collective species">
+          <button type="button" class="section-tab active" data-collective-scope="all">
+            <span>All Species</span>
+            <span class="section-tab-count" id="collTabAllCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-collective-scope="living">
+            <span class="sec-dot sec-dot-living"></span>
+            <span>Wild Living</span>
+            <span class="section-tab-count" id="collTabLivingCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-collective-scope="signs">
+            <span class="sec-dot sec-dot-sign"></span>
+            <span>Signs / Domestic</span>
+            <span class="section-tab-count" id="collTabSignsCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-collective-scope="unseen">
+            <span style="color:#fcd34d;">&#10022;</span>
+            <span>Unseen by Me</span>
+            <span class="section-tab-count" id="collTabUnseenCount">0</span>
+          </button>
+        </div>
+
+        <div class="feed-toolbar" style="margin-top:0.65rem;">
+          <input type="text" id="collectiveSearchInput" class="toolbar-input" placeholder="Search collective species, family, genus..." aria-label="Search collective species" />
+          <select id="collectiveGroupFilter" class="toolbar-select" aria-label="Filter by group">
+            <option value="all">All Groups</option>
+          </select>
+          <select id="collectiveSortSelect" class="toolbar-select" aria-label="Sort collective species">
+            <option value="newest">Sort: Latest Sighted</option>
+            <option value="most_sighted">Sort: Most Sighted</option>
+            <option value="oldest">Sort: First Discovered</option>
+            <option value="rarity">Sort: Rarest First</option>
+            <option value="alpha">Sort: A &ndash; Z</option>
+          </select>
+        </div>
+
+        <div id="collectiveStatusBanner" class="lookup-status hidden" style="margin-top:0.55rem;" role="status"></div>
+        <div id="collectiveGridContainer" style="margin-top:0.85rem;"></div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
-    <span>WildSpot — Stored locally in your browser via <code class="mono-inline">localStorage</code></span>
+    <span>WildSpot — Saved offline in <code class="mono-inline">IndexedDB</code> &amp; synced securely via Supabase</span>
     <span class="footer-sep">&bull;</span>
     <span>Taxonomy &amp; search powered by iNaturalist API &amp; OpenStreetMap Nominatim</span>
   </footer>
