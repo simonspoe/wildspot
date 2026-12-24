@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v54",
+      version: "v54",
+      date: "Dec 24, 2026",
+      title: "Multi-Source Ranges & Migration Maps (iNat + GBIF + OBIS)",
+      highlights: [
+        "Range maps now combine iNaturalist research-grade heatmaps WITH GBIF global hex density maps (3+ billion eBird, museum, herbarium & survey records) plus OBIS marine counts.",
+        "Migration maps now blend seasonal GPS medians from both iNaturalist & GBIF with curved directional migration arcs and core seasonal range halos."
+      ]
+    },
+    {
       id: "v53",
       version: "v53",
       date: "Dec 24, 2026",
