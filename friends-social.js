@@ -493,6 +493,152 @@ window.WILDSPOT_FRIENDS = (() => {
     return qualifying.length;
   }
 
+  // ---------- Friends-Only Private Chat (RLS + Realtime) ----------
+  let chatChannel = null;
+
+  async function fetchChatMessages(friendId, limit = 150) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !friendId) return [];
+
+    const { data, error } = await client
+      .from("friend_messages")
+      .select("*")
+      .or(`and(sender_id.eq.${user.id},recipient_id.eq.${friendId}),and(sender_id.eq.${friendId},recipient_id.eq.${user.id})`)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function fetchUnreadChatCounts() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return {};
+
+    const { data, error } = await client
+      .from("friend_messages")
+      .select("sender_id")
+      .eq("recipient_id", user.id)
+      .eq("is_read", false);
+
+    if (error) return {};
+    const counts = {};
+    (data || []).forEach((row) => {
+      counts[row.sender_id] = (counts[row.sender_id] || 0) + 1;
+    });
+    return counts;
+  }
+
+  async function sendChatMessage(friendId, text) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to chat with friends.");
+    const body = String(text || "").trim();
+    if (!body) throw new Error("Type a message first.");
+    if (body.length > 2000) throw new Error("Message is too long (max 2,000 characters).");
+
+    const { data, error } = await client
+      .from("friend_messages")
+      .insert({
+        sender_id: user.id,
+        recipient_id: friendId,
+        body
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    // Best-effort notification so friend sees an alert badge when not viewing chat
+    try {
+      const myProf = await ensureMyProfile();
+      const who = myProf?.display_name || myProf?.username || "A friend";
+      const preview = body.length > 90 ? `${body.slice(0, 87)}...` : body;
+      await client.from("friend_notifications").insert({
+        recipient_id: friendId,
+        sender_id: user.id,
+        type: "message",
+        title: `New message from ${who}`,
+        body: preview,
+        payload: { messageId: data.id, fromUserId: user.id }
+      });
+    } catch {
+      // non-fatal
+    }
+
+    return data;
+  }
+
+  async function markChatRead(friendId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !friendId) return;
+    await client
+      .from("friend_messages")
+      .update({ is_read: true })
+      .eq("recipient_id", user.id)
+      .eq("sender_id", friendId)
+      .eq("is_read", false);
+  }
+
+  async function deleteChatMessage(messageId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !messageId) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("friend_messages")
+      .delete()
+      .eq("id", messageId)
+      .eq("sender_id", user.id);
+    if (error) throw error;
+  }
+
+  function subscribeToIncomingMessages(onInsert, onDelete) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || typeof client.channel !== "function") return null;
+
+    if (chatChannel) {
+      try { client.removeChannel(chatChannel); } catch {}
+      chatChannel = null;
+    }
+
+    chatChannel = client
+      .channel(`wildspot-chat-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "friend_messages" },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          if (row.sender_id === user.id || row.recipient_id === user.id) {
+            if (typeof onInsert === "function") onInsert(row);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "friend_messages" },
+        (payload) => {
+          const oldRow = payload?.old;
+          if (oldRow?.id && typeof onDelete === "function") onDelete(oldRow.id);
+        }
+      )
+      .subscribe();
+
+    return chatChannel;
+  }
+
+  function unsubscribeChat() {
+    const client = getActiveClient();
+    if (chatChannel && client && typeof client.removeChannel === "function") {
+      try { client.removeChannel(chatChannel); } catch {}
+    }
+    chatChannel = null;
+  }
+
   return {
     APP_SHARE_URL,
     ensureMyProfile,
@@ -510,6 +656,13 @@ window.WILDSPOT_FRIENDS = (() => {
     createChallenge,
     joinChallenge,
     deleteChallenge,
-    scoreParticipantForChallenge
+    scoreParticipantForChallenge,
+    fetchChatMessages,
+    fetchUnreadChatCounts,
+    sendChatMessage,
+    markChatRead,
+    deleteChatMessage,
+    subscribeToIncomingMessages,
+    unsubscribeChat
   };
 })();
