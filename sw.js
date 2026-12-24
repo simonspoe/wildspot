@@ -2,7 +2,7 @@
    WildSpot — Offline-Ready Service Worker (App Shell Caching)
    ========================================================================== */
 
-const CACHE_NAME = "wildspot-shell-v22";
+const CACHE_NAME = "wildspot-shell-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -44,9 +44,9 @@ self.addEventListener("fetch", (event) => {
   // Only cache same-origin app shell files; let external APIs/tiles go directly to network
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so updates show immediately when online, with offline cache fallback
+  // Network-first (bypassing stale HTTP browser cache) so updates show immediately when online
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-store" })
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
