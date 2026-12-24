@@ -1560,13 +1560,15 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
-  overflow-y: auto;
+  padding: 0.85rem;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .modal-card {
   width: 100%;
-  max-height: 92vh;
+  max-height: 90vh;
+  max-height: min(90dvh, calc(100dvh - 1.7rem));
   background: #121216;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -1590,8 +1592,10 @@ button, input, select, textarea {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.25rem;
+  padding: 0.9rem 1.2rem;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: #121216;
 }
 
 .modal-title {
@@ -1624,11 +1628,18 @@ button, input, select, textarea {
 }
 
 .modal-body {
-  padding: 1.15rem 1.25rem;
+  padding: 0.95rem 1.2rem;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.72rem;
+}
+
+.modal-body > * {
+  flex-shrink: 0;
 }
 
 .modal-footer {
@@ -1636,9 +1647,71 @@ button, input, select, textarea {
   align-items: center;
   justify-content: flex-end;
   gap: 0.6rem;
-  padding: 0.85rem 1.25rem;
+  padding: 0.75rem 1.2rem;
   border-top: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(18, 18, 22, 0.98);
+  flex-shrink: 0;
+}
+
+/* Keep form footer pinned inside #sightingForm so Cancel/Save are always visible */
+#sightingForm .modal-footer {
+  position: sticky;
+  bottom: -0.95rem;
+  margin: 0.25rem -1.2rem -0.95rem;
+  backdrop-filter: blur(8px);
+  z-index: 6;
+}
+
+/* Collapsible Taxonomy section in Log Sighting modal (cuts excess scroll!) */
+.form-details-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.form-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.form-details-summary::after {
+  content: "Show ▾";
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: none;
+  color: var(--sky);
+}
+
+details[open] > .form-details-summary::after {
+  content: "Hide ▴";
+}
+
+details[open] > .form-details-summary {
+  margin-bottom: 0.55rem;
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 0.45rem;
+  }
+  .modal-card {
+    max-height: min(94dvh, calc(100dvh - 0.9rem));
+  }
+  .modal-body {
+    padding: 0.85rem 0.95rem;
+  }
+  #sightingForm .modal-footer {
+    margin: 0.25rem -0.95rem -0.85rem;
+    padding: 0.7rem 0.95rem;
+    bottom: -0.85rem;
+  }
 }
 
 /* Forms */
