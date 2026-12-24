@@ -141,14 +141,23 @@ button, input, select, textarea {
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
-  background: var(--accent-grad);
+  background: #09090b;
+  border: 1px solid rgba(220, 38, 38, 0.45);
   display: grid;
   place-items: center;
-  color: #fff;
-  box-shadow: 0 0 22px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  box-shadow: 0 0 18px rgba(220, 38, 38, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-name {
