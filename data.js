@@ -490,6 +490,88 @@ window.WILDSPOT_DATA = (() => {
     }
   ];
 
+  // Chronological app changelog (newest first) — shown in "What's New" Update Log
+  const APP_UPDATES = [
+    {
+      id: "v49",
+      version: "v49",
+      date: "Dec 24, 2026",
+      title: "Selective Group Chats & What's New Log",
+      highlights: [
+        "Added Selective Groups tab right next to All-Friends Chat Pool — pick exactly which friends are in each group chat, rename groups, and add/remove friends anytime.",
+        "Added this What's New Update Log in the header so you can see everything updated since your last visit."
+      ]
+    },
+    {
+      id: "v48",
+      version: "v48",
+      date: "Dec 24, 2026",
+      title: "Two Friends Chats: 1-on-1 & All-Friends Pool",
+      highlights: [
+        "Split Friends-Only Chat into 1-on-1 Direct messages and a live All-Friends Chat Pool to message everyone at once (protected by strict friends-only RLS)."
+      ]
+    },
+    {
+      id: "v47",
+      version: "v47",
+      date: "Dec 24, 2026",
+      title: "Click Any Sighting or Map Bubble for Full Info",
+      highlights: [
+        "Clicking any sighting card, table row, friend card, Collective card, or map pin bubble now opens that species' full Encyclopedia dossier automatically.",
+        "Added an Info button right inside map pin popups for both your pins and friends' pins."
+      ]
+    },
+    {
+      id: "v46",
+      version: "v46",
+      date: "Dec 24, 2026",
+      title: "Collective Completion % & App-Wide Badges",
+      highlights: [
+        "Added Collective Taxonomic Completion percentages combining every wild living native species discovered across WildSpot.",
+        "Added App-Wide 100% Badges with unique photo-crest SVGs and upcoming locked previews — click any bar or badge to filter the Collective Dex."
+      ]
+    },
+    {
+      id: "v44",
+      version: "v44",
+      date: "Dec 24, 2026",
+      title: "Collective Sightings Dex & Pixel / Mobile Fixes",
+      highlights: [
+        "Added the privacy-safe Collective tab listing every unique species ever spotted on WildSpot (zero usernames, GPS, or notes exposed), including an Unseen by Me filter.",
+        "Fixed Pixel / Android Chrome photo attach hangs with faster Image decode fallbacks, safe-area support, and disabled heavy mobile blur."
+      ]
+    },
+    {
+      id: "v43",
+      version: "v43",
+      date: "Dec 24, 2026",
+      title: "Starred Sightings (Mine & Friends')",
+      highlights: [
+        "Star any favorite sighting of yours or your friends' with the golden star button.",
+        "Added a dedicated Starred tab in the Dashboard feed (with All / Mine / Friends' filters) and a Starred Only toggle in Friends' Sightings."
+      ]
+    },
+    {
+      id: "v41",
+      version: "v41",
+      date: "Dec 24, 2026",
+      title: "Faster Photo Uploads & Cleaner Modals",
+      highlights: [
+        "Added 4s geocoding timeouts, parallel EXIF + WebP compression, 1 MB EXIF slicing, and stopped stacked modals from double-darkening the screen."
+      ]
+    },
+    {
+      id: "v39",
+      version: "v39",
+      date: "Dec 24, 2026",
+      title: "Notification Controls & Specific Wildlife Signs",
+      highlights: [
+        "Added 3-mode notification settings (Off / In-App Only / In-App + Device, device pop-ups OFF by default).",
+        "Expanded animal signs to 20 specific conditions including tracks, trails, droppings, pellets, nests, burrows, webs, hives, and more."
+      ]
+    }
+  ];
+
   return {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -503,6 +585,7 @@ window.WILDSPOT_DATA = (() => {
     RANK_FALLBACK_COUNTS,
     CITY_COORDS,
     SIMULATED_NEARBY_POOL,
+    APP_UPDATES,
     makeSpeciesIcon,
     getGroupIcon
   };
