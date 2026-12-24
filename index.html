@@ -616,7 +616,10 @@
         <div class="panel friends-card">
           <div class="panel-header">
             <h2 class="panel-title">Friend Notifications</h2>
-            <button type="button" id="markNotifsReadBtn" class="btn-ghost btn-sm">Mark All Read</button>
+            <div style="display:flex;gap:0.35rem;">
+              <button type="button" id="openNotifSettingsFromFriendsBtn" class="btn-ghost btn-sm">Settings</button>
+              <button type="button" id="markNotifsReadBtn" class="btn-ghost btn-sm">Mark All Read</button>
+            </div>
           </div>
           <div class="friends-card-body" id="friendNotifsContainer"></div>
         </div>
@@ -1071,16 +1074,60 @@
     <div class="modal-card modal-md">
       <div class="modal-header">
         <div>
-          <h3 id="alertsModalTitle" class="modal-title">Nearby Sighting Alerts</h3>
-          <p class="modal-subtitle">Customize which conservation rankings trigger toast notifications.</p>
+          <h3 id="alertsModalTitle" class="modal-title">Notifications &amp; Alerts</h3>
+          <p class="modal-subtitle">Choose off, in-app only, or device popups (off by default).</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="alertsModal" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body">
+        <!-- Delivery Mode Selector: Off | In-App Only | In-App + Device -->
+        <div class="form-field" style="gap:0.38rem;">
+          <span class="fieldset-title" style="margin:0;">Notification Mode</span>
+          <div class="notif-mode-group" id="notifModeGroup" role="radiogroup" aria-label="Notification delivery mode">
+            <button type="button" class="notif-mode-btn" data-notif-mode="off">Off</button>
+            <button type="button" class="notif-mode-btn active" data-notif-mode="in_app">In-App Only</button>
+            <button type="button" class="notif-mode-btn" data-notif-mode="device">In-App + Device</button>
+          </div>
+          <div id="deviceNotifStatusLine" class="encyc-item-sci" style="font-style:normal;">Device notifications are <strong>OFF by default</strong> — turn them on only if you want OS/phone popups.</div>
+        </div>
+
+        <div class="alert-master-row" style="background:rgba(56,189,248,0.06);border-color:rgba(56,189,248,0.28);">
+          <div>
+            <div class="alert-master-title">Device / OS Pop-up Notifications</div>
+            <div class="alert-master-desc">Opt-in alerts on your PC or phone screen (off by default).</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="deviceNotifToggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="alert-ranks-header" style="margin-top:0.15rem;">
+          <span class="fieldset-title" style="margin:0;">Friend Notification Types</span>
+        </div>
+        <div class="alert-rank-grid" id="friendNotifTypeToggles">
+          <label class="alert-rank-item">
+            <span style="font-size:0.78rem;color:var(--text);">New sightings</span>
+            <input type="checkbox" data-fn-cat="sighting" checked />
+          </label>
+          <label class="alert-rank-item">
+            <span style="font-size:0.78rem;color:var(--text);">Badges earned</span>
+            <input type="checkbox" data-fn-cat="badge" checked />
+          </label>
+          <label class="alert-rank-item">
+            <span style="font-size:0.78rem;color:var(--text);">Chat messages</span>
+            <input type="checkbox" data-fn-cat="message" checked />
+          </label>
+          <label class="alert-rank-item">
+            <span style="font-size:0.78rem;color:var(--text);">Requests &amp; challenges</span>
+            <input type="checkbox" data-fn-cat="social" checked />
+          </label>
+        </div>
+
         <div class="alert-master-row">
           <div>
-            <div class="alert-master-title">Enable Nearby Notifications</div>
-            <div class="alert-master-desc">Receive alerts when matching wildlife is detected or logged.</div>
+            <div class="alert-master-title">Enable Nearby Wildlife Alerts</div>
+            <div class="alert-master-desc">Receive alerts when matching conservation ranks are detected.</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="alertsMasterToggle" />
