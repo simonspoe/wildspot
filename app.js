@@ -2026,7 +2026,7 @@
             </div>
           </td>
           <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
-          <td>${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`}</td>
+          <td>${isDomesticSighting(s) ? `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Domestic · 0 pts</span>` : (s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`)}</td>
           <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
           <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
           <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
@@ -2091,7 +2091,7 @@
 
             <div class="card-badges">
               ${isSignSection ? `<span class="badge badge-remains">${isDomesticSighting(s) ? "Domestic Only" : "Sign Only"}</span>` : ""}
-              ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
+              ${!isDomesticSighting(s) && s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
               ${(() => {
                 if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
@@ -6219,7 +6219,8 @@
               const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
               const hasVar = bd && bd.variantBonus > 0;
               const countable = countsAsWildLiving(s);
-              const rBadge = s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : "";
+              const dom = isDomesticSighting(s);
+              const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
               const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
               const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
               return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
