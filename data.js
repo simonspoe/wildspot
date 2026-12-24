@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v53",
+      version: "v53",
+      date: "Dec 24, 2026",
+      title: "Around You Forecast & Top Photo/AI Layout",
+      highlights: [
+        "Added the Around You tab — see what wildlife is most common near you right now using live Open-Meteo weather, time of day, month/season, and local iNaturalist observations (no API key needed!).",
+        "Moved Photo, Video, Sound & Smart AI Identify to the very top of Log Sighting and stopped the form from auto-scrolling down when attaching or pasting a photo."
+      ]
+    },
+    {
       id: "v52",
       version: "v52",
       date: "Dec 24, 2026",
