@@ -4696,7 +4696,9 @@
     });
 
     if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {
+      navigator.serviceWorker.register("./sw.js").then((reg) => {
+        if (reg && typeof reg.update === "function") reg.update().catch(() => {});
+      }).catch(() => {
         // Non-fatal if offline or unsupported
       });
     }
@@ -4802,6 +4804,10 @@
     }
 
     updateAuthGateVisibility();
+    if (activePageTab === "friends") {
+      $("friendsSignedOutCard")?.classList.toggle("hidden", Boolean(user));
+      $("friendsSignedInGrid")?.classList.toggle("hidden", !user);
+    }
   }
 
   async function cloudUpsertSightingBg(sighting) {
@@ -5375,8 +5381,10 @@
     $("friendsSignedInGrid")?.classList.toggle("hidden", !signedIn);
     if (!signedIn) return;
 
+    setFriendsStatus("Loading friends, notifications & challenges...", "info");
+
     try {
-      const [myProfile, overview, friendSightings, notifications, challenges] = await Promise.all([
+      const results = await Promise.allSettled([
         FRIENDS.ensureMyProfile(),
         FRIENDS.fetchFriendsOverview(),
         FRIENDS.fetchFriendsSightings(),
@@ -5384,15 +5392,35 @@
         FRIENDS.fetchChallenges()
       ]);
 
+      const [profRes, ovRes, sigRes, notifRes, chalRes] = results;
+      const errors = [];
+
+      const myProfile = profRes.status === "fulfilled" ? profRes.value : friendsCache.myProfile;
+      if (profRes.status === "rejected") errors.push(`Profile: ${profRes.reason?.message || "error"}`);
+
+      const overview = ovRes.status === "fulfilled"
+        ? ovRes.value
+        : { friends: friendsCache.friends, incoming: friendsCache.incoming, outgoing: friendsCache.outgoing, profileMap: friendsCache.profileMap };
+      if (ovRes.status === "rejected") errors.push(`Friends: ${ovRes.reason?.message || "error"}`);
+
+      const friendSightings = sigRes.status === "fulfilled" ? sigRes.value : friendsCache.friendSightings;
+      if (sigRes.status === "rejected") errors.push(`Sightings: ${sigRes.reason?.message || "error"}`);
+
+      const notifications = notifRes.status === "fulfilled" ? notifRes.value : friendsCache.notifications;
+      if (notifRes.status === "rejected") errors.push(`Notifications: ${notifRes.reason?.message || "error"}`);
+
+      const challenges = chalRes.status === "fulfilled" ? chalRes.value : friendsCache.challenges;
+      if (chalRes.status === "rejected") errors.push(`Challenges: ${chalRes.reason?.message || "error"}`);
+
       friendsCache = {
         myProfile,
-        friends: overview.friends,
-        incoming: overview.incoming,
-        outgoing: overview.outgoing,
-        profileMap: overview.profileMap,
-        friendSightings,
-        notifications,
-        challenges
+        friends: overview.friends || [],
+        incoming: overview.incoming || [],
+        outgoing: overview.outgoing || [],
+        profileMap: overview.profileMap || {},
+        friendSightings: friendSightings || [],
+        notifications: notifications || [],
+        challenges: challenges || []
       };
 
       if (myProfile) {
@@ -5404,8 +5432,8 @@
       const sel = $("filterFriendSelect");
       if (sel) {
         const cur = sel.value || "all";
-        sel.innerHTML = [`<option value="all">All Friends (${overview.friends.length})</option>`]
-          .concat(overview.friends.map((f) =>
+        sel.innerHTML = [`<option value="all">All Friends (${friendsCache.friends.length})</option>`]
+          .concat(friendsCache.friends.map((f) =>
             `<option value="${escapeHtml(f.otherId)}"${f.otherId === cur ? " selected" : ""}>${escapeHtml(f.profile.display_name || f.profile.username)}</option>`
           )).join("");
       }
@@ -5416,7 +5444,12 @@
       renderFriendsSightingsOnly();
       updateFriendsTabBadge();
 
-      if (showToastMsg) showToast("Refreshed", "Friends, notifications & challenges updated.", "success");
+      if (errors.length) {
+        setFriendsStatus(`Some friends data failed to load: ${errors.join(" • ")}`, "warn");
+      } else {
+        setFriendsStatus("");
+        if (showToastMsg) showToast("Refreshed", "Friends, notifications & challenges updated.", "success");
+      }
     } catch (err) {
       setFriendsStatus(`Could not load friends data: ${err.message}`, "warn");
     }
