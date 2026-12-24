@@ -2299,6 +2299,151 @@
     });
   }
 
+  // ---------- Unique Procedural SVG Badge Generator (Rank Shape + Taxon Emblem + Unique Palette) ----------
+  const BADGE_RANK_THEMES = {
+    genus:    { shape: "shield",   rim1: "#9a5b25", rim2: "#f5cfa0", glow: "#d97706", tier: "BRONZE" },
+    family:   { shape: "hex",      rim1: "#64748b", rim2: "#f1f5f9", glow: "#94a3b8", tier: "SILVER" },
+    order:    { shape: "octagon",  rim1: "#047857", rim2: "#a7f3d0", glow: "#10b981", tier: "EMERALD" },
+    group:    { shape: "diamond",  rim1: "#b45309", rim2: "#fef08a", glow: "#f59e0b", tier: "GOLD" },
+    taxClass: { shape: "starburst",rim1: "#0369a1", rim2: "#bae6fd", glow: "#38bdf8", tier: "SAPPHIRE" },
+    phylum:   { shape: "crown",    rim1: "#800000", rim2: "#fda4af", glow: "#e11d48", tier: "RUBY" },
+    kingdom:  { shape: "laurel",   rim1: "#991b1b", rim2: "#fde047", glow: "#ef4444", tier: "MYTHIC" }
+  };
+
+  function hashStringSeed(str) {
+    let h = 2166136261;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  }
+
+  function pickTaxonBadgeGlyph(name, rankKey) {
+    const n = String(name || "").toLowerCase();
+    // Specific families, genera & orders
+    if (/strig|owl|tyto/.test(n)) return "🦉";
+    if (/accipitr|buteo|falcon|eagle|hawk|osprey|pandion|bird.*prey|raptor|cathart|vulture/.test(n)) return "🦅";
+    if (/corv|jay|crow|raven|cyanocitta/.test(n)) return "🐦";
+    if (/anat|duck|goose|swan|spatula|anas|branta/.test(n)) return "🦆";
+    if (/ardea|heron|egret|stork|ibis|pelican|pelecan/.test(n)) return "🦩";
+    if (/columb|dove|pigeon|zenaida/.test(n)) return "🕊️";
+    if (/psittac|ara|macaw|parrot|parakeet/.test(n)) return "🦜";
+    if (/peacock|phasian|chicken|turkey|gallif/.test(n)) return "🦚";
+    if (/trochil|hummingbird/.test(n)) return "🐦";
+    if (/aves|bird|passer|cardinal|lanius|turdus|mimidae|sparrow|sitta/.test(n)) return "🐦";
+    if (/crocod|alligator|gator|caiman/.test(n)) return "🐊";
+    if (/testud|tortoise|turtle|terrapin|pseudemys|gopherus|chelonia|trachemys|emydid/.test(n)) return "🐢";
+    if (/serpent|snake|viper|elapid|naja|cobra|colubr|boa|python|crotal|agkistrodon|thamnophis|nerodia/.test(n)) return "🐍";
+    if (/scinc|plestiodon|lizard|skink|anolis|anole|iguana|sceloporus|gecko|hemidactylus|squamat|reptil/.test(n)) return "🦎";
+    if (/anura|frog|toad|hyla|bufo|rana|lithobates|amphib/.test(n)) return "🐸";
+    if (/caudat|salamander|newt|amphib/.test(n)) return "🦎";
+    if (/lepidopt|nymphal|danaus|monarch|butterfly|moth|noctuid|hesperid|papilio|saturn/.test(n)) return "🦋";
+    if (/hymenopt|apidae|xylocopa|bee|bombus|vespid|polistes|wasp|evani|ant|formic/.test(n)) return "🐝";
+    if (/coleopt|cerambyc|beetle|scarab|coccinell|ladybug|weevil|firefly/.test(n)) return "🪲";
+    if (/odonat|dragonfly|damselfly|anax|libellul/.test(n)) return "🪰";
+    if (/mantod|mantid|stagmomantis|mantis/.test(n)) return "🦗";
+    if (/orthopt|cricket|grasshopper|locust|katydid/.test(n)) return "🦗";
+    if (/diptera|musc|fly|mosquito|culicid/.test(n)) return "🪰";
+    if (/hemipt|reduvi|zelus|lygae|oncopelt|cicad|assassin|stink|bug/.test(n)) return "🐞";
+    if (/insect|hexapod|arthropod/.test(n)) return "🐛";
+    if (/arane|spider|argiope|nephila|salticid|arachn/.test(n)) return "🕷️";
+    if (/scorp/.test(n)) return "🦂";
+    if (/decapod|crab|shrimp|lobster|crustac/.test(n)) return "🦀";
+    if (/cephalopod|octopus|squid|cuttlefish/.test(n)) return "🐙";
+    if (/gastropod|snail|slug|conch/.test(n)) return "🐌";
+    if (/bivalv|clam|oyster|scallop|mussel|mollusc/.test(n)) return "🐚";
+    if (/carchar|shark|elasmobranch|selach/.test(n)) return "🦈";
+    if (/batoidea|stingray|manta|ray/.test(n)) return "🦈";
+    if (/actinopt|mugil|mullet|bass|perch|trout|fish|pisces|teleost|cyprin|centrarch/.test(n)) return "🐟";
+    if (/cetac|dolphin|whale|tursiops/.test(n)) return "🐬";
+    if (/ursid|ursus|bear/.test(n)) return "🐻";
+    if (/canid|canis|wolf|fox|coyote|dog/.test(n)) return "🦊";
+    if (/felid|felis|lynx|panther|cat|bobcat/.test(n)) return "🐆";
+    if (/cervid|odocoileus|deer|elk|moose/.test(n)) return "🦌";
+    if (/procyon|raccoon/.test(n)) return "🦝";
+    if (/sciur|squirrel|chipmunk/.test(n)) return "🐿️";
+    if (/rodent|mouse|rat|beaver|vole/.test(n)) return "🐭";
+    if (/chiropter|bat/.test(n)) return "🦇";
+    if (/mammal|chordat/.test(n)) return "🐾";
+    if (/pin|conifer|cypress|oak|quercus|tree|palms?|arecac|sabal/.test(n)) return "🌲";
+    if (/aster|rosac|orchid|lily|flower|magnoliop|flora|angiosperm|milkweed|asclep/.test(n)) return "🌺";
+    if (/poac|grass|fern|polypod|moss|bryophyt|plant/.test(n)) return "🌿";
+    if (/fungi|basidiomyc|ascomyc|mushroom|agaric/.test(n)) return "🍄";
+    if (/animalia/.test(n)) return "🦁";
+    if (rankKey === "genus") return "✦";
+    return "🧬";
+  }
+
+  function buildUniqueBadgeSvg(rankKey, name, { size = 66, locked = false } = {}) {
+    const theme = BADGE_RANK_THEMES[rankKey] || BADGE_RANK_THEMES.genus;
+    const seed = hashStringSeed(`${rankKey}::${name}`);
+    const innerHue = seed % 360;
+    const innerHue2 = (innerHue + 42 + (seed % 50)) % 360;
+    const dotCount = 3 + (seed % 4); // 3 to 6 unique rim pips
+    const gradId = `bg_${seed.toString(36)}_${size}_${locked ? "l" : "u"}`;
+    const rimId = `rm_${seed.toString(36)}_${size}_${locked ? "l" : "u"}`;
+
+    let outerPath = "";
+    if (theme.shape === "shield") {
+      outerPath = `<path d="M50 7 L86 19 L82 58 Q74 80 50 93 Q26 80 18 58 L14 19 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+    } else if (theme.shape === "hex") {
+      outerPath = `<polygon points="50,6 89,28 89,72 50,94 11,72 11,28" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+    } else if (theme.shape === "octagon") {
+      outerPath = `<polygon points="33,7 67,7 93,33 93,67 67,93 33,93 7,67 7,33" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+    } else if (theme.shape === "diamond") {
+      outerPath = `<polygon points="50,5 94,50 50,95 6,50" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="5" stroke-linejoin="round"/>`;
+    } else if (theme.shape === "starburst") {
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const r = i % 2 === 0 ? 45 : 37;
+        const a = (Math.PI * 2 * i) / 16 - Math.PI / 2;
+        pts.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
+      }
+      outerPath = `<polygon points="${pts.join(" ")}" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="4" stroke-linejoin="round"/>`;
+    } else if (theme.shape === "crown") {
+      outerPath = `<path d="M12 72 L16 26 L36 42 L50 14 L64 42 L84 26 L88 72 Q50 93 12 72 Z" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="4.5" stroke-linejoin="round"/>`;
+    } else {
+      outerPath = `<circle cx="50" cy="50" r="42" fill="url(#${gradId})" stroke="url(#${rimId})" stroke-width="6"/><circle cx="50" cy="50" r="35" fill="none" stroke="url(#${rimId})" stroke-width="2" stroke-dasharray="6 4"/>`;
+    }
+
+    // Subtle unique constellation pips inside badge rim
+    let pips = "";
+    for (let i = 0; i < dotCount; i++) {
+      const angle = ((Math.PI * 2) / dotCount) * i + ((seed % 60) * Math.PI) / 180;
+      const px = (50 + 30 * Math.cos(angle)).toFixed(1);
+      const py = (50 + 30 * Math.sin(angle)).toFixed(1);
+      pips += `<circle cx="${px}" cy="${py}" r="1.8" fill="${theme.rim2}" opacity="${locked ? "0.25" : "0.75"}"/>`;
+    }
+
+    const glyph = pickTaxonBadgeGlyph(name, rankKey);
+    const shortMonogram = String(name || "?").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
+    const centerMark = glyph === "✦"
+      ? `<text x="50" y="57" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="800" font-size="26" fill="${theme.rim2}">${escapeHtml(shortMonogram)}</text>`
+      : `<text x="50" y="61" text-anchor="middle" font-size="33">${glyph}</text>`;
+
+    return `
+      <svg class="unique-badge-svg ${locked ? "is-locked" : ""}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <radialGradient id="${gradId}" cx="35%" cy="28%" r="75%">
+            <stop offset="0%" stop-color="hsl(${innerHue}, 62%, ${locked ? "22%" : "36%"})"/>
+            <stop offset="65%" stop-color="hsl(${innerHue2}, 48%, ${locked ? "12%" : "18%"})"/>
+            <stop offset="100%" stop-color="#0b0b10"/>
+          </radialGradient>
+          <linearGradient id="${rimId}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${theme.rim2}"/>
+            <stop offset="100%" stop-color="${theme.rim1}"/>
+          </linearGradient>
+        </defs>
+        ${outerPath}
+        <circle cx="50" cy="50" r="24" fill="rgba(9,9,11,0.45)" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>
+        ${pips}
+        ${centerMark}
+      </svg>
+    `;
+  }
+
   function renderTrophyCase() {
     const badges = computeFirstDiscoveryBadges();
     const tab = state.trophyRankTab;
@@ -2307,39 +2452,56 @@
       : badges.filter((b) => b.rankKey === tab);
 
     $("trophySummaryText").textContent =
-      `${badges.length} ${badges.length === 1 ? "badge" : "badges"} unlocked — strictly 1 badge per 100% completed taxonomic group (Wild Native).`;
+      `${badges.length} ${badges.length === 1 ? "badge" : "badges"} unlocked — each badge has a unique crest shaped by rank & emblem matched to its taxon (Wild Native).`;
 
     const grid = $("trophyGrid");
     if (!filtered.length) {
       const closestCats = computeCompletionEntries()
         .filter((e) => tab === "all" || e.rankKey === tab)
-        .slice(0, 5);
+        .slice(0, 6);
 
-      const catLines = closestCats.length
-        ? closestCats.map((c) => `<li><strong>${escapeHtml(c.rankLabel)}: ${escapeHtml(c.name)}</strong> — ${formatPct(c.pct)} (${c.seen.toLocaleString()} / ${c.total.toLocaleString()} species)</li>`).join("")
-        : `<li>Log Wild Native sightings in this rank to track completion toward 100%.</li>`;
+      const previewCards = closestCats.length
+        ? closestCats.map((c) => {
+            const theme = BADGE_RANK_THEMES[c.rankKey] || BADGE_RANK_THEMES.genus;
+            return `
+              <div class="trophy-card locked-preview">
+                <div class="trophy-emblem-wrap">
+                  ${buildUniqueBadgeSvg(c.rankKey, c.name, { size: 58, locked: true })}
+                </div>
+                <span class="trophy-rank">${escapeHtml(c.rankLabel)} &bull; ${theme.tier}</span>
+                <div class="trophy-name">${escapeHtml(c.name)}</div>
+                <div class="taxon-bar-track" style="margin:0.15rem 0;">
+                  <div class="taxon-bar-fill" style="width:${Math.max(4, c.pct)}%;"></div>
+                </div>
+                <div class="trophy-origin">${formatPct(c.pct)} (${c.seen.toLocaleString()} / ${c.total.toLocaleString()})</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Log Wild Native sightings in this rank to unlock unique badges!</div>`;
 
       grid.innerHTML = `
         <div class="trophy-progress-hint">
-          <h4>No 100% completed group badges yet${tab !== "all" ? " in this rank" : ""}</h4>
-          <p>Only <strong>1 badge</strong> is awarded for each taxonomic group once you reach <strong>100%</strong> completion using Wild Native sightings.</p>
-          <div class="fieldset-title" style="margin:0.2rem 0 0;">Closest Groups to 100%</div>
-          <ul class="encyc-bullet-list">${catLines}</ul>
+          <h4>No 100% completed badges unlocked yet${tab !== "all" ? " in this rank" : ""}</h4>
+          <p>Reach <strong>100%</strong> in any Wild Native group to unlock its unique crest! Each rank has its own frame (Bronze Shield &rarr; Silver Hex &rarr; Emerald Octagon &rarr; Gold Diamond &rarr; Sapphire Starburst &rarr; Ruby Crown &rarr; Mythic Laurel).</p>
         </div>
+        ${previewCards}
       `;
       return;
     }
 
-    grid.innerHTML = filtered.map((b) => `
-      <div class="trophy-card category-badge">
-        <div class="trophy-card-top">
-          <div class="trophy-medal" aria-hidden="true">🏆</div>
-          <span class="trophy-rank">${escapeHtml(b.rankLabel)}</span>
+    grid.innerHTML = filtered.map((b) => {
+      const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+      return `
+        <div class="trophy-card category-badge" style="--badge-glow:${theme.glow};">
+          <div class="trophy-emblem-wrap unlocked">
+            ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 70, locked: false })}
+          </div>
+          <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${theme.tier}</span>
+          <div class="trophy-name">${escapeHtml(b.name)}</div>
+          <div class="trophy-origin">${escapeHtml(b.detail)}</div>
         </div>
-        <div class="trophy-name">${escapeHtml(b.name)}</div>
-        <div class="trophy-origin">${escapeHtml(b.detail)}</div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
