@@ -66,6 +66,7 @@
   let encycMiniMap = null;
   let rangeLayerEnabled = false;
   let migrationLayerEnabled = false;
+  let showFriendsOnMap = true;
   let ecoSelectedSpeciesKey = "";
   let rarityRefreshInFlight = false;
   let pinPickerMap = null;
@@ -1936,8 +1937,60 @@
     return entries;
   }
 
+  function computeChallengeBadges() {
+    const out = [];
+    const challenges = friendsCache?.challenges || [];
+    const myId = CLOUD?.getCurrentUser()?.id;
+    if (!challenges.length || !myId || !FRIENDS) return out;
+
+    const scoreRows = friendsCache.friendScoreSightings?.length
+      ? friendsCache.friendScoreSightings
+      : friendsCache.friendSightings;
+    const byUser = {};
+    byUser[myId] = state.sightings || [];
+    (scoreRows || []).forEach((s) => {
+      if (!s?.user_id || s.user_id === myId) return;
+      if (!byUser[s.user_id]) byUser[s.user_id] = [];
+      byUser[s.user_id].push(s);
+    });
+
+    challenges.forEach((ch) => {
+      const partIds = ch.participantIds || [];
+      if (ch.creator_id !== myId && !partIds.includes(myId)) return;
+      const goal = Math.max(1, Number(ch.goal_count) || 1);
+      const myScore = FRIENDS.scoreParticipantForChallenge(ch, byUser[myId] || []);
+      if (myScore < goal) return;
+
+      let bestScore = myScore;
+      partIds.forEach((uid) => {
+        if (uid === myId) return;
+        const sc = FRIENDS.scoreParticipantForChallenge(ch, byUser[uid] || []);
+        if (sc > bestScore) bestScore = sc;
+      });
+      const isWinner = myScore >= bestScore;
+      const rules = ch.rules && typeof ch.rules === "object" ? ch.rules : {};
+      const ruleTag = ch.target_type === "count_domestic"
+        ? "Domestic Challenge"
+        : (ch.target_type === "count_signs"
+          ? "Signs & Remains Challenge"
+          : (rules.includeDomestic || rules.includeSigns ? "Custom Rules Challenge" : "Wild Challenge"));
+
+      out.push({
+        type: "challenge",
+        rankKey: "challenge",
+        rankLabel: isWinner ? "Challenge Champion" : "Challenge Finisher",
+        name: ch.title,
+        targetType: ch.target_type,
+        targetValue: ch.target_value || "",
+        detail: `${ruleTag} • ${myScore} / ${goal} (${ch.end_date})`,
+        isWinner
+      });
+    });
+    return out;
+  }
+
   function computeFirstDiscoveryBadges() {
-    // Strictly 1 badge per fully completed (100%) taxonomic group (Wild Native sightings only)
+    // Strictly 1 badge per fully completed (100%) taxonomic group (Wild Native) + 1 unique badge per completed Challenge
     const badges = [];
     const seenGroups = new Set();
 
@@ -1957,6 +2010,7 @@
       }
     });
 
+    computeChallengeBadges().forEach((cb) => badges.push(cb));
     return badges;
   }
 
@@ -2310,8 +2364,9 @@
     order:    { shape: "octagon",  rim1: "#047857", rim2: "#a7f3d0", glow: "#10b981", tier: "EMERALD" },
     group:    { shape: "diamond",  rim1: "#b45309", rim2: "#fef08a", glow: "#f59e0b", tier: "GOLD" },
     taxClass: { shape: "starburst",rim1: "#0369a1", rim2: "#bae6fd", glow: "#38bdf8", tier: "SAPPHIRE" },
-    phylum:   { shape: "crown",    rim1: "#800000", rim2: "#fda4af", glow: "#e11d48", tier: "RUBY" },
-    kingdom:  { shape: "laurel",   rim1: "#991b1b", rim2: "#fde047", glow: "#ef4444", tier: "MYTHIC" }
+    phylum:    { shape: "crown",    rim1: "#800000", rim2: "#fda4af", glow: "#e11d48", tier: "RUBY" },
+    kingdom:   { shape: "laurel",   rim1: "#991b1b", rim2: "#fde047", glow: "#ef4444", tier: "MYTHIC" },
+    challenge: { shape: "laurel",   rim1: "#0284c7", rim2: "#fde047", glow: "#38bdf8", tier: "CHALLENGE" }
   };
 
   function hashStringSeed(str) {
@@ -2376,6 +2431,7 @@
     if (/poac|grass|fern|polypod|moss|bryophyt|plant/.test(n)) return "🌿";
     if (/fungi|basidiomyc|ascomyc|mushroom|agaric/.test(n)) return "🍄";
     if (/animalia/.test(n)) return "🦁";
+    if (rankKey === "challenge") return "🏆";
     if (rankKey === "genus") return "✦";
     return "🧬";
   }
@@ -2534,6 +2590,40 @@
     const hydrateTargets = [];
 
     if (!filtered.length) {
+      if (tab === "challenge") {
+        const myId = CLOUD?.getCurrentUser()?.id;
+        const activeCh = (friendsCache?.challenges || []).filter((ch) =>
+          myId && (ch.creator_id === myId || (ch.participantIds || []).includes(myId))
+        );
+        const chPreviews = activeCh.length ? activeCh.slice(0, 6).map((ch, idx) => {
+          const goal = Math.max(1, Number(ch.goal_count) || 1);
+          const sc = FRIENDS ? FRIENDS.scoreParticipantForChallenge(ch, state.sightings) : 0;
+          const pct = Math.min(100, (sc / goal) * 100);
+          return `
+            <div class="trophy-card locked-preview">
+              <div class="trophy-emblem-wrap">
+                ${buildUniqueBadgeSvg("challenge", ch.title, { size: 68, locked: true, imgId: `chp_i_${token}_${idx}`, fallbackId: `chp_f_${token}_${idx}` })}
+              </div>
+              <span class="trophy-rank">Active Challenge &bull; CHALLENGE</span>
+              <div class="trophy-name">${escapeHtml(ch.title)}</div>
+              <div class="taxon-bar-track" style="margin:0.15rem 0;">
+                <div class="taxon-bar-fill lb-bar-fill-avg" style="width:${Math.max(4, pct)}%;"></div>
+              </div>
+              <div class="trophy-origin">${sc} / ${goal} &bull; Ends ${escapeHtml(ch.end_date)}</div>
+            </div>
+          `;
+        }).join("") : `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Join or create a challenge in the <strong>Friends</strong> tab to earn unique Challenge Badges!</div>`;
+
+        grid.innerHTML = `
+          <div class="trophy-progress-hint">
+            <h4>No Challenge Badges unlocked yet</h4>
+            <p>Complete your goal in any <strong>Wildlife Challenge</strong> to unlock a unique Sky-Gold Laurel Challenge Crest!</p>
+          </div>
+          ${chPreviews}
+        `;
+        return;
+      }
+
       const closestCats = computeCompletionEntries()
         .filter((e) => tab === "all" || e.rankKey === tab)
         .slice(0, 6);
@@ -2576,15 +2666,19 @@
 
     grid.innerHTML = filtered.map((b, idx) => {
       const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
-      const localPhoto = findBestLocalPhotoForTaxon(b.rankKey, b.name);
-      const repLabel = getTaxonRepresentativeLabel(b.rankKey, b.name);
+      const localPhoto = b.rankKey === "challenge"
+        ? (b.targetValue ? findBestLocalPhotoForTaxon("group", b.targetValue) || findBestLocalPhotoForTaxon("family", b.targetValue) : "")
+        : findBestLocalPhotoForTaxon(b.rankKey, b.name);
+      const repLabel = b.rankKey === "challenge"
+        ? (b.isWinner ? "🏆 1st Place" : "Completed")
+        : getTaxonRepresentativeLabel(b.rankKey, b.name);
       const imgId = `bdg_img_u_${token}_${idx}`;
       const fallbackId = `bdg_fb_u_${token}_${idx}`;
-      // For family/order/higher ranks, fetch a distinct real taxon photo from iNaturalist (e.g. crisp Osprey portrait for Pandionidae!)
-      // while Genus uses your own real photo immediately (or falls back to iNaturalist if no local photo).
-      if (!localPhoto || b.rankKey !== "genus") {
+      if (b.rankKey !== "challenge" && (!localPhoto || b.rankKey !== "genus")) {
         const rankVariantIdx = b.rankKey === "family" ? 1 : (b.rankKey === "order" ? 2 : 0);
         hydrateTargets.push({ rankKey: b.rankKey, name: b.name, query: b.name, imgId, fallbackId, photoVariant: rankVariantIdx });
+      } else if (b.rankKey === "challenge" && b.targetValue && !localPhoto) {
+        hydrateTargets.push({ rankKey: b.rankKey, name: b.targetValue, query: b.targetValue, imgId, fallbackId, photoVariant: 0 });
       }
       return `
         <div class="trophy-card category-badge" style="--badge-glow:${theme.glow};">
@@ -2879,9 +2973,130 @@
       pinned++;
     });
 
-    $("mapPinCount").textContent = hasActiveMapFilters()
+    // Render accepted friends' sightings on the map (read-only sky-blue pins)
+    let friendPinned = 0;
+    if (showFriendsOnMap && friendsCache?.friendSightings?.length) {
+      const normalizedFriends = friendsCache.friendSightings.map((fr) => ({
+        id: `fr-${fr.id}`,
+        user_id: fr.user_id,
+        commonName: fr.common_name || "Unknown Species",
+        scientificName: fr.scientific_name || "",
+        kingdom: fr.kingdom || "",
+        phylum: fr.phylum || "",
+        taxClass: fr.tax_class || "",
+        order: fr.tax_order || "",
+        group: fr.tax_group || "",
+        family: fr.family || "",
+        genus: fr.genus || "",
+        location: fr.location || "Unknown location",
+        lat: fr.lat === null || fr.lat === undefined ? null : Number(fr.lat),
+        lng: fr.lng === null || fr.lng === undefined ? null : Number(fr.lng),
+        coordSource: fr.coord_source || "",
+        datetime: fr.datetime || "",
+        origin: fr.origin || "wild",
+        status: fr.status || "native",
+        condition: fr.condition || "alive",
+        variant: fr.variant || "standard",
+        conservation: fr.conservation || "DD",
+        photo: fr.photo || "",
+        rarity: fr.rarity || null
+      }));
+
+      const { items: friendMapItems } = applyMapFilters(normalizedFriends);
+      friendMapItems.forEach((s) => {
+        const resolved = resolveSightingCoords(s);
+        if (!resolved) return;
+        let [lat, lng] = resolved.coords;
+        if (resolved.accuracy === "exact") {
+          const bk = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+          const count = exactBuckets.get(bk) || 0;
+          exactBuckets.set(bk, count + 1);
+          if (count > 0) {
+            const angle = (count * 2.39996) % (Math.PI * 2);
+            const radius = 0.00018 * Math.sqrt(count);
+            lat += Math.sin(angle) * radius;
+            lng += Math.cos(angle) * radius;
+          }
+        } else {
+          const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+          const count = cityBuckets.get(key) || 0;
+          cityBuckets.set(key, count + 1);
+          if (count > 0) {
+            const angle = (count * 2.39996) % (Math.PI * 2);
+            const radius = 0.0042 * Math.sqrt(count);
+            lat += Math.sin(angle) * radius;
+            lng += Math.cos(angle) * radius;
+          }
+        }
+
+        const prof = friendsCache.profileMap?.[s.user_id] || { display_name: "Friend", username: "" };
+        const friendName = prof.display_name || prof.username || "Friend";
+        const friendInitial = friendName.slice(0, 1).toUpperCase();
+        const cm = getConservationMeta(s.conservation);
+        const cond = getConditionMeta(s.condition);
+        const thumb = s.photo || getGroupIcon(s.group, s.taxClass);
+        const isCountable = countsAsWildLiving(s);
+        const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
+        const glyph = pickTaxonBadgeGlyph(s.commonName || s.scientificName || s.group, "family");
+        const innerMedia = s.photo
+          ? `<img src="${escapeHtml(s.photo)}" alt="" loading="lazy" />`
+          : `<span class="ws-pin-glyph">${glyph}</span>`;
+
+        const pinHtml = `
+          <div class="ws-map-pin is-friend ${isCountable ? "is-wild" : "is-sign"} ${resolved.accuracy === "exact" ? "is-exact" : "is-approx"}" style="--pin-color:#38bdf8;" title="${escapeHtml(friendName)}: ${escapeHtml(s.commonName)}">
+            <div class="ws-pin-head">
+              <div class="ws-pin-inner">${innerMedia}</div>
+              <span class="ws-pin-friend-tag" title="Spotted by ${escapeHtml(friendName)}">${escapeHtml(friendInitial)}</span>
+            </div>
+            <div class="ws-pin-tip"></div>
+          </div>
+        `;
+
+        const marker = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: "ws-pin-wrapper",
+            html: pinHtml,
+            iconSize: [44, 52],
+            iconAnchor: [22, 50],
+            popupAnchor: [0, -46]
+          }),
+          zIndexOffset: 220
+        });
+
+        marker.bindPopup(`
+          <div class="map-popup">
+            <div style="font-family:var(--font-mono);font-size:0.68rem;color:#7dd3fc;font-weight:700;margin-bottom:0.25rem;">Spotted by ${escapeHtml(friendName)}</div>
+            <div class="map-popup-top">
+              <img class="map-popup-thumb" src="${escapeHtml(thumb)}" alt="" />
+              <div>
+                <div class="map-popup-common">${escapeHtml(s.commonName)}</div>
+                <div class="map-popup-sci">${escapeHtml(s.scientificName)}</div>
+              </div>
+            </div>
+            <div class="map-popup-meta">
+              <span>${escapeHtml(s.location)}</span>
+              <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
+            </div>
+            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+              ${isCountable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : ""}
+              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+            </div>
+          </div>
+        `);
+
+        marker.addTo(markersLayer);
+        bounds.push([lat, lng]);
+        friendPinned++;
+      });
+    }
+
+    const basePinText = hasActiveMapFilters()
       ? `${pinned} / ${state.sightings.length} Pins`
       : `${pinned} ${pinned === 1 ? "Pin" : "Pins"}`;
+    $("mapPinCount").textContent = friendPinned > 0
+      ? `${basePinText} (+${friendPinned} friend${friendPinned === 1 ? "" : "s"})`
+      : basePinText;
 
     if (bounds.length && !lastFittedOnce) {
       fitMapToBounds(bounds, exactCount > 0);
@@ -5418,6 +5633,11 @@
       rangeLayerEnabled = !rangeLayerEnabled;
       renderEcoMapOverlays(rangeLayerEnabled);
     });
+    $("toggleFriendsPinsBtn")?.addEventListener("click", () => {
+      showFriendsOnMap = !showFriendsOnMap;
+      $("toggleFriendsPinsBtn").classList.toggle("active", showFriendsOnMap);
+      renderFeedAndMap();
+    });
     $("toggleMigrationLayerBtn").addEventListener("click", () => {
       if (!ecoSelectedSpeciesKey) {
         const list = getDiscoveredSpeciesList();
@@ -7163,14 +7383,26 @@
           FRIENDS.ensureMyProfile().then(() => {
             if (activePageTab === "friends") loadAndRenderFriendsTab(false);
             else {
-              Promise.all([FRIENDS.fetchNotifications(), FRIENDS.fetchFriendsOverview(), FRIENDS.fetchUnreadChatCounts()])
-                .then(([notifs, ov, unreadChat]) => {
+              Promise.all([
+                FRIENDS.fetchNotifications(),
+                FRIENDS.fetchFriendsOverview(),
+                FRIENDS.fetchUnreadChatCounts(),
+                FRIENDS.fetchFriendsSightings(),
+                FRIENDS.fetchFriendsScoreSightings(),
+                FRIENDS.fetchChallenges()
+              ])
+                .then(([notifs, ov, unreadChat, frSightings, frScores, challenges]) => {
                   friendsCache.notifications = notifs;
                   friendsCache.incoming = ov.incoming;
+                  friendsCache.friends = ov.friends || [];
                   friendsCache.profileMap = ov.profileMap || {};
                   friendsCache.unreadChatByFriend = unreadChat || {};
+                  friendsCache.friendSightings = frSightings || [];
+                  friendsCache.friendScoreSightings = frScores || [];
+                  friendsCache.challenges = challenges || [];
                   updateFriendsTabBadge();
                   ensureChatRealtimeSubscription();
+                  renderAll();
                 }).catch(() => {});
             }
           }).catch(() => {});
