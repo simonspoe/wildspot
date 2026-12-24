@@ -1561,8 +1561,7 @@
     e.target.value = "";
   }
 
-  async function handlePhotoUpload(e) {
-    const file = e.target.files?.[0];
+  async function processSightingPhotoFile(file, sourceLabel = "Photo") {
     if (!file) return;
 
     const exifEl = $("exifStatusMsg");
@@ -1582,27 +1581,34 @@
       appliedParts.push(`Exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)})`);
     }
 
-    // Compress to <=800px JPEG 0.78
     try {
       const compressed = await compressImageToDataUrl(file, 720, 0.70);
       setPhotoPreview(compressed);
       const kb = Math.round((compressed.length * 0.75) / 1024);
+      const fmt = compressed.startsWith("data:image/webp") ? "WebP" : "JPEG";
       if (hasExifGps) {
-        exifEl.textContent = `EXIF applied: ${appliedParts.join(" & ")} • Compressed to ~${kb} KB JPEG`;
+        exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} • ~${kb} KB ${fmt}`;
         await applyExifCoordsToForm(exifData.lat, exifData.lng, exifEl);
         showToast("EXIF Location & Metadata Applied", `Pinned exact spot from photo (${$("inputLocation").value}).`, "success");
       } else if (appliedParts.length) {
-        exifEl.textContent = `EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — pick exact spot on map below) • ~${kb} KB JPEG`;
+        exifEl.textContent = `${sourceLabel} EXIF applied: ${appliedParts.join(" & ")} (no GPS in photo — pick exact spot on map below) • ~${kb} KB ${fmt}`;
         showToast("No GPS in Photo", "Date applied, but no GPS tags found — click Pick on Map to place the exact spot.", "warn");
         if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
       } else {
-        exifEl.textContent = `Photo compressed to ~${kb} KB JPEG (no EXIF GPS found — click the exact spot on the map below!).`;
-        showToast("No GPS in Photo", "Auto-opened map picker so you can pin where you took it.", "warn");
+        exifEl.textContent = `${sourceLabel} ready (~${kb} KB ${fmt}). No EXIF GPS found — click the exact spot on the map below!`;
+        showToast(`${sourceLabel} Attached`, "No GPS metadata found — you can pin the exact spot on the map.", "info");
         if (!hasValidCoords($("inputLat").value.trim(), $("inputLng").value.trim())) showPinPicker();
       }
     } catch {
       exifEl.textContent = "Failed to process image file.";
       showToast("Image Error", "Could not read or compress the selected image.", "error");
+    }
+  }
+
+  async function handlePhotoUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processSightingPhotoFile(file, "Photo");
     }
 
     e.target.value = "";
@@ -4247,10 +4253,9 @@
     showToast("ID Applied", `Pre-filled "${enriched.commonName}" in the Sighting form.`, "success");
   }
 
-  async function handleAiPhotoFileChange(e) {
-    const file = e.target.files?.[0];
+  async function processAiPhotoFile(file, sourceLabel = "Photo") {
     if (!file) return;
-    setAiStatus("Compressing photo & reading EXIF metadata...", "info");
+    setAiStatus(`Compressing ${sourceLabel.toLowerCase()} & reading EXIF metadata...`, "info");
 
     try {
       const exifData = await extractExifGpsAndDate(file);
@@ -4261,7 +4266,7 @@
         reverseGeocodeCoords(exifData.lat, exifData.lng).then((place) => {
           if (place && aiContext.pendingExif === exifData) {
             aiContext.location = place;
-            setAiStatus(`Photo ready! Found exact GPS (${place}). Click "Analyze Photo with AI" or "Search Clues (No Key)".`, "success");
+            setAiStatus(`${sourceLabel} ready! Found exact GPS (${place}). Click "Analyze Photo with AI" or "Search Clues (No Key)".`, "success");
           }
         });
       }
@@ -4269,14 +4274,53 @@
       setAiPhoto(compressed);
       setAiStatus(
         hasValidCoords(exifData.lat, exifData.lng)
-          ? `Photo ready! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
-          : `Photo ready (no EXIF GPS tags found — you can pin the exact spot on the map after applying an ID).`,
+          ? `${sourceLabel} ready! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
+          : `${sourceLabel} ready! Click "Analyze Photo with AI" to identify (no EXIF GPS found).`,
         hasValidCoords(exifData.lat, exifData.lng) ? "success" : "info"
       );
     } catch {
-      setAiStatus("Could not process that image file.", "warn");
+      setAiStatus("Could not process that image.", "warn");
     }
+  }
+
+  async function handleAiPhotoFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processAiPhotoFile(file, "Photo");
     e.target.value = "";
+  }
+
+  async function readImageFromClipboardApi() {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== "function") {
+      throw new Error("Press Ctrl+V (or Cmd+V) directly to paste your image.");
+    }
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const imgType = item.types.find((t) => t.startsWith("image/"));
+      if (imgType) {
+        const blob = await item.getType(imgType);
+        return new File([blob], `pasted-${Date.now()}.${imgType.split("/")[1] || "png"}`, { type: imgType });
+      }
+    }
+    throw new Error("No image found on your clipboard. Copy an image or take a screenshot first, then click Paste (or press Ctrl+V).");
+  }
+
+  function extractImageFileFromDataTransfer(dt) {
+    if (!dt) return null;
+    if (dt.items) {
+      for (const item of dt.items) {
+        if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) return f;
+        }
+      }
+    }
+    if (dt.files && dt.files.length) {
+      for (const f of dt.files) {
+        if (f.type && f.type.startsWith("image/")) return f;
+      }
+    }
+    return null;
   }
 
   async function runAiVisionAnalysis() {
@@ -5660,6 +5704,72 @@
 
     // Lightbox close & gallery navigation
     $("lightboxCloseBtn").addEventListener("click", () => closeModal("lightboxModal"));
+
+    // Paste buttons + Drag-and-Drop + Global Ctrl+V Image Paste (works anywhere!)
+    $("pasteAiPhotoBtn")?.addEventListener("click", async () => {
+      try {
+        const file = await readImageFromClipboardApi();
+        await processAiPhotoFile(file, "Pasted image");
+        showToast("Image Pasted!", "Ready to analyze with Smart AI ID.", "success");
+      } catch (err) {
+        setAiStatus(err.message || "Press Ctrl+V to paste your image.", "warn");
+        showToast("Paste Tip", err.message || "Press Ctrl+V while this window is open.", "info");
+      }
+    });
+
+    $("pasteLogPhotoBtn")?.addEventListener("click", async () => {
+      try {
+        const file = await readImageFromClipboardApi();
+        await processSightingPhotoFile(file, "Pasted photo");
+      } catch (err) {
+        showToast("Paste Tip", err.message || "Press Ctrl+V while this window is open.", "info");
+      }
+    });
+
+    const wireDropZone = (el, onFile) => {
+      if (!el) return;
+      el.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        el.style.borderColor = "rgba(56,189,248,0.85)";
+      });
+      el.addEventListener("dragleave", () => {
+        el.style.borderColor = "";
+      });
+      el.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        el.style.borderColor = "";
+        const file = extractImageFileFromDataTransfer(e.dataTransfer);
+        if (file) await onFile(file);
+      });
+    };
+    wireDropZone($("logPhotoDropzone"), (file) => processSightingPhotoFile(file, "Dropped photo"));
+    wireDropZone($("aiPhotoDropBox"), (file) => processAiPhotoFile(file, "Dropped image"));
+
+    document.addEventListener("paste", async (e) => {
+      const file = extractImageFileFromDataTransfer(e.clipboardData);
+      if (!file) return;
+
+      // Always intercept pasted image files inside Smart AI ID or Log Sighting modal
+      if (!$("aiIdModal").classList.contains("hidden")) {
+        e.preventDefault();
+        await processAiPhotoFile(file, "Pasted image");
+        showToast("Image Pasted!", "Ready to analyze with Smart AI ID.", "success");
+        return;
+      }
+      if (!$("logModal").classList.contains("hidden")) {
+        e.preventDefault();
+        await processSightingPhotoFile(file, "Pasted photo");
+        return;
+      }
+
+      // If on Dashboard / Encyclopedia / Friends (not typing in a form field), open Smart AI ID directly!
+      const tag = String(e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea") return;
+      e.preventDefault();
+      openAiModal({ sourceMode: "standalone" });
+      await processAiPhotoFile(file, "Pasted image");
+      showToast("Image Pasted!", "Opened Smart AI ID with your pasted image.", "success");
+    });
     $("lightboxPrevBtn")?.addEventListener("click", () => stepLightbox(-1));
     $("lightboxNextBtn")?.addEventListener("click", () => stepLightbox(1));
     $("lightboxModal").addEventListener("click", (e) => {
