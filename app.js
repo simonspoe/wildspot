@@ -6814,6 +6814,48 @@
         showToast("Error", err.message, "error");
       }
     });
+    $("headerShareBtn")?.addEventListener("click", openShareModal);
+    $("copyShareUrlBtn")?.addEventListener("click", async () => {
+      const url = FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Link Copied!", url, "success");
+      } catch {
+        showToast("WildSpot Link", url, "info", { duration: 7000 });
+      }
+    });
+    $("shareIncludeCodeCheck")?.addEventListener("change", () => {
+      updateShareMessageFromState();
+      syncShareActionLinks();
+    });
+    $("shareMessageInput")?.addEventListener("input", syncShareActionLinks);
+    $("copyFullInviteBtn")?.addEventListener("click", async () => {
+      const msg = $("shareMessageInput")?.value || "";
+      try {
+        await navigator.clipboard.writeText(msg);
+        showToast("Invite Copied!", "Paste it into any text, email, or group chat.", "success");
+      } catch {
+        showToast("Copy Failed", "Select the text box above and copy manually.", "warn");
+      }
+    });
+    $("shareNativeBtn")?.addEventListener("click", async () => {
+      const url = FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
+      const text = $("shareMessageInput")?.value || "";
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "WildSpot — Wildlife Tracker", text, url });
+          return;
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(text || url);
+        showToast("Invite Copied!", "Your browser doesn't have a native share menu — paste the invite into text or email!", "info");
+      } catch {
+        showToast("Use Text or Email", "Tap Send by Text or Send by Email right below.", "info");
+      }
+    });
     $("openUpdatesBtn")?.addEventListener("click", openUpdatesModal);
     $("markUpdatesReadBtn")?.addEventListener("click", markUpdatesAllSeen);
     $("updatesFilterTabs")?.querySelectorAll("[data-updates-tab]").forEach((tab) => {
@@ -7864,27 +7906,64 @@
     el.className = `lookup-status ${variant}`;
   }
 
-  async function shareWildSpotApp() {
-    const url = FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
-    const code = friendsCache.myProfile?.friend_code;
-    const text = code
-      ? `Join me on WildSpot to track wildlife, share sightings & do challenges! My Friend Code: ${code}`
-      : "Join me on WildSpot to track wildlife, share sightings & do challenges!";
+  function getShareUrl() {
+    return FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
+  }
 
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: "WildSpot — Wildlife Tracker", text, url });
-        return;
-      } catch {
-        // fallback to clipboard
+  function updateShareMessageFromState() {
+    const url = getShareUrl();
+    const code = friendsCache.myProfile?.friend_code || "";
+    const includeCode = Boolean(code && $("shareIncludeCodeCheck")?.checked);
+    const lines = [
+      "Check out WildSpot — a free wildlife tracker app where you can log sightings, ID species with photos, explore maps & range overlays, earn badges, and share with friends!",
+      "",
+      `Open & install it here: ${url}`
+    ];
+    if (includeCode) {
+      lines.push(`My Friend Code: ${code} (add me in the Friends tab!)`);
+    }
+    lines.push("", "Feel free to share this link with anyone else who loves wildlife!");
+    if ($("shareMessageInput")) $("shareMessageInput").value = lines.join("\n");
+  }
+
+  function syncShareActionLinks() {
+    const body = $("shareMessageInput")?.value || getShareUrl();
+    const encBody = encodeURIComponent(body);
+    const encSubj = encodeURIComponent("Join me on WildSpot — Wildlife Tracker!");
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || "");
+    const smsHref = isIos ? `sms:?&body=${encBody}` : `sms:?body=${encBody}`;
+    const mailHref = `mailto:?subject=${encSubj}&body=${encBody}`;
+    if ($("shareSmsLink")) $("shareSmsLink").setAttribute("href", smsHref);
+    if ($("shareEmailLink")) $("shareEmailLink").setAttribute("href", mailHref);
+  }
+
+  function openShareModal() {
+    const url = getShareUrl();
+    if ($("shareAppUrlText")) $("shareAppUrlText").textContent = url;
+    const applyCodeRow = () => {
+      const code = friendsCache.myProfile?.friend_code || "";
+      const row = $("shareIncludeCodeRow");
+      if (row) {
+        row.classList.toggle("hidden", !code);
+        if (code && $("shareCodePreview")) $("shareCodePreview").textContent = code;
       }
+      updateShareMessageFromState();
+      syncShareActionLinks();
+    };
+    applyCodeRow();
+    openModal("shareModal");
+    if (!friendsCache.myProfile && CLOUD?.getCurrentUser?.() && FRIENDS?.ensureMyProfile) {
+      FRIENDS.ensureMyProfile().then((prof) => {
+        if (prof) {
+          friendsCache.myProfile = prof;
+          applyCodeRow();
+        }
+      }).catch(() => {});
     }
-    try {
-      await navigator.clipboard.writeText(`${text}\n${url}`);
-      showToast("Link Copied!", "Paste it into a text/email to invite family & friends.", "success");
-    } catch {
-      showToast("Share Link", url, "info", { duration: 7000 });
-    }
+  }
+
+  function shareWildSpotApp() {
+    openShareModal();
   }
 
   async function copyMyFriendCode() {
@@ -9389,7 +9468,8 @@
       if (CLOUD.getCurrentUser()) {
         syncCloudProfile("merge", true);
         if (FRIENDS) {
-          FRIENDS.ensureMyProfile().then(() => {
+          FRIENDS.ensureMyProfile().then((prof) => {
+            if (prof) friendsCache.myProfile = prof;
             if (activePageTab === "friends") loadAndRenderFriendsTab(false);
             else {
               Promise.all([
