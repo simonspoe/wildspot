@@ -304,7 +304,7 @@ window.WILDSPOT_FRIENDS = (() => {
     ["albino", /\balbino|albinism|amelanistic|amelanism\b/i],
     ["leucistic", /\bleucistic|leucism\b/i],
     ["axanthic", /\baxanthic|axanthism|blue[- ]phase mutation\b/i],
-    ["erythristic", /\berythristic|erythrism|xanthic|xanthism|golden morph\b/i],
+    ["erythristic", /\b(erythristic(?!\s+(head|throat|jowl|chin|cheek|flush|breeding))|erythrism|xanthic|xanthism|golden morph)\b/i],
     ["melanistic", /\bmelanistic|melanism|black phase|all[- ]black morph\b/i],
     ["piebald", /\bpiebald|partial leucistic|skewbald\b/i],
     ["dark_light_morph", /\bdark morph|light morph|rufous morph|pale morph|sooty morph\b/i],
