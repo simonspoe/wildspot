@@ -1126,13 +1126,15 @@
           </div>
           <div class="photo-upload-row" style="margin-top:0.6rem;">
             <label class="photo-dropzone" id="logPhotoDropzone" for="inputPhotoFile">
-              <input type="file" id="inputPhotoFile" accept="image/*" class="sr-only" />
+              <input type="file" id="inputPhotoFile" accept="image/*,video/*" class="sr-only" />
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-              <span>Upload, drop, or paste (<code class="mono-inline">Ctrl+V</code>) a photo — auto-reads date &amp; GPS</span>
+              <span>Upload, drop, or paste (<code class="mono-inline">Ctrl+V</code>) a photo or video (up to 25 MB)</span>
             </label>
             <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
               <img id="photoPreviewImg" src="" alt="Sighting preview" />
-              <button type="button" id="removePhotoBtn" class="photo-remove-btn" title="Remove photo">&times;</button>
+              <video id="photoPreviewVideo" class="hidden" controls playsinline muted preload="metadata"></video>
+              <span id="photoPreviewVideoTag" class="video-preview-tag hidden">&#9654; VIDEO</span>
+              <button type="button" id="removePhotoBtn" class="photo-remove-btn" title="Remove photo or video">&times;</button>
             </div>
           </div>
           <div id="exifStatusMsg" class="exif-status hidden" role="status"></div>
@@ -1407,14 +1409,15 @@
         <div class="ai-input-grid">
           <div class="ai-photo-box" id="aiPhotoDropBox">
             <img id="aiPreviewImg" class="hidden" src="" alt="Photo to identify" />
+            <video id="aiPreviewVideo" class="hidden" controls playsinline muted preload="metadata"></video>
             <div id="aiNoPhotoPlaceholder" class="ai-no-photo">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-              <span>Upload, drop, or press <strong>Ctrl+V</strong> to paste</span>
+              <span>Upload photo/video, drop, or press <strong>Ctrl+V</strong></span>
             </div>
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
               <label class="btn-secondary btn-sm ai-upload-btn" for="aiPhotoFileInput">
-                <span id="aiUploadBtnLabel">Upload Photo</span>
-                <input type="file" id="aiPhotoFileInput" accept="image/*" class="sr-only" />
+                <span id="aiUploadBtnLabel">Upload Photo / Video</span>
+                <input type="file" id="aiPhotoFileInput" accept="image/*,video/*" class="sr-only" />
               </label>
               <button type="button" id="pasteAiPhotoBtn" class="btn-secondary btn-sm" title="Paste an image or screenshot from clipboard (or press Ctrl+V)">Paste Image</button>
             </div>
@@ -1887,6 +1890,7 @@
     <button type="button" class="lightbox-nav lightbox-prev hidden" id="lightboxPrevBtn" aria-label="Previous photo">&#8249;</button>
     <div class="lightbox-content">
       <img id="lightboxImg" src="" alt="" />
+      <video id="lightboxVideo" class="lightbox-video hidden" controls autoplay playsinline preload="metadata"></video>
       <div id="lightboxCaption" class="lightbox-caption"></div>
       <div id="lightboxCounter" class="lightbox-counter hidden"></div>
     </div>
