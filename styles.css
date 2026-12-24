@@ -1904,6 +1904,37 @@ button, input, select, textarea {
   gap: 0.25rem;
 }
 
+/* Share WildSpot Modal */
+.share-url-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.share-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.share-action-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  text-decoration: none;
+  padding: 0.65rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.86rem;
+  border-radius: 10px;
+}
+
+@media (max-width: 480px) {
+  .share-actions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==========================================================================
    Collective Sightings Dex
    ========================================================================== */
