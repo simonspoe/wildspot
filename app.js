@@ -4093,36 +4093,82 @@
       return;
     }
 
-    pill.textContent = `Loading range & migration for ${sp.commonName}...`;
+    pill.textContent = `Loading multi-source range & migration (iNat + GBIF + OBIS) for ${sp.commonName}...`;
     pill.classList.remove("hidden");
 
-    const taxonInfo = await ECO.resolveTaxonId(sp.scientificName, sp.commonName);
-    if (!taxonInfo?.id) {
-      pill.textContent = `No iNaturalist range data found for ${sp.commonName}`;
+    const bundle = ECO.fetchMultiSourceBundle
+      ? await ECO.fetchMultiSourceBundle(sp.scientificName, sp.commonName)
+      : { inat: await ECO.resolveTaxonId(sp.scientificName, sp.commonName), gbif: null, obis: null };
+
+    const taxonInfo = bundle.inat;
+    const gbifInfo = bundle.gbif;
+    const obisInfo = bundle.obis;
+
+    if (!taxonInfo?.id && !gbifInfo?.key) {
+      pill.textContent = `No range data found across iNaturalist or GBIF for ${sp.commonName}`;
       return;
     }
 
+    const sourceTags = [];
+    if (taxonInfo?.obsCount) sourceTags.push(`iNat ${taxonInfo.obsCount.toLocaleString()}`);
+    if (gbifInfo?.count) sourceTags.push(`GBIF ${gbifInfo.count.toLocaleString()}`);
+    if (obisInfo?.count) sourceTags.push(`OBIS ${obisInfo.count.toLocaleString()}`);
+    const sourceText = sourceTags.length ? ` • ${sourceTags.join(" + ")}` : "";
+
     if (rangeLayerEnabled) {
-      rangeTileLayer = L.tileLayer(ECO.getRangeTileUrl(taxonInfo.id, "orange"), {
-        opacity: 0.72,
-        maxZoom: 18,
-        attribution: "Range &copy; iNaturalist"
-      }).addTo(map);
+      const layers = [];
+      if (gbifInfo?.key && ECO.getGbifDensityTileUrl) {
+        layers.push(L.tileLayer(ECO.getGbifDensityTileUrl(gbifInfo.key), {
+          opacity: 0.62,
+          maxZoom: 18,
+          attribution: "Range &copy; GBIF (eBird/Museums)"
+        }));
+      }
+      if (taxonInfo?.id) {
+        layers.push(L.tileLayer(ECO.getRangeTileUrl(taxonInfo.id, "orange"), {
+          opacity: 0.68,
+          maxZoom: 18,
+          attribution: "Range &copy; iNaturalist"
+        }));
+      }
+      rangeTileLayer = L.layerGroup(layers).addTo(map);
     }
 
     if (migrationLayerEnabled) {
-      const mig = await ECO.computeSeasonalMigration(taxonInfo.id);
+      const mig = await ECO.computeSeasonalMigration(taxonInfo?.id || null, undefined, { gbifKey: gbifInfo?.key || null });
       if (mig && mig.centroids.length) {
         migrationLayer = L.layerGroup().addTo(map);
         const pathPts = mig.centroids.map((c) => [c.lat, c.lng]);
+
+        // Core seasonal spread halos (shows regional range, not just a single dot!)
+        mig.centroids.forEach((c) => {
+          if (c.spreadKm > 0) {
+            L.circle([c.lat, c.lng], {
+              radius: c.spreadKm * 1000,
+              color: c.color,
+              weight: 1.2,
+              fillColor: c.color,
+              fillOpacity: 0.1,
+              opacity: 0.45,
+              interactive: false
+            }).addTo(migrationLayer);
+          }
+        });
+
+        // Curved seasonal migration arcs (W -> Sp -> Su -> F -> W)
         if (pathPts.length >= 2) {
-          // Close the annual cycle back to the first season
-          L.polyline([...pathPts, pathPts[0]], {
-            color: "#38bdf8",
-            weight: 2.5,
-            dashArray: "7 6",
-            opacity: 0.88
-          }).addTo(migrationLayer);
+          for (let i = 0; i < pathPts.length; i++) {
+            const a = pathPts[i];
+            const b = pathPts[(i + 1) % pathPts.length];
+            if (pathPts.length === 2 && i === 1) continue;
+            const curve = ECO.buildSmoothCurve ? ECO.buildSmoothCurve(a[0], a[1], b[0], b[1], 18) : [a, b];
+            L.polyline(curve, {
+              color: mig.centroids[i]?.color || "#38bdf8",
+              weight: 2.8,
+              dashArray: "7 5",
+              opacity: 0.92
+            }).addTo(migrationLayer);
+          }
         }
 
         mig.centroids.forEach((c) => {
@@ -4137,26 +4183,26 @@
               <div class="map-popup">
                 <div class="map-popup-common">${escapeHtml(sp.commonName)} — ${escapeHtml(c.label)}</div>
                 <div class="map-popup-meta">
-                  <span>Seasonal median centroid</span>
+                  <span>Multi-source median centroid (core ~${Math.round((c.spreadKm || 0) * 0.621371)} mi)</span>
                   <span style="font-family:var(--font-mono);font-size:0.68rem;">${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}</span>
-                  <span>${c.totalResults.toLocaleString()} global research-grade obs.</span>
+                  <span>${escapeHtml(c.sourceSummary || `${c.totalResults.toLocaleString()} records`)}</span>
                 </div>
               </div>
             `)
             .addTo(migrationLayer);
         });
 
-        pill.textContent = `${sp.commonName}: ${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi shift)`;
+        pill.textContent = `${sp.commonName}: ${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi shift)${sourceText}`;
         if (shouldFit && pathPts.length >= 1) {
           map.fitBounds(L.latLngBounds(pathPts), { padding: [55, 55], maxZoom: 6 });
         }
       } else {
-        pill.textContent = `${sp.commonName}: Range active (insufficient seasonal points for migration path)`;
+        pill.textContent = `${sp.commonName}: Multi-source range active${sourceText}`;
       }
     } else {
-      pill.textContent = `${sp.commonName}: Global research-grade range heatmap (${taxonInfo.obsCount.toLocaleString()} obs.)`;
+      pill.textContent = `${sp.commonName}: Multi-source range${sourceText}`;
       if (shouldFit) {
-        map.setView([30.2455, -85.6483], 4);
+        map.setView([30.2455, -85.6483], 3);
       }
     }
   }
@@ -7547,24 +7593,47 @@
     setTimeout(() => { if (encycMiniMap === mm) mm.invalidateSize(); }, 80);
 
     let taxonId = knownTaxonId;
-    if (!taxonId) {
-      const resolved = await ECO.resolveTaxonId(species.scientificName, species.commonName);
-      taxonId = resolved?.id || null;
-    }
+    const bundle = ECO.fetchMultiSourceBundle
+      ? await ECO.fetchMultiSourceBundle(species.scientificName, species.commonName)
+      : { inat: taxonId ? { id: taxonId } : await ECO.resolveTaxonId(species.scientificName, species.commonName), gbif: null, obis: null };
+    if (!taxonId) taxonId = bundle.inat?.id || null;
+    const gbifKey = bundle.gbif?.key || null;
     if (encycMiniMap !== mm) return;
-    if (!taxonId) {
+    if (!taxonId && !gbifKey) {
       if (badge) badge.textContent = "Range unavailable";
       return;
     }
 
-    L.tileLayer(ECO.getRangeTileUrl(taxonId, "orange"), { opacity: 0.72, maxZoom: 18 }).addTo(mm);
+    if (gbifKey && ECO.getGbifDensityTileUrl) {
+      L.tileLayer(ECO.getGbifDensityTileUrl(gbifKey), { opacity: 0.6, maxZoom: 18 }).addTo(mm);
+    }
+    if (taxonId) {
+      L.tileLayer(ECO.getRangeTileUrl(taxonId, "orange"), { opacity: 0.68, maxZoom: 18 }).addTo(mm);
+    }
 
-    const mig = await ECO.computeSeasonalMigration(taxonId);
+    const srcList = [];
+    if (bundle.inat?.obsCount) srcList.push(`iNat ${bundle.inat.obsCount.toLocaleString()}`);
+    if (bundle.gbif?.count) srcList.push(`GBIF ${bundle.gbif.count.toLocaleString()}`);
+    if (bundle.obis?.count) srcList.push(`OBIS ${bundle.obis.count.toLocaleString()}`);
+    const srcLabel = srcList.length ? ` • ${srcList.join(" + ")}` : "";
+
+    const mig = await ECO.computeSeasonalMigration(taxonId, undefined, { gbifKey });
     if (encycMiniMap !== mm) return;
     if (mig && mig.centroids.length) {
       const pts = mig.centroids.map((c) => [c.lat, c.lng]);
+      mig.centroids.forEach((c) => {
+        if (c.spreadKm > 0) {
+          L.circle([c.lat, c.lng], { radius: c.spreadKm * 1000, color: c.color, weight: 1, fillColor: c.color, fillOpacity: 0.1, opacity: 0.4, interactive: false }).addTo(mm);
+        }
+      });
       if (pts.length >= 2) {
-        L.polyline([...pts, pts[0]], { color: "#38bdf8", weight: 2.2, dashArray: "6 5", opacity: 0.9 }).addTo(mm);
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          if (pts.length === 2 && i === 1) continue;
+          const curve = ECO.buildSmoothCurve ? ECO.buildSmoothCurve(a[0], a[1], b[0], b[1], 16) : [a, b];
+          L.polyline(curve, { color: mig.centroids[i]?.color || "#38bdf8", weight: 2.3, dashArray: "6 5", opacity: 0.92 }).addTo(mm);
+        }
       }
       mig.centroids.forEach((c) => {
         const icon = L.divIcon({
@@ -7573,12 +7642,12 @@
           iconSize: [22, 22],
           iconAnchor: [11, 11]
         });
-        L.marker([c.lat, c.lng], { icon }).bindPopup(`${escapeHtml(c.label)} (${c.totalResults.toLocaleString()} obs.)`).addTo(mm);
+        L.marker([c.lat, c.lng], { icon }).bindPopup(`${escapeHtml(c.label)} (${escapeHtml(c.sourceSummary || `${c.totalResults.toLocaleString()} records`)})`).addTo(mm);
       });
       if (pts.length >= 1) mm.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 6 });
-      if (badge) badge.textContent = `${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi)`;
+      if (badge) badge.textContent = `${mig.pattern} (~${mig.maxShiftMi.toLocaleString()} mi)${srcLabel}`;
     } else if (badge) {
-      badge.textContent = "Global Range Active";
+      badge.textContent = `Global Range Active${srcLabel}`;
     }
   }
 
