@@ -27,6 +27,7 @@ window.WILDSPOT_DATA = (() => {
 
   const CONDITION_OPTIONS = [
     { value: "alive", label: "Alive", fullLabel: "Alive (Direct Sighting)", badgeClass: "badge-alive" },
+    { value: "call", label: "Call / Sound", fullLabel: "Call / Song / Sound Recording", badgeClass: "badge-sign" },
     { value: "tracks", label: "Tracks", fullLabel: "Tracks / Footprints", badgeClass: "badge-sign" },
     { value: "trail", label: "Trail / Slide", fullLabel: "Trail / Slide / Slime Trail", badgeClass: "badge-sign" },
     { value: "scat", label: "Droppings", fullLabel: "Scat / Droppings", badgeClass: "badge-sign" },
@@ -492,6 +493,17 @@ window.WILDSPOT_DATA = (() => {
 
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
+    {
+      id: "v52",
+      version: "v52",
+      date: "Dec 24, 2026",
+      title: "Wildlife Sound Recorder & AI Sound ID",
+      highlights: [
+        "Added a new Call / Sound animal sign condition — record bird songs, frog calls, owl hoots, insects, or mammals right from your microphone (or upload audio).",
+        "Added Sound / Call ID inside Smart AI ID powered by multimodal Gemini audio analysis, complete with call type, acoustic notes, and real online reference photos.",
+        "Audio recordings save privately to your account & accepted friends and play right on sighting cards and in the fullscreen viewer."
+      ]
+    },
     {
       id: "v51",
       version: "v51",
