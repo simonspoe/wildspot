@@ -2144,9 +2144,9 @@
               ${(() => {
                 if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
-                const vBadge = bd.variantBonus > 0
+                const vBadge = bd.variantBonus >= 150
                   ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus.toLocaleString()} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus.toLocaleString()}</span>`
-                  : "";
+                  : (bd.variantBonus > 0 ? `<span class="badge badge-sign" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "");
                 const pBadge = `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.32);background:rgba(245,158,11,0.09);font-size:0.65rem;">+${bd.total.toLocaleString()} pts</span>`;
                 return `${vBadge}${pBadge}`;
               })()}
@@ -2794,7 +2794,9 @@
       const isCountable = countsAsWildLiving(s);
       const isDomestic = isDomesticSighting(s);
       const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
-      const hasMutation = isCountable && bd && bd.variantBonus > 0;
+      // Only show the rainbow holographic ring + ✨ star for TRUE rare morphs/mutations (+150+ pts),
+      // not normal seasonal breeding plumage on ducks like Mallards & Northern Shovelers!
+      const hasMutation = isCountable && bd && bd.variantBonus >= 150;
       const rarityTier = String(s.rarity?.tier || "");
       const isHighRarity = isCountable && ["Mythic", "Very Rare", "Rare"].includes(rarityTier);
       const pinColor = isDomestic ? "#94a3b8" : (!isCountable ? "#f59e0b" : cm.color);
@@ -6564,7 +6566,7 @@
             </div>
             ${(() => {
               const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
-              const hasVar = bd && bd.variantBonus > 0;
+              const hasVar = bd && bd.variantBonus >= 150;
               const countable = countsAsWildLiving(s);
               const dom = isDomesticSighting(s);
               const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
