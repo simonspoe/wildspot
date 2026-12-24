@@ -350,6 +350,9 @@ window.WILDSPOT_AI = (() => {
       ? healthRaw.whatItNeeds.map((w) => String(w).trim()).filter(Boolean).slice(0, 8)
       : [];
 
+    const legalityRaw = parsed?.legalityAndPermits && typeof parsed.legalityAndPermits === "object" ? parsed.legalityAndPermits : null;
+    const pestRaw = parsed?.pestStatus && typeof parsed.pestStatus === "object" ? parsed.pestStatus : null;
+
     return {
       subjectSummary: String(parsed?.subjectSummary || "").trim(),
       traits: {
@@ -370,6 +373,14 @@ window.WILDSPOT_AI = (() => {
         whatItNeeds,
         safetyNote: String(healthRaw.safetyNote || "Photo-based assessment is informational only and cannot replace a veterinarian or licensed wildlife rehabilitator.").trim()
       },
+      pestStatus: pestRaw ? {
+        label: String(pestRaw.label || "Not a Pest").trim(),
+        summary: String(pestRaw.summary || "").trim()
+      } : null,
+      legalityAndPermits: legalityRaw ? {
+        status: String(legalityRaw.status || "Check Local Laws").trim(),
+        permitsSummary: String(legalityRaw.permitsSummary || "").trim()
+      } : null,
       confusingLookAlikes: String(parsed?.confusingLookAlikes || "").trim(),
       candidates
     };
@@ -425,6 +436,14 @@ window.WILDSPOT_AI = (() => {
     ],
     "whatItNeeds": ["Safe practical action or habitat/care need 1", "Action 2"],
     "safetyNote": "Short reminder that photo checks cannot replace a vet or licensed wildlife rehabilitator."
+  },
+  "pestStatus": {
+    "label": "Not a Pest | Beneficial Predator | Occasional Nuisance | Common Pest | Invasive / Ecological Pest | Agricultural Pest",
+    "summary": "Brief note on whether it is commonly considered a pest or beneficial."
+  },
+  "legalityAndPermits": {
+    "status": "Protected — Illegal to Keep | Permit Required | Legal (Check Local Laws) | Restricted / Invasive | Domestic — Generally Legal",
+    "permitsSummary": "Brief note on key laws/permits (e.g., MBTA, ESA, state FWC permit, fishing license, or none)."
   },
   "confusingLookAlikes": "Brief tip explaining what subtle detail separates the top 2-3 candidates.",
   "candidates": [
@@ -536,6 +555,7 @@ window.WILDSPOT_AI = (() => {
       taxSummary ? `Known taxonomy: ${taxSummary}` : "",
       location ? `User observed near: ${location}` : "",
       "Cover all well-established scientific facts AND clearly label scientific theories, hypotheses, evolutionary debates, and open mysteries.",
+      "Also thoroughly cover: (1) whether this species is commonly considered a pest or beneficial, (2) legality of keeping/collecting it and what federal/state/local permits are required (tailor to the user's location if given, e.g. Florida/FWC rules), and (3) captive care requirements (enclosure, temperature/lighting/humidity, diet, enrichment, common mistakes — if illegal or unethical to keep as a pet, clearly state that and frame the care notes strictly as licensed rehab/sanctuary/educational reference).",
       "Do NOT invent fake citations or pretend unproven hypotheses are established fact.",
       "Return ONLY valid JSON matching this exact schema:",
       `{
@@ -550,6 +570,31 @@ window.WILDSPOT_AI = (() => {
     { "label": "Diet Type", "value": "..." },
     { "label": "Global Range", "value": "..." }
   ],
+  "pestStatus": {
+    "category": "not_pest | beneficial | occasional | common_pest | invasive_pest | agricultural",
+    "label": "Beneficial Predator | Not a Pest | Occasional Nuisance | Common Pest | Invasive / Ecological Pest | Agricultural Pest",
+    "reason": "Why it is or is not commonly considered a pest (include ecological value).",
+    "safeControl": "Humane, legal deterrence/exclusion tips if it can be a nuisance (mention legal protection if illegal to harm)."
+  },
+  "legalityAndPermits": {
+    "status": "Protected — Illegal to Keep | Permit Required | Legal (Check Local Laws) | Restricted / Invasive — Prohibited | Domestic — Generally Legal",
+    "canKeepAsPet": false,
+    "summary": "Clear plain-English summary of whether a private citizen can legally keep, catch, or collect this species (or its feathers/shells/nests/eggs).",
+    "federalLaws": "e.g., Migratory Bird Treaty Act (MBTA), Endangered Species Act (ESA), Lacey Act, or None",
+    "stateAndLocalNotes": "State/local rules (especially tailored to user's sighting region, e.g., Florida / FWC).",
+    "permitsNeeded": ["Permit or license 1", "Permit or license 2"],
+    "disclaimer": "Wildlife laws vary by state, county, and country — always verify current regulations with your state wildlife agency (e.g., FWC) or USFWS before keeping or moving any wild animal."
+  },
+  "captiveCare": {
+    "recommended": false,
+    "difficulty": "Beginner | Intermediate | Advanced | Expert / Rehab Only | Illegal / Not Recommended",
+    "enclosure": "Appropriate enclosure size, layout, hides, perches, water, substrate (or licensed facility standard if protected).",
+    "temperatureAndLighting": "Day/night temp ranges, basking spot, UVB/light cycle, humidity.",
+    "dietAndFeeding": "Specific foods, feeding schedule, calcium/vitamin supplements, fresh water needs.",
+    "enrichmentAndSocial": "Solitary vs social housing, mental stimulation, handling sensitivity.",
+    "commonMistakes": ["Critical mistake to avoid 1", "Mistake 2", "Mistake 3"],
+    "ethicalNote": "Clear note if keeping it as a pet is illegal, harmful, or requires a licensed rehabber/sanctuary."
+  },
   "sections": [
     { "heading": "Overview & Evolutionary Story", "content": "Detailed multi-sentence narrative.", "bullets": ["Key fact 1", "Key fact 2"] },
     { "heading": "Identification, Breeds, Subspecies & Morphs", "content": "...", "bullets": ["..."] },
@@ -603,6 +648,9 @@ window.WILDSPOT_AI = (() => {
       scientificName: String(parsed?.scientificName || scientificName).trim(),
       tagline: String(parsed?.tagline || "").trim(),
       quickFacts: Array.isArray(parsed?.quickFacts) ? parsed.quickFacts : [],
+      pestStatus: parsed?.pestStatus && typeof parsed.pestStatus === "object" ? parsed.pestStatus : null,
+      legalityAndPermits: parsed?.legalityAndPermits && typeof parsed.legalityAndPermits === "object" ? parsed.legalityAndPermits : null,
+      captiveCare: parsed?.captiveCare && typeof parsed.captiveCare === "object" ? parsed.captiveCare : null,
       sections: Array.isArray(parsed?.sections) ? parsed.sections : [],
       theoriesAndMysteries: Array.isArray(parsed?.theoriesAndMysteries) ? parsed.theoriesAndMysteries : [],
       surprisingFacts: Array.isArray(parsed?.surprisingFacts) ? parsed.surprisingFacts : [],
