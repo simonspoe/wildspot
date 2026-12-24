@@ -574,6 +574,42 @@
           <div class="friends-card-body" id="friendNotifsContainer"></div>
         </div>
 
+        <!-- Friends-Only Chat -->
+        <div class="panel friends-card friends-span-2" id="friendsChatPanel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 class="panel-title">Friends-Only Chat</h2>
+              <span class="mono-pill hidden" id="chatUnreadTotalPill" style="background:rgba(56,189,248,0.2);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">0</span>
+              <span class="map-free-note" style="color:var(--emerald);">Live &amp; RLS Protected</span>
+            </div>
+            <button type="button" id="refreshChatBtn" class="btn-ghost btn-sm">Refresh Chat</button>
+          </div>
+          <div class="friends-chat-layout">
+            <aside class="chat-friends-sidebar" id="chatFriendsList" aria-label="Chat conversations"></aside>
+            <div class="chat-thread-col">
+              <div class="chat-thread-header" id="chatThreadHeader">
+                <span style="color:var(--text-muted);font-size:0.84rem;">Select an accepted friend to start chatting.</span>
+              </div>
+              <div class="chat-messages-area" id="chatMessagesArea" role="log" aria-live="polite" aria-label="Chat messages">
+                <div class="empty-state" style="padding:2rem 1rem;">Only accepted friends can message each other here. Pick a friend on the left to open your conversation!</div>
+              </div>
+              <form id="chatComposerForm" class="chat-composer-form" novalidate>
+                <input
+                  type="text"
+                  id="chatMessageInput"
+                  class="toolbar-input"
+                  style="flex:1;min-width:0;"
+                  maxlength="2000"
+                  placeholder="Write a message to your friend..."
+                  autocomplete="off"
+                  disabled
+                />
+                <button type="submit" id="chatSendBtn" class="btn-primary btn-sm" disabled>Send</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
         <!-- Wildlife Challenges -->
         <div class="panel friends-card friends-span-2">
           <div class="panel-header">
