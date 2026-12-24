@@ -1643,10 +1643,16 @@
     );
   }
 
-  // ---------- Taxonomic Completion & First-Discovery Badges ----------
+  function isAliveSighting(s) {
+    return String(s?.condition || "alive").toLowerCase() === "alive";
+  }
+
+  // ---------- Taxonomic Completion & 100% Group Badges ----------
   function computeCompletionEntries() {
-    // Only Wild Native sightings count toward taxonomic completion %
-    const eligible = state.sightings.filter((s) => s.origin === "wild" && s.status === "native");
+    // ONLY living Wild Native sightings count toward taxonomic completion %
+    const eligible = state.sightings.filter(
+      (s) => isAliveSighting(s) && s.origin === "wild" && s.status === "native"
+    );
     const buckets = new Map(); // key = `${rank}::${value}`
 
     eligible.forEach((s) => {
@@ -1719,23 +1725,26 @@
 
   // ---------- Rendering: KPIs, Sidebar, Feed, Trophy Case ----------
   function renderKPIs(badges) {
-    const uniqueSpecies = new Set(
-      state.sightings.map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
+    const livingSightings = state.sightings.filter(isAliveSighting);
+    const signSightings = state.sightings.filter((s) => !isAliveSighting(s));
+
+    const uniqueLivingSpecies = new Set(
+      livingSightings.map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
     );
     const wildNativeSpecies = new Set(
-      state.sightings
+      livingSightings
         .filter((s) => s.origin === "wild" && s.status === "native")
         .map((s) => (s.scientificName || s.commonName).trim().toLowerCase())
     );
     const groups = new Set(
-      state.sightings.map((s) => s.group || s.taxClass).filter(Boolean)
+      livingSightings.map((s) => s.group || s.taxClass).filter(Boolean)
     );
     const notable = state.sightings.filter((s) =>
       ["CR", "EN", "VU", "NT", "INV"].includes(s.conservation)
     ).length;
 
-    $("kpiTotalSightings").textContent = String(state.sightings.length);
-    $("kpiUniqueSpecies").textContent = `${uniqueSpecies.size} unique species logged`;
+    $("kpiTotalSightings").textContent = String(livingSightings.length);
+    $("kpiUniqueSpecies").textContent = `${uniqueLivingSpecies.size} living species • ${signSightings.length} sign${signSightings.length === 1 ? "" : "s"}`;
     $("kpiWildNative").textContent = String(wildNativeSpecies.size);
     $("kpiGroupsCount").textContent = `Across ${groups.size} taxonomic groups`;
     $("kpiBadges").textContent = String(badges.length);
@@ -1750,7 +1759,7 @@
     const filtered = tab === "all" ? entries : entries.filter((e) => e.rankKey === tab);
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="empty-state"><h4>No wild native taxa yet</h4>Log a Wild Native sighting to track completion % here.</div>`;
+      listEl.innerHTML = `<div class="empty-state"><h4>No living wild native taxa yet</h4>Log a living Wild Native sighting to track completion % here (signs, shells &amp; fossils don't count).</div>`;
       return;
     }
 
@@ -1794,9 +1803,146 @@
     });
   }
 
+  function buildSightingTableHtml(items) {
+    const rowsHtml = items.map((s) => {
+      const cm = getConservationMeta(s.conservation);
+      const cond = getConditionMeta(s.condition);
+      const icon = getGroupIcon(s.group, s.taxClass);
+      const hasPhoto = Boolean(s.photo);
+      const statusBadge = `badge-${s.status}`;
+      return `
+        <tr>
+          <td>
+            <div class="table-species-cell">
+              <img
+                class="table-thumb ${hasPhoto ? "" : "no-zoom"}"
+                src="${escapeHtml(hasPhoto ? s.photo : icon)}"
+                alt="${escapeHtml(s.commonName)}"
+                ${hasPhoto ? `data-lightbox-id="${escapeHtml(s.id)}"` : ""}
+              />
+              <div>
+                <div style="font-weight:600;">${escapeHtml(s.commonName)}</div>
+                <div class="table-sci">${escapeHtml(s.scientificName || "—")}</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
+          <td>${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`}</td>
+          <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
+          <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
+          <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
+          <td style="white-space:nowrap;font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);">${escapeHtml(formatDisplayDate(s.datetime))}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
+            <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    return `
+      <div class="table-wrap">
+        <table class="sightings-table">
+          <thead>
+            <tr>
+              <th>Species</th>
+              <th>Rank</th>
+              <th>Rarity</th>
+              <th>Condition</th>
+              <th>Status</th>
+              <th>Location</th>
+              <th>Date</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function buildSightingCardsHtml(items, isSignSection = false) {
+    const cardsHtml = items.map((s) => {
+      const cm = getConservationMeta(s.conservation);
+      const cond = getConditionMeta(s.condition);
+      const icon = getGroupIcon(s.group, s.taxClass);
+      const hasPhoto = Boolean(s.photo);
+      const taxTrail = [s.taxClass, s.order, s.family, s.genus].filter(Boolean).join(" › ");
+
+      const mediaHtml = hasPhoto
+        ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.commonName)}" data-lightbox-id="${escapeHtml(s.id)}" />`
+        : `<div class="card-media-placeholder"><img src="${escapeHtml(icon)}" alt="" /><span style="font-family:var(--font-mono);font-size:0.68rem;">${escapeHtml(s.group || s.taxClass || "Wildlife")}</span></div>`;
+
+      return `
+        <article class="sighting-card ${isSignSection ? "sign-card" : ""}">
+          <div class="card-media">
+            ${mediaHtml}
+            <div class="card-media-overlay">
+              <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
+              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="card-title-row">
+              <div>
+                <h3 class="card-common">${escapeHtml(s.commonName)}</h3>
+                <div class="card-sci">${escapeHtml(s.scientificName || "Scientific name unspecified")}</div>
+              </div>
+            </div>
+
+            <div class="card-badges">
+              ${isSignSection ? `<span class="badge badge-remains">Sign Only</span>` : ""}
+              ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
+              <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
+              <span class="badge badge-domestic">${escapeHtml(s.origin)}</span>
+              ${s.group ? `<span class="badge badge-dd">${escapeHtml(s.group)}</span>` : ""}
+            </div>
+
+            ${taxTrail ? `<div class="card-taxonomy">${escapeHtml(taxTrail)}</div>` : ""}
+
+            <div class="card-meta-list">
+              <div class="card-meta-item" title="${escapeHtml(s.location)}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>${escapeHtml(s.location)}</span>
+                ${hasValidCoords(s.lat, s.lng) ? `<span class="badge badge-alive" style="margin-left:auto;font-size:0.6rem;padding:1px 5px;" title="${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}">GPS</span>` : ""}
+              </div>
+              <div class="card-meta-item">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+                <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
+              </div>
+            </div>
+
+            ${s.notes ? `<div class="card-notes">${escapeHtml(s.notes)}</div>` : ""}
+
+            <div class="card-footer">
+              <span class="mono-inline" style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(cm.label)}</span>
+              <div class="card-actions-right">
+                <button type="button" class="card-action-btn" data-range-card-id="${escapeHtml(s.id)}" title="Show range map &amp; seasonal migration path">Range</button>
+                <button type="button" class="card-action-btn" data-encyc-card-id="${escapeHtml(s.id)}" title="Open full species encyclopedia">Info</button>
+                ${hasPhoto ? `<button type="button" class="card-action-btn" data-ai-card-id="${escapeHtml(s.id)}" title="Smart AI Identify this photo">AI ID</button>` : ""}
+                <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
+                <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    return `<div class="sightings-grid">${cardsHtml}</div>`;
+  }
+
+  let activeFeedSection = "all"; // "all" | "living" | "signs"
+
   function renderFeed(filtered) {
     const container = $("sightingsFeedContainer");
+    const livingItems = filtered.filter(isAliveSighting);
+    const signItems = filtered.filter((s) => !isAliveSighting(s));
+
     $("feedCountBadge").textContent = String(filtered.length);
+    if ($("feedTabAllCount")) $("feedTabAllCount").textContent = String(filtered.length);
+    if ($("feedTabLivingCount")) $("feedTabLivingCount").textContent = String(livingItems.length);
+    if ($("feedTabSignsCount")) $("feedTabSignsCount").textContent = String(signItems.length);
     $("clearFiltersBtn").classList.toggle("hidden", !hasActiveFilters());
 
     const chip = $("activeTaxonChip");
@@ -1808,7 +1954,54 @@
       chip.classList.add("hidden");
     }
 
-    if (!filtered.length) {
+    const renderGroup = (items, isSignSection) =>
+      state.viewMode === "table"
+        ? buildSightingTableHtml(items)
+        : buildSightingCardsHtml(items, isSignSection);
+
+    const sectionsHtml = [];
+
+    if (activeFeedSection === "all" || activeFeedSection === "living") {
+      if (livingItems.length) {
+        sectionsHtml.push(`
+          <div class="feed-subsection">
+            <div class="feed-subsection-header">
+              <h3 class="feed-subsection-title">
+                <span class="sec-dot sec-dot-living"></span>
+                <span>Living Animals &amp; Organisms</span>
+                <span class="mono-pill">${livingItems.length}</span>
+              </h3>
+              <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--emerald);">Counted toward Life List &amp; 100% Badges</span>
+            </div>
+            ${renderGroup(livingItems, false)}
+          </div>
+        `);
+      } else if (activeFeedSection === "living") {
+        sectionsHtml.push(`<div class="empty-state"><h4>No living sightings match</h4>Try clearing your filters or switch to Animal Signs &amp; Remains.</div>`);
+      }
+    }
+
+    if (activeFeedSection === "all" || activeFeedSection === "signs") {
+      if (signItems.length) {
+        sectionsHtml.push(`
+          <div class="feed-subsection">
+            <div class="feed-subsection-header">
+              <h3 class="feed-subsection-title">
+                <span class="sec-dot sec-dot-sign"></span>
+                <span>Animal Signs, Shells, Fossils &amp; Remains</span>
+                <span class="mono-pill">${signItems.length}</span>
+              </h3>
+              <span class="feed-subsection-note">Not counted as living animals or toward badges</span>
+            </div>
+            ${renderGroup(signItems, true)}
+          </div>
+        `);
+      } else if (activeFeedSection === "signs") {
+        sectionsHtml.push(`<div class="empty-state"><h4>No animal signs, shells, fossils, or remains logged</h4>Log tracks, shed skin, shells, eggs, nests, fossils, feathers, or scat to see them tracked separately here.</div>`);
+      }
+    }
+
+    if (!sectionsHtml.length) {
       container.innerHTML = `
         <div class="empty-state">
           <h4>No matching sightings</h4>
@@ -1818,131 +2011,7 @@
       return;
     }
 
-    if (state.viewMode === "table") {
-      const rowsHtml = filtered.map((s) => {
-        const cm = getConservationMeta(s.conservation);
-        const cond = getConditionMeta(s.condition);
-        const icon = getGroupIcon(s.group, s.taxClass);
-        const hasPhoto = Boolean(s.photo);
-        const statusBadge = `badge-${s.status}`;
-        return `
-          <tr>
-            <td>
-              <div class="table-species-cell">
-                <img
-                  class="table-thumb ${hasPhoto ? "" : "no-zoom"}"
-                  src="${escapeHtml(hasPhoto ? s.photo : icon)}"
-                  alt="${escapeHtml(s.commonName)}"
-                  ${hasPhoto ? `data-lightbox-id="${escapeHtml(s.id)}"` : ""}
-                />
-                <div>
-                  <div style="font-weight:600;">${escapeHtml(s.commonName)}</div>
-                  <div class="table-sci">${escapeHtml(s.scientificName || "—")}</div>
-                </div>
-              </div>
-            </td>
-            <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
-            <td>${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`}</td>
-            <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
-            <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
-            <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
-            <td style="white-space:nowrap;font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);">${escapeHtml(formatDisplayDate(s.datetime))}</td>
-            <td style="text-align:right;white-space:nowrap;">
-              <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
-              <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
-            </td>
-          </tr>
-        `;
-      }).join("");
-
-      container.innerHTML = `
-        <div class="table-wrap">
-          <table class="sightings-table">
-            <thead>
-              <tr>
-                <th>Species</th>
-                <th>Rank</th>
-                <th>Rarity</th>
-                <th>Condition</th>
-                <th>Status</th>
-                <th>Location</th>
-                <th>Date</th>
-                <th style="text-align:right;">Actions</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      `;
-    } else {
-      const cardsHtml = filtered.map((s) => {
-        const cm = getConservationMeta(s.conservation);
-        const cond = getConditionMeta(s.condition);
-        const icon = getGroupIcon(s.group, s.taxClass);
-        const hasPhoto = Boolean(s.photo);
-        const taxTrail = [s.taxClass, s.order, s.family, s.genus].filter(Boolean).join(" › ");
-
-        const mediaHtml = hasPhoto
-          ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.commonName)}" data-lightbox-id="${escapeHtml(s.id)}" />`
-          : `<div class="card-media-placeholder"><img src="${escapeHtml(icon)}" alt="" /><span style="font-family:var(--font-mono);font-size:0.68rem;">${escapeHtml(s.group || s.taxClass || "Wildlife")}</span></div>`;
-
-        return `
-          <article class="sighting-card">
-            <div class="card-media">
-              ${mediaHtml}
-              <div class="card-media-overlay">
-                <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
-                <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
-              </div>
-            </div>
-            <div class="card-body">
-              <div class="card-title-row">
-                <div>
-                  <h3 class="card-common">${escapeHtml(s.commonName)}</h3>
-                  <div class="card-sci">${escapeHtml(s.scientificName || "Scientific name unspecified")}</div>
-                </div>
-              </div>
-
-              <div class="card-badges">
-                ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
-                <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
-                <span class="badge badge-domestic">${escapeHtml(s.origin)}</span>
-                ${s.group ? `<span class="badge badge-dd">${escapeHtml(s.group)}</span>` : ""}
-              </div>
-
-              ${taxTrail ? `<div class="card-taxonomy">${escapeHtml(taxTrail)}</div>` : ""}
-
-              <div class="card-meta-list">
-                <div class="card-meta-item" title="${escapeHtml(s.location)}">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                  <span>${escapeHtml(s.location)}</span>
-                  ${hasValidCoords(s.lat, s.lng) ? `<span class="badge badge-alive" style="margin-left:auto;font-size:0.6rem;padding:1px 5px;" title="${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}">GPS</span>` : ""}
-                </div>
-                <div class="card-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
-                  <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
-                </div>
-              </div>
-
-              ${s.notes ? `<div class="card-notes">${escapeHtml(s.notes)}</div>` : ""}
-
-              <div class="card-footer">
-                <span class="mono-inline" style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(cm.label)}</span>
-                <div class="card-actions-right">
-                  <button type="button" class="card-action-btn" data-range-card-id="${escapeHtml(s.id)}" title="Show range map &amp; seasonal migration path">Range</button>
-                  <button type="button" class="card-action-btn" data-encyc-card-id="${escapeHtml(s.id)}" title="Open full species encyclopedia">Info</button>
-                  ${hasPhoto ? `<button type="button" class="card-action-btn" data-ai-card-id="${escapeHtml(s.id)}" title="Smart AI Identify this photo">AI ID</button>` : ""}
-                  <button type="button" class="card-action-btn" data-edit-id="${escapeHtml(s.id)}">Edit</button>
-                  <button type="button" class="card-action-btn danger" data-delete-id="${escapeHtml(s.id)}">Delete</button>
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join("");
-
-      container.innerHTML = `<div class="sightings-grid">${cardsHtml}</div>`;
-    }
+    container.innerHTML = sectionsHtml.join("");
 
     // Bind edit/delete/lightbox/AI/encyclopedia/rarity/range listeners
     container.querySelectorAll("[data-rarity-id]").forEach((el) => {
@@ -4186,6 +4255,16 @@
         tab.classList.add("active");
         state.trophyRankTab = tab.dataset.trophyRank;
         renderTrophyCase();
+      });
+    });
+
+    // Feed section tabs (All | Living Animals | Animal Signs & Remains)
+    $("feedSectionTabs")?.querySelectorAll("[data-feed-section]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        $("feedSectionTabs").querySelectorAll("[data-feed-section]").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeFeedSection = tab.dataset.feedSection;
+        renderFeed(getFilteredSightings());
       });
     });
 
