@@ -4179,6 +4179,11 @@
     $("openCreateChallengeBtn")?.addEventListener("click", openCreateChallengeModal);
     $("challengeTypeSelect")?.addEventListener("change", updateChallengeTargetInputUI);
     $("challengeForm")?.addEventListener("submit", handleCreateChallengeSubmit);
+    $("refreshChatBtn")?.addEventListener("click", () => {
+      if (friendsCache.activeChatFriendId) openFriendChat(friendsCache.activeChatFriendId, true);
+      else loadAndRenderFriendsTab(true);
+    });
+    $("chatComposerForm")?.addEventListener("submit", handleSendChatSubmit);
     $("encycSearchInput").addEventListener("input", renderEncyclopediaList);
     $("encycAnyBtn").addEventListener("click", openEncyclopediaBySearch);
     $("encycAnyInput").addEventListener("keydown", (e) => {
@@ -5023,6 +5028,7 @@
 
   async function handleSignOut() {
     if (!CLOUD) return;
+    if (FRIENDS) FRIENDS.unsubscribeChat();
     await CLOUD.signOut();
     updateAuthUI();
     showToast("Signed Out", "Signed out safely. Your local offline backup stays on this device.", "info");
@@ -5037,7 +5043,10 @@
     profileMap: {},
     friendSightings: [],
     notifications: [],
-    challenges: []
+    challenges: [],
+    activeChatFriendId: "",
+    chatMessages: [],
+    unreadChatByFriend: {}
   };
 
   function setFriendsStatus(msg, variant = "info") {
@@ -5088,10 +5097,20 @@
 
   function updateFriendsTabBadge() {
     const badge = $("friendsTabBadge");
+    const unreadMsgs = Object.values(friendsCache.unreadChatByFriend || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const chatPill = $("chatUnreadTotalPill");
+    if (chatPill) {
+      if (unreadMsgs > 0) {
+        chatPill.textContent = `${unreadMsgs} unread`;
+        chatPill.classList.remove("hidden");
+      } else {
+        chatPill.classList.add("hidden");
+      }
+    }
     if (!badge) return;
     const unread = (friendsCache.notifications || []).filter((n) => !n.is_read).length;
     const pendingIn = (friendsCache.incoming || []).length;
-    const total = unread + pendingIn;
+    const total = unread + pendingIn + unreadMsgs;
     if (total > 0) {
       badge.textContent = String(total);
       badge.classList.remove("hidden");
@@ -5147,6 +5166,7 @@
               </div>
             </div>
             <div style="display:flex;gap:0.35rem;">
+              <button type="button" class="btn-secondary btn-sm" data-chat-friend-id="${escapeHtml(f.otherId)}">Chat</button>
               <button type="button" class="card-action-btn" data-view-friend-id="${escapeHtml(f.otherId)}">View</button>
               <button type="button" class="card-action-btn danger" data-remove-friend="${escapeHtml(f.id)}">Remove</button>
             </div>
@@ -5204,6 +5224,12 @@
         } catch (err) {
           showToast("Error", err.message, "error");
         }
+      });
+    });
+    el.querySelectorAll("[data-chat-friend-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openFriendChat(btn.dataset.chatFriendId, false);
+        $("friendsChatPanel")?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     });
     el.querySelectorAll("[data-view-friend-id]").forEach((btn) => {
@@ -5374,6 +5400,201 @@
     }).join("")}</div>`;
   }
 
+  function formatChatTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    return sameDay
+      ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  function renderChatFriendsList() {
+    const listEl = $("chatFriendsList");
+    if (!listEl) return;
+    const friends = friendsCache.friends || [];
+    if (!friends.length) {
+      listEl.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted);padding:0.6rem;">No accepted friends yet. Add family or friends above to unlock private chat!</div>`;
+      return;
+    }
+
+    listEl.innerHTML = friends.map((f) => {
+      const name = f.profile?.display_name || f.profile?.username || "Friend";
+      const init = name.slice(0, 2).toUpperCase();
+      const active = friendsCache.activeChatFriendId === f.otherId;
+      const unread = friendsCache.unreadChatByFriend?.[f.otherId] || 0;
+      return `
+        <button type="button" class="chat-friend-btn ${active ? "active" : ""}" data-select-chat-friend="${escapeHtml(f.otherId)}">
+          <span class="chat-friend-btn-meta">
+            <span class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.7rem;">${escapeHtml(init)}</span>
+            <span style="min-width:0;">
+              <div class="chat-friend-btn-name">${escapeHtml(name)}</div>
+              <div class="encyc-item-sci" style="font-size:0.68rem;">@${escapeHtml(f.profile?.username || "")}</div>
+            </span>
+          </span>
+          ${unread > 0 ? `<span class="chat-unread-dot">${unread}</span>` : ""}
+        </button>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll("[data-select-chat-friend]").forEach((btn) => {
+      btn.addEventListener("click", () => openFriendChat(btn.dataset.selectChatFriend, false));
+    });
+  }
+
+  function renderChatThread() {
+    const header = $("chatThreadHeader");
+    const area = $("chatMessagesArea");
+    const input = $("chatMessageInput");
+    const sendBtn = $("chatSendBtn");
+    if (!header || !area || !input || !sendBtn) return;
+
+    const fid = friendsCache.activeChatFriendId;
+    const friend = (friendsCache.friends || []).find((f) => f.otherId === fid);
+    if (!friend) {
+      header.innerHTML = `<span style="color:var(--text-muted);font-size:0.84rem;">${friendsCache.friends.length ? "Select a friend on the left to start chatting." : "Add and accept a friend to start chatting."}</span>`;
+      area.innerHTML = `<div class="empty-state" style="padding:2rem 1rem;">Only accepted friends can message each other here. Conversations update live!</div>`;
+      input.disabled = true;
+      sendBtn.disabled = true;
+      return;
+    }
+
+    const name = friend.profile?.display_name || friend.profile?.username || "Friend";
+    const init = name.slice(0, 2).toUpperCase();
+    header.innerHTML = `
+      <div class="friend-row-meta">
+        <div class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.7rem;">${escapeHtml(init)}</div>
+        <div>
+          <div style="font-weight:700;font-size:0.88rem;color:#fff;">${escapeHtml(name)}</div>
+          <div class="encyc-item-sci">@${escapeHtml(friend.profile?.username || "")} &bull; Friends-only chat</div>
+        </div>
+      </div>
+    `;
+    input.disabled = false;
+    input.placeholder = `Message ${name}...`;
+    sendBtn.disabled = false;
+
+    const myId = CLOUD?.getCurrentUser()?.id;
+    const msgs = friendsCache.chatMessages || [];
+    if (!msgs.length) {
+      area.innerHTML = `<div class="empty-state" style="padding:2rem 1rem;">No messages yet with <strong>${escapeHtml(name)}</strong>. Say hello!</div>`;
+      return;
+    }
+
+    area.innerHTML = msgs.map((m) => {
+      const mine = m.sender_id === myId;
+      return `
+        <div class="chat-msg-row ${mine ? "mine" : "theirs"}" data-chat-msg-id="${escapeHtml(m.id)}">
+          <div class="chat-bubble">${escapeHtml(m.body)}</div>
+          <div class="chat-msg-meta">
+            <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-chat-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    area.scrollTop = area.scrollHeight;
+
+    area.querySelectorAll("[data-del-chat-msg]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const mid = btn.dataset.delChatMsg;
+          await FRIENDS.deleteChatMessage(mid);
+          friendsCache.chatMessages = friendsCache.chatMessages.filter((x) => x.id !== mid);
+          renderChatThread();
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+  }
+
+  async function openFriendChat(friendId, showToastMsg = false) {
+    if (!FRIENDS || !CLOUD?.getCurrentUser() || !friendId) return;
+    friendsCache.activeChatFriendId = friendId;
+    renderChatFriendsList();
+    renderChatThread();
+
+    try {
+      const msgs = await FRIENDS.fetchChatMessages(friendId);
+      if (friendsCache.activeChatFriendId !== friendId) return;
+      friendsCache.chatMessages = msgs;
+      if (friendsCache.unreadChatByFriend[friendId]) {
+        friendsCache.unreadChatByFriend[friendId] = 0;
+        FRIENDS.markChatRead(friendId).catch(() => {});
+        renderChatFriendsList();
+        updateFriendsTabBadge();
+      }
+      renderChatThread();
+      if (showToastMsg) showToast("Chat Updated", "Messages refreshed.", "success");
+    } catch (err) {
+      setFriendsStatus(`Could not load messages: ${err.message}`, "warn");
+    }
+  }
+
+  async function handleSendChatSubmit(e) {
+    e.preventDefault();
+    if (!FRIENDS || !friendsCache.activeChatFriendId) return;
+    const input = $("chatMessageInput");
+    const sendBtn = $("chatSendBtn");
+    const text = input.value.trim();
+    if (!text) return;
+
+    sendBtn.disabled = true;
+    input.disabled = true;
+    try {
+      const sent = await FRIENDS.sendChatMessage(friendsCache.activeChatFriendId, text);
+      input.value = "";
+      if (!friendsCache.chatMessages.some((m) => m.id === sent.id)) {
+        friendsCache.chatMessages.push(sent);
+      }
+      renderChatThread();
+    } catch (err) {
+      showToast("Message Failed", err.message || "Could not send message.", "error");
+    } finally {
+      sendBtn.disabled = false;
+      input.disabled = false;
+      input.focus();
+    }
+  }
+
+  function ensureChatRealtimeSubscription() {
+    if (!FRIENDS || !CLOUD?.getCurrentUser()) return;
+    FRIENDS.subscribeToIncomingMessages(
+      (msg) => {
+        const myId = CLOUD.getCurrentUser()?.id;
+        if (!myId) return;
+        const otherId = msg.sender_id === myId ? msg.recipient_id : msg.sender_id;
+
+        if (activePageTab === "friends" && friendsCache.activeChatFriendId === otherId) {
+          if (!friendsCache.chatMessages.some((m) => m.id === msg.id)) {
+            friendsCache.chatMessages.push(msg);
+            renderChatThread();
+          }
+          if (msg.recipient_id === myId && !msg.is_read) {
+            FRIENDS.markChatRead(otherId).catch(() => {});
+          }
+        } else if (msg.recipient_id === myId) {
+          friendsCache.unreadChatByFriend[msg.sender_id] = (friendsCache.unreadChatByFriend[msg.sender_id] || 0) + 1;
+          renderChatFriendsList();
+          updateFriendsTabBadge();
+          const senderProf = friendsCache.profileMap[msg.sender_id];
+          const senderName = senderProf?.display_name || senderProf?.username || "A friend";
+          const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+          showToast(`Message from ${senderName}`, preview, "info", { duration: 5500 });
+        }
+      },
+      (deletedId) => {
+        const before = friendsCache.chatMessages.length;
+        friendsCache.chatMessages = friendsCache.chatMessages.filter((m) => m.id !== deletedId);
+        if (friendsCache.chatMessages.length !== before) renderChatThread();
+      }
+    );
+  }
+
   async function loadAndRenderFriendsTab(showToastMsg = false) {
     if (!FRIENDS || !CLOUD) return;
     const signedIn = Boolean(CLOUD.getCurrentUser());
@@ -5381,7 +5602,7 @@
     $("friendsSignedInGrid")?.classList.toggle("hidden", !signedIn);
     if (!signedIn) return;
 
-    setFriendsStatus("Loading friends, notifications & challenges...", "info");
+    setFriendsStatus("Loading friends, chat, notifications & challenges...", "info");
 
     try {
       const results = await Promise.allSettled([
@@ -5389,10 +5610,11 @@
         FRIENDS.fetchFriendsOverview(),
         FRIENDS.fetchFriendsSightings(),
         FRIENDS.fetchNotifications(),
-        FRIENDS.fetchChallenges()
+        FRIENDS.fetchChallenges(),
+        FRIENDS.fetchUnreadChatCounts()
       ]);
 
-      const [profRes, ovRes, sigRes, notifRes, chalRes] = results;
+      const [profRes, ovRes, sigRes, notifRes, chalRes, unreadRes] = results;
       const errors = [];
 
       const myProfile = profRes.status === "fulfilled" ? profRes.value : friendsCache.myProfile;
@@ -5412,7 +5634,15 @@
       const challenges = chalRes.status === "fulfilled" ? chalRes.value : friendsCache.challenges;
       if (chalRes.status === "rejected") errors.push(`Challenges: ${chalRes.reason?.message || "error"}`);
 
+      const unreadChatByFriend = unreadRes.status === "fulfilled" ? unreadRes.value : friendsCache.unreadChatByFriend;
+
+      const acceptedIds = new Set((overview.friends || []).map((f) => f.otherId));
+      const nextActiveChat = acceptedIds.has(friendsCache.activeChatFriendId)
+        ? friendsCache.activeChatFriendId
+        : (overview.friends?.[0]?.otherId || "");
+
       friendsCache = {
+        ...friendsCache,
         myProfile,
         friends: overview.friends || [],
         incoming: overview.incoming || [],
@@ -5420,7 +5650,9 @@
         profileMap: overview.profileMap || {},
         friendSightings: friendSightings || [],
         notifications: notifications || [],
-        challenges: challenges || []
+        challenges: challenges || [],
+        activeChatFriendId: nextActiveChat,
+        unreadChatByFriend: unreadChatByFriend || {}
       };
 
       if (myProfile) {
@@ -5440,15 +5672,23 @@
 
       renderFriendsListPanel();
       renderFriendNotificationsPanel();
+      renderChatFriendsList();
       renderChallengesPanel();
       renderFriendsSightingsOnly();
       updateFriendsTabBadge();
+      ensureChatRealtimeSubscription();
+
+      if (nextActiveChat) {
+        openFriendChat(nextActiveChat, false);
+      } else {
+        renderChatThread();
+      }
 
       if (errors.length) {
         setFriendsStatus(`Some friends data failed to load: ${errors.join(" • ")}`, "warn");
       } else {
         setFriendsStatus("");
-        if (showToastMsg) showToast("Refreshed", "Friends, notifications & challenges updated.", "success");
+        if (showToastMsg) showToast("Refreshed", "Friends, chat, notifications & challenges updated.", "success");
       }
     } catch (err) {
       setFriendsStatus(`Could not load friends data: ${err.message}`, "warn");
@@ -5575,11 +5815,14 @@
           FRIENDS.ensureMyProfile().then(() => {
             if (activePageTab === "friends") loadAndRenderFriendsTab(false);
             else {
-              Promise.all([FRIENDS.fetchNotifications(), FRIENDS.fetchFriendsOverview()])
-                .then(([notifs, ov]) => {
+              Promise.all([FRIENDS.fetchNotifications(), FRIENDS.fetchFriendsOverview(), FRIENDS.fetchUnreadChatCounts()])
+                .then(([notifs, ov, unreadChat]) => {
                   friendsCache.notifications = notifs;
                   friendsCache.incoming = ov.incoming;
+                  friendsCache.profileMap = ov.profileMap || {};
+                  friendsCache.unreadChatByFriend = unreadChat || {};
                   updateFriendsTabBadge();
+                  ensureChatRealtimeSubscription();
                 }).catch(() => {});
             }
           }).catch(() => {});
@@ -5593,7 +5836,12 @@
           setTimeout(() => $("newPasswordInput")?.focus(), 80);
         } else if (event === "SIGNED_IN" && session?.user) {
           syncCloudProfile("merge", true);
-          if (FRIENDS) FRIENDS.ensureMyProfile().then(() => { if (activePageTab === "friends") loadAndRenderFriendsTab(false); }).catch(() => {});
+          if (FRIENDS) {
+            FRIENDS.ensureMyProfile().then(() => {
+              if (activePageTab === "friends") loadAndRenderFriendsTab(false);
+              else ensureChatRealtimeSubscription();
+            }).catch(() => {});
+          }
         }
       });
     } catch {
