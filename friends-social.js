@@ -487,17 +487,56 @@ window.WILDSPOT_FRIENDS = (() => {
       if (!friends.length) return;
 
       const who = myProf?.display_name || myProf?.username || "A friend";
+      const bd = getSightingPointsBreakdown(sighting);
+      const details = [sighting.location || "Unknown location"];
+      if (sighting.rarity?.tier) details.push(`${sighting.rarity.tier} (${sighting.rarity.score})`);
+      if (bd.variantBonus > 0) details.push(`✨ ${bd.variant.label.split("(")[0].trim()} (+${bd.variantBonus})`);
+      if (bd.total > 0) details.push(`+${bd.total.toLocaleString()} pts`);
+
       const rows = friends.map((f) => ({
         recipient_id: f.otherId,
         sender_id: user.id,
         type: "sighting",
         title: `${who} spotted ${sighting.commonName}!`,
-        body: `${sighting.location || "Unknown location"}${sighting.rarity ? ` • ${sighting.rarity.tier} (${sighting.rarity.score})` : ""}`,
+        body: details.join(" • "),
         payload: {
           sightingId: sighting.id,
           commonName: sighting.commonName,
           scientificName: sighting.scientificName || "",
-          location: sighting.location || ""
+          location: sighting.location || "",
+          points: bd.total
+        }
+      }));
+
+      await client.from("friend_notifications").insert(rows);
+    } catch {
+      // non-fatal background notify
+    }
+  }
+
+  async function notifyFriendsOfBadge(badge) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !badge) return;
+    try {
+      const [{ friends }, myProf] = await Promise.all([
+        fetchFriendsOverview(),
+        ensureMyProfile()
+      ]);
+      if (!friends.length) return;
+
+      const who = myProf?.display_name || myProf?.username || "A friend";
+      const rows = friends.map((f) => ({
+        recipient_id: f.otherId,
+        sender_id: user.id,
+        type: "badge",
+        title: `🏆 ${who} earned a badge: ${badge.name}!`,
+        body: `${badge.rankLabel || "Group Master"} — ${badge.detail || "100% taxonomic group completed!"}`,
+        payload: {
+          rankKey: badge.rankKey || "",
+          rankLabel: badge.rankLabel || "",
+          name: badge.name || "",
+          detail: badge.detail || ""
         }
       }));
 
@@ -787,12 +826,44 @@ window.WILDSPOT_FRIENDS = (() => {
     return chatChannel;
   }
 
+  let notifChannel = null;
+
+  function subscribeToNotifications(onInsert) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || typeof client.channel !== "function") return null;
+
+    if (notifChannel) {
+      try { client.removeChannel(notifChannel); } catch {}
+      notifChannel = null;
+    }
+
+    notifChannel = client
+      .channel(`wildspot-notifs-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "friend_notifications" },
+        (payload) => {
+          const row = payload?.new;
+          if (!row || row.recipient_id !== user.id) return;
+          if (typeof onInsert === "function") onInsert(row);
+        }
+      )
+      .subscribe();
+
+    return notifChannel;
+  }
+
   function unsubscribeChat() {
     const client = getActiveClient();
     if (chatChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(chatChannel); } catch {}
     }
+    if (notifChannel && client && typeof client.removeChannel === "function") {
+      try { client.removeChannel(notifChannel); } catch {}
+    }
     chatChannel = null;
+    notifChannel = null;
   }
 
   return {
@@ -816,6 +887,7 @@ window.WILDSPOT_FRIENDS = (() => {
     fetchNotifications,
     markAllNotificationsRead,
     notifyFriendsOfSighting,
+    notifyFriendsOfBadge,
     fetchChallenges,
     createChallenge,
     joinChallenge,
@@ -827,6 +899,7 @@ window.WILDSPOT_FRIENDS = (() => {
     markChatRead,
     deleteChatMessage,
     subscribeToIncomingMessages,
+    subscribeToNotifications,
     unsubscribeChat
   };
 })();
