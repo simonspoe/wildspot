@@ -1788,6 +1788,33 @@ button, input, select, textarea {
   background: rgba(245, 158, 11, 0.16);
 }
 
+/* Friends Chat Mode Switcher (1-on-1 Direct vs All-Friends Chat Pool) */
+.chat-mode-tabs {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0 1.1rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.friends-chat-layout.is-pool-mode {
+  grid-template-columns: 1fr;
+}
+
+.friends-chat-layout.is-pool-mode .chat-friends-sidebar {
+  display: none;
+}
+
+.chat-pool-sender {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin-bottom: 0.18rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 /* ==========================================================================
    Collective Sightings Dex
    ========================================================================== */
