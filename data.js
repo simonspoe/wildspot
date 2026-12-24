@@ -82,6 +82,21 @@ window.WILDSPOT_DATA = (() => {
   }
 
   // No default preloaded sightings — every new user/friend starts with a clean empty life list.
+  const VARIANT_MUTATION_OPTIONS = [
+    { key: "standard", label: "Standard / Wild-Type", bonus: 0, tier: "Standard", badgeClass: "badge-lc" },
+    { key: "seasonal_plumage", label: "Seasonal / Breeding Phase", bonus: 25, tier: "Seasonal", badgeClass: "badge-sign" },
+    { key: "color_morph_common", label: "Color Morph (Common Variant)", bonus: 60, tier: "Morph", badgeClass: "badge-sign" },
+    { key: "dark_light_morph", label: "Rare Dark / Light / Rufous Morph", bonus: 150, tier: "Rare Morph", badgeClass: "badge-nt" },
+    { key: "piebald", label: "Piebald / Partial Leucistic", bonus: 350, tier: "Very Rare", badgeClass: "badge-inv" },
+    { key: "melanistic", label: "Melanistic (All-Black / Dark)", bonus: 500, tier: "Very Rare", badgeClass: "badge-inv" },
+    { key: "erythristic", label: "Erythristic / Xanthic / Golden", bonus: 650, tier: "Mythic", badgeClass: "badge-vu" },
+    { key: "axanthic", label: "Axanthic / Blue-Phase Mutation", bonus: 750, tier: "Mythic", badgeClass: "badge-en" },
+    { key: "leucistic", label: "Leucistic (Full White, Dark Eyes)", bonus: 800, tier: "Mythic", badgeClass: "badge-en" },
+    { key: "albino", label: "True Albino (Amelanistic)", bonus: 1000, tier: "Legendary", badgeClass: "badge-cr" },
+    { key: "calico_chimaera", label: "Chimera / Genetic Mosaic", bonus: 1200, tier: "Legendary", badgeClass: "badge-cr" },
+    { key: "gynandromorph", label: "Bilateral Gynandromorph", bonus: 1500, tier: "Ultra-Mythic", badgeClass: "badge-cr" }
+  ];
+
   const PRELOADED_SIGHTINGS = [];
 
   // Fast Local Quick-Search DB (11 required Florida Panhandle species)
@@ -471,6 +486,7 @@ window.WILDSPOT_DATA = (() => {
     DEFAULT_LOCATION,
     CONSERVATION_META,
     CONDITION_OPTIONS,
+    VARIANT_MUTATION_OPTIONS,
     TAXON_RANKS,
     PRELOADED_SIGHTINGS,
     LOCAL_SPECIES_DB,
