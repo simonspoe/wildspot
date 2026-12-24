@@ -351,22 +351,157 @@
       // ignore
     }
 
-    // Ensure initial merged state is persisted once without altering pill label
+    // Ensure initial merged state is migrated safely without bloating localStorage
+    writeSlimLocalBackup(state.sightings);
+  }
+
+  // ---------- High-Capacity IndexedDB Storage (eliminates 5MB localStorage limit) ----------
+  const IDB_NAME = "wildspot_idb_v1";
+  const IDB_STORE = "kv";
+  const IDB_SIGHTINGS_KEY = "sightings";
+  let idbPromise = null;
+  let idbAvailable = false;
+
+  function openWildSpotIdb() {
+    if (idbPromise) return idbPromise;
+    if (typeof indexedDB === "undefined") {
+      idbAvailable = false;
+      return Promise.resolve(null);
+    }
+    idbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => {
+          idbAvailable = true;
+          resolve(req.result);
+        };
+        req.onerror = () => {
+          idbAvailable = false;
+          resolve(null);
+        };
+      } catch {
+        idbAvailable = false;
+        resolve(null);
+      }
+    });
+    return idbPromise;
+  }
+
+  async function idbSaveSightings(list) {
+    const db = await openWildSpotIdb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(list, IDB_SIGHTINGS_KEY);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function idbLoadSightings() {
+    const db = await openWildSpotIdb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(IDB_SIGHTINGS_KEY);
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  function writeSlimLocalBackup(list) {
+    // Only keep full JSON in localStorage if comfortably under ~1.8 MB; otherwise store metadata-only
+    // so photos NEVER trigger QuotaExceededError and auth/cache keys always have room.
     try {
-      localStorage.setItem(STORAGE_KEYS.sightings, JSON.stringify(state.sightings));
+      const full = JSON.stringify(list);
+      if (full.length <= 1800000) {
+        localStorage.setItem(STORAGE_KEYS.sightings, full);
+        return "full";
+      }
     } catch {
-      // ignore storage errors on initial load
+      // fall through to slim metadata backup
+    }
+    try {
+      const slim = list.map((s) => ({ ...s, photo: "" }));
+      localStorage.setItem(STORAGE_KEYS.sightings, JSON.stringify(slim));
+      return "slim";
+    } catch {
+      // If localStorage is still tight, remove old sightings copy so IndexedDB carries the full dataset
+      try { localStorage.removeItem(STORAGE_KEYS.sightings); } catch {}
+      return "idb-only";
     }
   }
 
-  function saveSightings(showSavedIndicator = true) {
+  function estimateTotalLocalStorageBytes() {
+    let total = 0;
     try {
-      localStorage.setItem(STORAGE_KEYS.sightings, JSON.stringify(state.sightings));
-      if (showSavedIndicator) flashBackupSaved();
-      return true;
-    } catch (err) {
-      showToast("Storage Limit Reached", "Could not auto-save to localStorage. Try removing large photos or downloading a JSON backup.", "error", { duration: 6500 });
-      return false;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        const v = localStorage.getItem(k) || "";
+        total += k.length + v.length;
+      }
+    } catch {}
+    return total;
+  }
+
+  function estimateSightingsPhotoBytes(list) {
+    return (list || []).reduce((sum, s) => sum + (typeof s.photo === "string" ? s.photo.length : 0), 0);
+  }
+
+  function saveSightings(showSavedIndicator = true) {
+    // 1. Always save full sightings + photos into high-capacity IndexedDB
+    const idbOkPromise = idbSaveSightings(state.sightings);
+
+    // 2. Keep a tiny safe fallback in localStorage (auto-strips photos past 1.8 MB so quota never hits!)
+    const mode = writeSlimLocalBackup(state.sightings);
+
+    if (showSavedIndicator) flashBackupSaved();
+
+    idbOkPromise.then((savedIdb) => {
+      if (!savedIdb && mode === "idb-only") {
+        showToast("Storage Limit Reached", "Browser blocked both IndexedDB and localStorage. Download a JSON backup or click Optimize Photos.", "error", { duration: 6500 });
+      }
+    });
+    return true;
+  }
+
+  async function hydrateSightingsFromIdb() {
+    const idbRows = await idbLoadSightings();
+    if (idbRows && idbRows.length) {
+      // Merge so photos stored in IndexedDB populate any slim localStorage rows without losing newer items
+      const byId = new Map();
+      state.sightings.forEach((s) => byId.set(s.id, s));
+      idbRows.forEach((raw) => {
+        const norm = normalizeSighting(raw);
+        if (!norm.id) return;
+        const existing = byId.get(norm.id);
+        if (!existing) {
+          byId.set(norm.id, norm);
+        } else if (!existing.photo && norm.photo) {
+          byId.set(norm.id, { ...existing, photo: norm.photo });
+        }
+      });
+      state.sightings = mergeWithPreloaded(Array.from(byId.values()));
+      writeSlimLocalBackup(state.sightings);
+      renderAll();
+    } else if (state.sightings.length) {
+      // First-time seamless migration: move existing localStorage sightings & photos into IndexedDB!
+      const saved = await idbSaveSightings(state.sightings);
+      if (saved) writeSlimLocalBackup(state.sightings);
     }
   }
 
@@ -1056,34 +1191,77 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function compressImageToDataUrl(file, maxDim = 800, quality = 0.78) {
+  let _webpSupported = null;
+  function supportsCanvasWebp() {
+    if (_webpSupported !== null) return _webpSupported;
+    try {
+      const c = document.createElement("canvas");
+      c.width = 4; c.height = 4;
+      _webpSupported = c.toDataURL("image/webp").startsWith("data:image/webp");
+    } catch {
+      _webpSupported = false;
+    }
+    return _webpSupported;
+  }
+
+  function encodeCanvasCompact(img, maxDim = 720, quality = 0.70, maxBytes = 68000) {
+    const mime = supportsCanvasWebp() ? "image/webp" : "image/jpeg";
+    const attempts = [
+      { dim: maxDim, q: quality },
+      { dim: Math.min(maxDim, 640), q: 0.60 },
+      { dim: Math.min(maxDim, 540), q: 0.50 }
+    ];
+    let out = "";
+    for (const step of attempts) {
+      let { width, height } = img;
+      if (width > step.dim || height > step.dim) {
+        if (width >= height) {
+          height = Math.round((height * step.dim) / width);
+          width = step.dim;
+        } else {
+          width = Math.round((width * step.dim) / height);
+          height = step.dim;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, width);
+      canvas.height = Math.max(1, height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      out = canvas.toDataURL(mime, step.q);
+      if (out.length <= maxBytes) break;
+    }
+    return out;
+  }
+
+  function compressImageToDataUrl(file, maxDim = 720, quality = 0.70) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("Could not read image"));
       reader.onload = () => {
         const img = new Image();
         img.onerror = () => reject(new Error("Invalid image file"));
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width >= height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", quality));
-        };
+        img.onload = () => resolve(encodeCanvasCompact(img, maxDim, quality));
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
+    });
+  }
+
+  function recompressDataUrlPhoto(dataUrl, maxDim = 720, quality = 0.68) {
+    return new Promise((resolve) => {
+      if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+        resolve(dataUrl || "");
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const optimized = encodeCanvasCompact(img, maxDim, quality, 64000);
+        // Only keep the new version if it actually saves space
+        resolve(optimized && optimized.length < dataUrl.length ? optimized : dataUrl);
+      };
+      img.src = dataUrl;
     });
   }
 
@@ -1409,7 +1587,7 @@
 
     // Compress to <=800px JPEG 0.78
     try {
-      const compressed = await compressImageToDataUrl(file, 800, 0.78);
+      const compressed = await compressImageToDataUrl(file, 720, 0.70);
       setPhotoPreview(compressed);
       const kb = Math.round((compressed.length * 0.75) / 1024);
       if (hasExifGps) {
@@ -3716,7 +3894,7 @@
           }
         });
       }
-      const compressed = await compressImageToDataUrl(file, 800, 0.78);
+      const compressed = await compressImageToDataUrl(file, 720, 0.70);
       setAiPhoto(compressed);
       setAiStatus(
         hasValidCoords(exifData.lat, exifData.lng)
@@ -3874,10 +4052,65 @@
 
   // ---------- Backup & Restore ----------
   function refreshBackupStats() {
-    const raw = localStorage.getItem(STORAGE_KEYS.sightings) || "[]";
-    const kb = (raw.length / 1024).toFixed(1);
+    const photoKb = (estimateSightingsPhotoBytes(state.sightings) / 1024).toFixed(1);
+    const lsKb = (estimateTotalLocalStorageBytes() / 1024).toFixed(1);
     $("backupSightingCount").textContent = String(state.sightings.length);
-    $("backupStorageSize").textContent = `${kb} KB`;
+    $("backupStorageSize").textContent = `${photoKb} KB`;
+    if ($("backupLocalStorageSize")) $("backupLocalStorageSize").textContent = `${lsKb} KB`;
+    const badge = $("backupEngineBadge");
+    if (badge) {
+      openWildSpotIdb().then((db) => {
+        if (db) {
+          badge.className = "lookup-status success";
+          badge.textContent = `IndexedDB Active (large capacity — hundreds of MB+). localStorage keeps a slim ${lsKb} KB backup so you won't hit the 5 MB limit.`;
+        } else {
+          badge.className = "lookup-status warn";
+          badge.textContent = `IndexedDB unavailable — using localStorage fallback (${lsKb} KB used). Click Optimize Photos to shrink images.`;
+        }
+      });
+    }
+  }
+
+  async function optimizeAllSavedPhotos() {
+    const btn = $("optimizePhotosBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = "Optimizing...";
+
+    const beforeBytes = estimateSightingsPhotoBytes(state.sightings);
+    let optimizedCount = 0;
+
+    try {
+      for (const s of state.sightings) {
+        if (s.photo && s.photo.startsWith("data:image/") && s.photo.length > 42000) {
+          const next = await recompressDataUrlPhoto(s.photo, 720, 0.68);
+          if (next && next.length < s.photo.length) {
+            s.photo = next;
+            optimizedCount++;
+          }
+        }
+      }
+      const afterBytes = estimateSightingsPhotoBytes(state.sightings);
+      const savedKb = Math.max(0, (beforeBytes - afterBytes) / 1024).toFixed(0);
+      const pct = beforeBytes > 0 ? Math.round(((beforeBytes - afterBytes) / beforeBytes) * 100) : 0;
+
+      saveSightings(true);
+      renderAll();
+      refreshBackupStats();
+
+      if (optimizedCount > 0) {
+        if (CLOUD?.getCurrentUser()) {
+          CLOUD.upsertAllSightings(state.sightings).catch(() => {});
+        }
+        showToast("Photos Optimized!", `Shrank ${optimizedCount} photo${optimizedCount === 1 ? "" : "s"} — saved ${savedKb} KB (${pct}% smaller)!`, "success", { duration: 6000 });
+      } else {
+        showToast("Already Compact", "All your saved photos are already optimized!", "info");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
   }
 
   function downloadJsonBackup() {
@@ -5019,6 +5252,7 @@
 
     // Backup & Restore
     $("downloadBackupBtn").addEventListener("click", downloadJsonBackup);
+    $("optimizePhotosBtn")?.addEventListener("click", optimizeAllSavedPhotos);
     $("restoreBackupInput").addEventListener("change", handleRestoreBackupFile);
 
     // Alerts modal controls
@@ -6299,9 +6533,11 @@
     renderAll();
     updateAlertBadge();
     initPwa();
-    initCloudAuth();
-    // Automatically compute contextual rarity rankings for any existing un-scored sightings
-    setTimeout(() => refreshAllRarityRankings(false), 350);
+    hydrateSightingsFromIdb().then(() => {
+      initCloudAuth();
+      // Automatically compute contextual rarity rankings for any existing un-scored sightings
+      setTimeout(() => refreshAllRarityRankings(false), 350);
+    });
   }
 
   if (document.readyState === "loading") {
