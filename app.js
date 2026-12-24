@@ -6793,8 +6793,11 @@
     $("openCreateChallengeBtn")?.addEventListener("click", openCreateChallengeModal);
     $("challengeTypeSelect")?.addEventListener("change", updateChallengeTargetInputUI);
     $("challengeForm")?.addEventListener("submit", handleCreateChallengeSubmit);
+    $("chatModeDirectBtn")?.addEventListener("click", () => switchChatMode("direct"));
+    $("chatModePoolBtn")?.addEventListener("click", () => switchChatMode("pool"));
     $("refreshChatBtn")?.addEventListener("click", () => {
-      if (friendsCache.activeChatFriendId) openFriendChat(friendsCache.activeChatFriendId, true);
+      if (activeChatMode === "pool") loadPoolMessages(true);
+      else if (friendsCache.activeChatFriendId) openFriendChat(friendsCache.activeChatFriendId, true);
       else loadAndRenderFriendsTab(true);
     });
     $("chatComposerForm")?.addEventListener("submit", handleSendChatSubmit);
@@ -7788,6 +7791,9 @@
     starredLoadedFromCloud = false;
     collectiveRows = [];
     collectiveLoadedOnce = false;
+    poolMessages = [];
+    unreadPoolCount = 0;
+    activeChatMode = "direct";
     await CLOUD.signOut();
     updateAuthUI();
     updateStarredTabCount();
@@ -7859,9 +7865,133 @@
     }
   }
 
+  // ---------- Chat Mode (1-on-1 Direct vs All-Friends Chat Pool) ----------
+  const POOL_LAST_SEEN_KEY = "wildspot_pool_last_seen_v1";
+  let activeChatMode = "direct"; // "direct" | "pool"
+  let poolMessages = [];
+  let unreadPoolCount = 0;
+
+  function getPoolLastSeen() {
+    try { return localStorage.getItem(POOL_LAST_SEEN_KEY) || ""; } catch { return ""; }
+  }
+  function setPoolLastSeen(iso) {
+    try { localStorage.setItem(POOL_LAST_SEEN_KEY, iso || new Date().toISOString()); } catch {}
+  }
+  function recomputeUnreadPoolCount() {
+    const myId = CLOUD?.getCurrentUser()?.id || "";
+    const lastSeen = getPoolLastSeen();
+    if (activePageTab === "friends" && activeChatMode === "pool") {
+      unreadPoolCount = 0;
+      const latest = poolMessages[poolMessages.length - 1]?.created_at;
+      if (latest) setPoolLastSeen(latest);
+      return;
+    }
+    unreadPoolCount = (poolMessages || []).filter((m) =>
+      m.sender_id !== myId && (!lastSeen || String(m.created_at || "") > lastSeen)
+    ).length;
+  }
+
+  function syncChatModeUI() {
+    $("chatModeDirectBtn")?.classList.toggle("active", activeChatMode === "direct");
+    $("chatModePoolBtn")?.classList.toggle("active", activeChatMode === "pool");
+    $("friendsChatLayout")?.classList.toggle("is-pool-mode", activeChatMode === "pool");
+  }
+
+  function switchChatMode(mode) {
+    activeChatMode = mode === "pool" ? "pool" : "direct";
+    syncChatModeUI();
+    if (activeChatMode === "pool") {
+      recomputeUnreadPoolCount();
+      updateFriendsTabBadge();
+      renderPoolChatThread();
+      loadPoolMessages(false);
+    } else {
+      renderChatFriendsList();
+      renderChatThread();
+    }
+  }
+
+  function renderPoolChatThread() {
+    const header = $("chatThreadHeader");
+    const area = $("chatMessagesArea");
+    const input = $("chatMessageInput");
+    const sendBtn = $("chatSendBtn");
+    if (!header || !area || !input || !sendBtn) return;
+
+    const friendCount = (friendsCache.friends || []).length;
+    header.innerHTML = `
+      <div class="friend-row-meta">
+        <div class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.68rem;background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:rgba(16,185,129,0.45);">ALL</div>
+        <div>
+          <div style="font-weight:700;font-size:0.88rem;color:#fff;">All-Friends Chat Pool</div>
+          <div class="encyc-item-sci">Group chat with you + ${friendCount} accepted friend${friendCount === 1 ? "" : "s"} &bull; RLS Protected</div>
+        </div>
+      </div>
+    `;
+    input.disabled = false;
+    input.placeholder = "Post a message to all your accepted friends...";
+    sendBtn.disabled = false;
+
+    const myId = CLOUD?.getCurrentUser()?.id;
+    const msgs = poolMessages || [];
+    if (!msgs.length) {
+      area.innerHTML = `<div class="empty-state" style="padding:2rem 1rem;">Welcome to the <strong>All-Friends Chat Pool</strong>! Say hi or share a cool sighting with everyone at once.</div>`;
+      return;
+    }
+
+    area.innerHTML = msgs.map((m) => {
+      const mine = m.sender_id === myId;
+      const prof = friendsCache.profileMap?.[m.sender_id] || {};
+      const senderName = mine ? "You" : (prof.display_name || prof.username || "Friend");
+      const init = senderName.slice(0, 2).toUpperCase();
+      return `
+        <div class="chat-msg-row ${mine ? "mine" : "theirs"}" data-pool-msg-id="${escapeHtml(m.id)}">
+          ${!mine ? `<div class="chat-pool-sender"><span class="friend-avatar-sm" style="width:18px;height:18px;font-size:0.58rem;">${escapeHtml(init)}</span><span>${escapeHtml(senderName)}</span></div>` : ""}
+          <div class="chat-bubble">${escapeHtml(m.body)}</div>
+          <div class="chat-msg-meta">
+            <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-pool-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    area.scrollTop = area.scrollHeight;
+
+    area.querySelectorAll("[data-del-pool-msg]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const mid = btn.dataset.delPoolMsg;
+          await FRIENDS.deletePoolMessage(mid);
+          poolMessages = poolMessages.filter((x) => x.id !== mid);
+          renderPoolChatThread();
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+  }
+
+  async function loadPoolMessages(showToastMsg = false) {
+    if (!FRIENDS || !CLOUD?.getCurrentUser()) return;
+    try {
+      const msgs = await FRIENDS.fetchPoolMessages();
+      poolMessages = msgs || [];
+      recomputeUnreadPoolCount();
+      updateFriendsTabBadge();
+      if (activeChatMode === "pool") renderPoolChatThread();
+      if (showToastMsg) showToast("Chat Pool Updated", "Group messages refreshed.", "success");
+    } catch (err) {
+      if (activeChatMode === "pool") setFriendsStatus(`Could not load chat pool: ${err.message}`, "warn");
+    }
+  }
+
   function updateFriendsTabBadge() {
     const badge = $("friendsTabBadge");
-    const unreadMsgs = Object.values(friendsCache.unreadChatByFriend || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const unreadDirect = Object.values(friendsCache.unreadChatByFriend || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const unreadMsgs = unreadDirect + (unreadPoolCount || 0);
+    if ($("chatDirectUnreadPill")) $("chatDirectUnreadPill").textContent = String(unreadDirect);
+    if ($("chatPoolUnreadPill")) $("chatPoolUnreadPill").textContent = String(unreadPoolCount || 0);
     const chatPill = $("chatUnreadTotalPill");
     if (chatPill) {
       if (unreadMsgs > 0) {
@@ -8404,6 +8534,8 @@
 
   async function openFriendChat(friendId, showToastMsg = false) {
     if (!FRIENDS || !CLOUD?.getCurrentUser() || !friendId) return;
+    activeChatMode = "direct";
+    syncChatModeUI();
     friendsCache.activeChatFriendId = friendId;
     renderChatFriendsList();
     renderChatThread();
@@ -8427,7 +8559,34 @@
 
   async function handleSendChatSubmit(e) {
     e.preventDefault();
-    if (!FRIENDS || !friendsCache.activeChatFriendId) return;
+    if (!FRIENDS) return;
+    if (activeChatMode === "pool") {
+      const input = $("chatMessageInput");
+      const sendBtn = $("chatSendBtn");
+      const text = input.value.trim();
+      if (!text) return;
+      sendBtn.disabled = true;
+      input.disabled = true;
+      try {
+        const sent = await FRIENDS.sendPoolMessage(text);
+        input.value = "";
+        if (!poolMessages.some((m) => m.id === sent.id)) {
+          poolMessages.push(sent);
+        }
+        setPoolLastSeen(sent.created_at);
+        unreadPoolCount = 0;
+        updateFriendsTabBadge();
+        renderPoolChatThread();
+      } catch (err) {
+        showToast("Message Failed", err.message || "Could not post message.", "error");
+      } finally {
+        sendBtn.disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
+      return;
+    }
+    if (!friendsCache.activeChatFriendId) return;
     const input = $("chatMessageInput");
     const sendBtn = $("chatSendBtn");
     const text = input.value.trim();
@@ -8490,6 +8649,45 @@
         if (friendsCache.chatMessages.length !== before) renderChatThread();
       }
     );
+
+    if (typeof FRIENDS.subscribeToPoolMessages === "function") {
+      FRIENDS.subscribeToPoolMessages(
+        (msg) => {
+          const myId = CLOUD.getCurrentUser()?.id;
+          if (!myId) return;
+          if (!poolMessages.some((m) => m.id === msg.id)) {
+            poolMessages.push(msg);
+          }
+          if (activePageTab === "friends" && activeChatMode === "pool") {
+            setPoolLastSeen(msg.created_at);
+            unreadPoolCount = 0;
+            renderPoolChatThread();
+            updateFriendsTabBadge();
+          } else if (msg.sender_id !== myId) {
+            recomputeUnreadPoolCount();
+            updateFriendsTabBadge();
+            const senderProf = friendsCache.profileMap?.[msg.sender_id];
+            const senderName = senderProf?.display_name || senderProf?.username || "A friend";
+            const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+            deliverAlertNotification({
+              title: `${senderName} in All-Friends Chat`,
+              body: preview,
+              toastKind: "info",
+              category: "message",
+              tag: `ws-pool-${msg.id}`,
+              duration: 5500
+            });
+          }
+        },
+        (deletedId) => {
+          const before = poolMessages.length;
+          poolMessages = poolMessages.filter((m) => m.id !== deletedId);
+          recomputeUnreadPoolCount();
+          updateFriendsTabBadge();
+          if (activeChatMode === "pool" && poolMessages.length !== before) renderPoolChatThread();
+        }
+      );
+    }
 
     if (typeof FRIENDS.subscribeToNotifications === "function") {
       FRIENDS.subscribeToNotifications((notif) => {
@@ -8603,10 +8801,15 @@
       updateFriendsTabBadge();
       ensureChatRealtimeSubscription();
 
-      if (nextActiveChat) {
+      syncChatModeUI();
+      if (activeChatMode === "pool") {
+        loadPoolMessages(false);
+      } else if (nextActiveChat) {
         openFriendChat(nextActiveChat, false);
+        loadPoolMessages(false);
       } else {
         renderChatThread();
+        loadPoolMessages(false);
       }
 
       if (errors.length) {
