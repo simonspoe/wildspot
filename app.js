@@ -2282,7 +2282,7 @@
       const myOwnerId = getMyStarOwnerId();
       const starred = isSightingStarred(myOwnerId, s.id);
       return `
-        <tr>
+        <tr class="clickable-encyc-row" data-open-encyc-id="${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.commonName)}">
           <td>
             <div class="table-species-cell">
               <button type="button" class="star-btn-inline ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Unstar sighting" : "Star favorite sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}">${starred ? "&#9733;" : "&#9734;"}</button>
@@ -2349,7 +2349,7 @@
       const starred = isSightingStarred(myOwnerId, s.id);
 
       return `
-        <article class="sighting-card ${isSignSection ? "sign-card" : ""}">
+        <article class="sighting-card clickable-encyc-card ${isSignSection ? "sign-card" : ""}" data-open-encyc-id="${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.commonName)}">
           <div class="card-media">
             ${mediaHtml}
             <button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Remove from Starred" : "Add to Starred"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>
@@ -2668,7 +2668,7 @@
       ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.common_name)}" data-friend-lightbox="${escapeHtml(s.user_id)}::${escapeHtml(s.id)}" style="width:100%;height:145px;object-fit:cover;display:block;border-bottom:1px solid var(--border);cursor:zoom-in;" />`
       : `<div class="card-media-placeholder" style="height:120px;"><img src="${escapeHtml(icon)}" alt="" style="width:58px;height:58px;" /></div>`;
     return `
-      <article class="sighting-card friend-starred-card">
+      <article class="sighting-card friend-starred-card clickable-encyc-card" data-open-friend-encyc="${escapeHtml(s.user_id)}::${escapeHtml(s.id)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(s.common_name)}">
         <div style="position:relative;">
           ${media}
           ${showStarBtn ? `<button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(s.user_id)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.common_name)}" title="${starred ? "Remove from Starred" : "Star friend's sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.common_name)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>` : ""}
@@ -2893,7 +2893,25 @@
       btn.addEventListener("click", () => deleteSighting(btn.dataset.deleteId));
     });
     container.querySelectorAll("[data-lightbox-id]").forEach((img) => {
-      img.addEventListener("click", () => openLightbox(img.dataset.lightboxId));
+      img.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openLightbox(img.dataset.lightboxId);
+      });
+    });
+    // Clicking anywhere on a sighting card or table row (outside buttons/links/photo zoom) opens full Encyclopedia info
+    container.querySelectorAll("[data-open-encyc-id]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a, input, select, [data-lightbox-id], [data-friend-lightbox]")) return;
+        openEncyclopediaForSighting(el.dataset.openEncycId);
+      });
+    });
+    container.querySelectorAll("[data-open-friend-encyc]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a, input, select, [data-lightbox-id], [data-friend-lightbox]")) return;
+        const raw = el.dataset.openFriendEncyc || "";
+        const idx = raw.indexOf("::");
+        if (idx !== -1) openEncyclopediaForFriendSighting(raw.slice(0, idx), raw.slice(idx + 2));
+      });
     });
   }
 
@@ -3468,7 +3486,7 @@
 
       const popupHtml = `
         <div class="map-popup">
-          <div class="map-popup-top">
+          <div class="map-popup-top clickable-popup-encyc" data-popup-encyc="${escapeHtml(s.id)}" title="Click for full Encyclopedia dossier">
             <img class="map-popup-thumb" src="${escapeHtml(thumb)}" alt="" />
             <div>
               <div class="map-popup-common">${escapeHtml(s.commonName)}</div>
@@ -3487,7 +3505,8 @@
               ${s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : ""}
               <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
             </div>
-            <div style="display:flex;gap:0.3rem;">
+            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+              <button type="button" class="card-action-btn" data-popup-encyc="${escapeHtml(s.id)}" title="Open full Encyclopedia dossier for this species">Info</button>
               <button type="button" class="card-action-btn" data-popup-drag="${escapeHtml(s.id)}" title="Unlock & drag this pin right on the map">Drag Pin</button>
               <button type="button" class="card-action-btn" data-popup-edit="${escapeHtml(s.id)}">Edit</button>
             </div>
@@ -3498,6 +3517,9 @@
       marker.bindPopup(popupHtml);
       marker.on("popupopen", (ev) => {
         const el = ev.popup.getElement();
+        el?.querySelectorAll("[data-popup-encyc]").forEach((node) => {
+          node.addEventListener("click", () => openEncyclopediaForSighting(node.dataset.popupEncyc));
+        });
         const dragBtn = el?.querySelector("[data-popup-drag]");
         if (dragBtn) {
           dragBtn.addEventListener("click", () => startInlinePinDrag(dragBtn.dataset.popupDrag, [lat, lng]));
@@ -3603,10 +3625,11 @@
           zIndexOffset: 220
         });
 
+        const rawFriendId = String(s.id || "").replace(/^fr-/, "");
         marker.bindPopup(`
           <div class="map-popup">
             <div style="font-family:var(--font-mono);font-size:0.68rem;color:#7dd3fc;font-weight:700;margin-bottom:0.25rem;">Spotted by ${escapeHtml(friendName)}</div>
-            <div class="map-popup-top">
+            <div class="map-popup-top clickable-popup-encyc" data-popup-fr-owner="${escapeHtml(s.user_id)}" data-popup-fr-id="${escapeHtml(rawFriendId)}" title="Click for full Encyclopedia dossier">
               <img class="map-popup-thumb" src="${escapeHtml(thumb)}" alt="" />
               <div>
                 <div class="map-popup-common">${escapeHtml(s.commonName)}</div>
@@ -3617,13 +3640,22 @@
               <span>${escapeHtml(s.location)}</span>
               <span>${escapeHtml(formatDisplayDate(s.datetime))}</span>
             </div>
-            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-              <span class="badge ${cm.badgeClass}">${cm.code}</span>
-              ${isCountable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : ""}
-              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+            <div class="map-popup-actions" style="margin-top:0.35rem;">
+              <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+                <span class="badge ${cm.badgeClass}">${cm.code}</span>
+                ${isCountable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : ""}
+                <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+              </div>
+              <button type="button" class="card-action-btn" data-popup-fr-owner="${escapeHtml(s.user_id)}" data-popup-fr-id="${escapeHtml(rawFriendId)}">Info</button>
             </div>
           </div>
         `);
+        marker.on("popupopen", (ev) => {
+          const el = ev.popup.getElement();
+          el?.querySelectorAll("[data-popup-fr-owner]").forEach((node) => {
+            node.addEventListener("click", () => openEncyclopediaForFriendSighting(node.dataset.popupFrOwner, node.dataset.popupFrId));
+          });
+        });
 
         marker.addTo(markersLayer);
         bounds.push([lat, lng]);
@@ -5962,7 +5994,7 @@
         ? `<span class="badge badge-rare">${escapeHtml(r.best_rarity_tier)} &middot; ${r.best_rarity_score}</span>`
         : "";
       return `
-        <article class="sighting-card">
+        <article class="sighting-card clickable-encyc-card" data-coll-card="${idx}" title="Click to open full Encyclopedia dossier for ${escapeHtml(r.common_name)}">
           <div class="collective-card-media">
             ${media}
             <div style="position:absolute;top:0.5rem;left:0.5rem;right:0.5rem;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:0.3rem;">
@@ -6012,11 +6044,11 @@
     });
 
     gridEl.querySelectorAll("[data-coll-info]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         const r = filtered[Number(btn.dataset.collInfo)];
         if (!r) return;
-        switchPageTab("encyclopedia");
-        openEncyclopediaSpecies({
+        openEncyclopediaForSpeciesObject({
           commonName: r.common_name,
           scientificName: r.scientific_name || "",
           kingdom: r.kingdom || "",
@@ -6029,7 +6061,32 @@
           conservation: r.conservation || "DD",
           status: r.status || "native",
           origin: r.origin || "wild",
-          photo: r.sample_photo || ""
+          photo: r.sample_photo || "",
+          datetime: r.last_sighted_at || r.first_sighted_at || ""
+        });
+      });
+    });
+
+    gridEl.querySelectorAll("[data-coll-card]").forEach((card) => {
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a, [data-coll-lightbox]")) return;
+        const r = filtered[Number(card.dataset.collCard)];
+        if (!r) return;
+        openEncyclopediaForSpeciesObject({
+          commonName: r.common_name,
+          scientificName: r.scientific_name || "",
+          kingdom: r.kingdom || "",
+          phylum: r.phylum || "",
+          taxClass: r.tax_class || "",
+          order: r.tax_order || "",
+          group: r.tax_group || "",
+          family: r.family || "",
+          genus: r.genus || "",
+          conservation: r.conservation || "DD",
+          status: r.status || "native",
+          origin: r.origin || "wild",
+          photo: r.sample_photo || "",
+          datetime: r.last_sighted_at || r.first_sighted_at || ""
         });
       });
     });
@@ -6590,16 +6647,48 @@
     }
   }
 
-  function openEncyclopediaForSighting(id) {
-    const s = state.sightings.find((item) => item.id === id);
-    if (!s) return;
+  function openEncyclopediaForSpeciesObject(raw) {
+    if (!raw) return;
+    const commonName = String(raw.commonName || raw.common_name || "Unknown Species").trim();
+    const scientificName = String(raw.scientificName || raw.scientific_name || "").trim();
+    const key = (scientificName || commonName).toLowerCase();
     const all = getDiscoveredSpeciesList();
-    const key = (s.scientificName || s.commonName).trim().toLowerCase();
-    const entry = all.find((x) => x.key === key) || {
-      key, ...s, count: 1, firstSeen: s.datetime, lastSeen: s.datetime, locations: new Set([s.location])
+    const existing = all.find((x) => x.key === key);
+    const entry = existing || {
+      key,
+      commonName,
+      scientificName,
+      kingdom: raw.kingdom || "",
+      phylum: raw.phylum || "",
+      taxClass: raw.taxClass || raw.tax_class || "",
+      order: raw.order || raw.tax_order || "",
+      group: raw.group || raw.tax_group || "",
+      family: raw.family || "",
+      genus: raw.genus || "",
+      conservation: raw.conservation || "DD",
+      status: raw.status || "native",
+      origin: raw.origin || "wild",
+      photo: raw.photo || raw.sample_photo || "",
+      count: 1,
+      firstSeen: raw.datetime || raw.first_sighted_at || "",
+      lastSeen: raw.datetime || raw.last_sighted_at || "",
+      locations: new Set(raw.location ? [raw.location] : [])
     };
     switchPageTab("encyclopedia");
     openEncyclopediaSpecies(entry);
+  }
+
+  function openEncyclopediaForSighting(id) {
+    const s = state.sightings.find((item) => item.id === id);
+    if (!s) return;
+    openEncyclopediaForSpeciesObject(s);
+  }
+
+  function openEncyclopediaForFriendSighting(ownerId, sightingId) {
+    const row = (friendsCache.friendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId))
+      || (starredExtraFriendSightings || []).find((r) => r.user_id === ownerId && String(r.id) === String(sightingId));
+    if (!row) return;
+    openEncyclopediaForSpeciesObject(row);
   }
 
   async function openEncyclopediaBySearch() {
@@ -8184,10 +8273,19 @@
       });
     });
     el.querySelectorAll("[data-friend-lightbox]").forEach((img) => {
-      img.addEventListener("click", () => {
+      img.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         const raw = img.dataset.friendLightbox || "";
         const idx = raw.indexOf("::");
         if (idx !== -1) openFriendPhotoLightbox(raw.slice(0, idx), raw.slice(idx + 2));
+      });
+    });
+    el.querySelectorAll("[data-open-friend-encyc]").forEach((card) => {
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a, [data-friend-lightbox]")) return;
+        const raw = card.dataset.openFriendEncyc || "";
+        const idx = raw.indexOf("::");
+        if (idx !== -1) openEncyclopediaForFriendSighting(raw.slice(0, idx), raw.slice(idx + 2));
       });
     });
   }
