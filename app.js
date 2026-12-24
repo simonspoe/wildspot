@@ -4084,6 +4084,33 @@
       tab.addEventListener("click", () => setAuthMode(tab.dataset.authMode));
     });
     $("authForm").addEventListener("submit", handleAuthFormSubmit);
+    $("toggleAuthPwBtn").addEventListener("click", () => {
+      const inp = $("authPasswordInput");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("toggleAuthPwBtn").textContent = show ? "Hide" : "Show";
+    });
+    $("updatePasswordBtn").addEventListener("click", async () => {
+      if (!CLOUD) return;
+      const pw = $("newPasswordInput").value;
+      if (pw.length < 6) {
+        setCloudActionStatus("New password must be at least 6 characters.", "warn");
+        $("newPasswordInput").focus();
+        return;
+      }
+      const btn = $("updatePasswordBtn");
+      btn.disabled = true;
+      try {
+        await CLOUD.updatePassword(pw);
+        $("newPasswordInput").value = "";
+        setCloudActionStatus("Password updated! You can now sign in with this new password on your phone and PC.", "success");
+        showToast("Password Updated", "Use your new password on your phone and PC.", "success");
+      } catch (err) {
+        setCloudActionStatus(`Could not update password: ${err.message}`, "warn");
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $("signOutBtn").addEventListener("click", handleSignOut);
     $("cloudSyncNowBtn").addEventListener("click", () => syncCloudProfile("merge"));
     $("cloudPushBtn").addEventListener("click", () => syncCloudProfile("push"));
@@ -4838,7 +4865,11 @@
       }
       CLOUD.onAuthStateChange((event, session) => {
         updateAuthUI();
-        if (event === "SIGNED_IN" && session?.user) {
+        if (event === "PASSWORD_RECOVERY" && session?.user) {
+          openModal("authModal");
+          setCloudActionStatus("Recovery link verified! Enter a new password below and click Update.", "info");
+          setTimeout(() => $("newPasswordInput")?.focus(), 80);
+        } else if (event === "SIGNED_IN" && session?.user) {
           syncCloudProfile("merge", true);
         }
       });
