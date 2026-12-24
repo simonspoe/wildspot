@@ -3455,6 +3455,102 @@ button, input, select, textarea {
   color: var(--text-secondary);
 }
 
+/* Pest Status, Legality/Permits & Captive Care Cards */
+.encyc-care-card {
+  background: #14141b;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.encyc-care-card.pest-safe {
+  background: rgba(16, 185, 129, 0.055);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.encyc-care-card.pest-warn {
+  background: rgba(245, 158, 11, 0.06);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.encyc-care-card.pest-high {
+  background: rgba(168, 85, 247, 0.07);
+  border-color: rgba(168, 85, 247, 0.38);
+}
+
+.encyc-care-card.legal-blocked {
+  background: rgba(244, 63, 94, 0.065);
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+.encyc-care-card.legal-permit {
+  background: rgba(245, 158, 11, 0.06);
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.encyc-care-card.legal-ok {
+  background: rgba(16, 185, 129, 0.055);
+  border-color: rgba(16, 185, 129, 0.34);
+}
+
+.encyc-care-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.encyc-care-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.encyc-care-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.encyc-care-cell {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.6rem 0.72rem;
+}
+
+.encyc-care-cell-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.encyc-care-cell-val {
+  font-size: 0.8rem;
+  color: #e4e4e7;
+  line-height: 1.45;
+}
+
+.encyc-permit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+@media (max-width: 680px) {
+  .encyc-care-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Footer */
 .site-footer {
   max-width: 1440px;
