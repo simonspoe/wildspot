@@ -1305,6 +1305,39 @@ button, input, select, textarea {
   transform: translateY(-1px);
 }
 
+.clickable-encyc-card {
+  cursor: pointer;
+}
+
+.clickable-encyc-card:hover .card-common {
+  color: #7dd3fc;
+}
+
+.clickable-encyc-row {
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.clickable-encyc-row:hover td {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.clickable-popup-encyc {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 2px;
+  margin: -2px;
+  transition: background-color 0.12s;
+}
+
+.clickable-popup-encyc:hover {
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.clickable-popup-encyc:hover .map-popup-common {
+  color: #7dd3fc;
+}
+
 .card-media {
   position: relative;
   width: 100%;
