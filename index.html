@@ -70,7 +70,7 @@
           <span id="backupStatusText">Local Backup Ready</span>
         </button>
 
-        <button type="button" id="openTrophiesBtn" class="icon-btn" title="Trophy Case — First-Discovery Badges" aria-label="Open Trophy Case">
+        <button type="button" id="openTrophiesBtn" class="icon-btn" title="Trophy Case — 100% Category &amp; Rare Find Badges" aria-label="Open Trophy Case">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
             <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
@@ -170,13 +170,13 @@
 
       <div class="kpi-card">
         <div class="kpi-header">
-          <span class="kpi-label">First-Discovery Badges</span>
+          <span class="kpi-label">Prestige Badges</span>
           <span class="kpi-icon kpi-amber">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
           </span>
         </div>
         <div class="kpi-value" id="kpiBadges">0</div>
-        <div class="kpi-sub" id="kpiBadgesSub">7 taxonomic ranks tracked</div>
+        <div class="kpi-sub" id="kpiBadgesSub">100% categories &amp; rare finds</div>
       </div>
 
       <div class="kpi-card">
@@ -710,21 +710,16 @@
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
-          <h3 id="trophyModalTitle" class="modal-title">Trophy Case — First-Discovery Badges</h3>
-          <p class="modal-subtitle" id="trophySummaryText">Unlocked across every unique Kingdom, Phylum, Class, Order, Group, Family, and Genus.</p>
+          <h3 id="trophyModalTitle" class="modal-title">Trophy Case — Prestige Badges</h3>
+          <p class="modal-subtitle" id="trophySummaryText">Earned only by completing 100% of a taxonomic category or finding an extremely rare species (Mythic, Very Rare, EN, or CR).</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="trophyModal" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body">
         <div class="rank-tabs" id="trophyRankTabs">
-          <button type="button" class="rank-tab active" data-trophy-rank="all">All Ranks</button>
-          <button type="button" class="rank-tab" data-trophy-rank="kingdom">Kingdom</button>
-          <button type="button" class="rank-tab" data-trophy-rank="phylum">Phylum</button>
-          <button type="button" class="rank-tab" data-trophy-rank="taxClass">Class</button>
-          <button type="button" class="rank-tab" data-trophy-rank="order">Order</button>
-          <button type="button" class="rank-tab" data-trophy-rank="group">Group</button>
-          <button type="button" class="rank-tab" data-trophy-rank="family">Family</button>
-          <button type="button" class="rank-tab" data-trophy-rank="genus">Genus</button>
+          <button type="button" class="rank-tab active" data-trophy-rank="all">All Badges</button>
+          <button type="button" class="rank-tab" data-trophy-rank="category">100% Category</button>
+          <button type="button" class="rank-tab" data-trophy-rank="rare">Extremely Rare</button>
         </div>
         <div id="trophyGrid" class="trophy-grid"></div>
       </div>
