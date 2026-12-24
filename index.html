@@ -148,13 +148,13 @@
     <section class="kpi-grid" aria-label="Key wildlife statistics">
       <div class="kpi-card">
         <div class="kpi-header">
-          <span class="kpi-label">Total Sightings</span>
+          <span class="kpi-label">Living Sightings</span>
           <span class="kpi-icon kpi-accent">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </span>
         </div>
         <div class="kpi-value" id="kpiTotalSightings">0</div>
-        <div class="kpi-sub" id="kpiUniqueSpecies">0 unique species logged</div>
+        <div class="kpi-sub" id="kpiUniqueSpecies">0 unique living species</div>
       </div>
 
       <div class="kpi-card">
@@ -355,7 +355,7 @@
           </div>
           <button type="button" id="sidebarTrophiesLink" class="link-btn">Trophies &rarr;</button>
         </div>
-        <p class="panel-caption">Wild Native sightings counted against global described species. Sorted closest to 100%.</p>
+        <p class="panel-caption">Living Wild Native sightings only — signs, shells, sheds, eggs &amp; fossils excluded.</p>
 
         <div class="rank-tabs" id="taxonomyRankTabs" role="tablist" aria-label="Filter taxonomic rank">
           <button type="button" class="rank-tab active" data-rank="all">All</button>
@@ -394,6 +394,24 @@
           </div>
         </div>
 
+        <!-- Feed Section Switcher: Living Animals vs Animal Signs & Remains -->
+        <div class="feed-section-tabs" id="feedSectionTabs" role="tablist" aria-label="Filter living animals or animal signs">
+          <button type="button" class="section-tab active" data-feed-section="all">
+            <span>All</span>
+            <span class="section-tab-count" id="feedTabAllCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-feed-section="living">
+            <span class="sec-dot sec-dot-living"></span>
+            <span>Living Animals</span>
+            <span class="section-tab-count" id="feedTabLivingCount">0</span>
+          </button>
+          <button type="button" class="section-tab" data-feed-section="signs">
+            <span class="sec-dot sec-dot-sign"></span>
+            <span>Animal Signs &amp; Remains</span>
+            <span class="section-tab-count" id="feedTabSignsCount">0</span>
+          </button>
+        </div>
+
         <!-- Feed Toolbar Filters -->
         <div class="feed-toolbar">
           <input
@@ -413,6 +431,7 @@
             <option value="eggs">Eggs / Nest</option>
             <option value="antlers">Antlers / Horns</option>
             <option value="remains">Remains (Shell / Bone)</option>
+            <option value="fossil">Fossil / Petrified</option>
             <option value="feather">Feathers / Fur</option>
             <option value="deceased">Deceased</option>
             <option value="other_sign">Other Sign</option>
@@ -543,6 +562,7 @@
                 <option value="eggs">Eggs / Nest</option>
                 <option value="antlers">Antlers / Horns</option>
                 <option value="remains">Remains (Shell / Bone)</option>
+                <option value="fossil">Fossil / Petrified</option>
                 <option value="feather">Feathers / Fur</option>
                 <option value="deceased">Deceased</option>
                 <option value="other_sign">Other Sign</option>
