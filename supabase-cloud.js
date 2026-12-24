@@ -94,16 +94,26 @@ window.WILDSPOT_CLOUD = (() => {
     return data?.subscription || null;
   }
 
-  async function signUp(email, password, displayName = "") {
+  function normalizeAuthIdentifier(raw) {
+    const clean = String(raw || "").trim().toLowerCase();
+    if (!clean) return "";
+    if (clean.includes("@")) return clean;
+    const safeUser = clean.replace(/[^a-z0-9._-]/g, "");
+    return safeUser ? `${safeUser}@wildspot-user.app` : "";
+  }
+
+  async function signUp(emailOrUsername, password, displayName = "") {
     const sb = getClient();
     if (!sb) throw new Error("Cloud service unavailable offline.");
+    const email = normalizeAuthIdentifier(emailOrUsername);
+    if (!email) throw new Error("Enter a valid email or username.");
     const redirectTo = `${window.location.origin}${window.location.pathname}`;
     const { data, error } = await sb.auth.signUp({
-      email: String(email || "").trim(),
+      email,
       password: String(password || ""),
       options: {
         emailRedirectTo: redirectTo,
-        data: { display_name: String(displayName || "").trim() }
+        data: { display_name: String(displayName || emailOrUsername || "").trim() }
       }
     });
     if (error) throw error;
@@ -111,11 +121,13 @@ window.WILDSPOT_CLOUD = (() => {
     return data;
   }
 
-  async function signIn(email, password) {
+  async function signIn(emailOrUsername, password) {
     const sb = getClient();
     if (!sb) throw new Error("Cloud service unavailable offline.");
+    const email = normalizeAuthIdentifier(emailOrUsername);
+    if (!email) throw new Error("Enter a valid email or username.");
     const { data, error } = await sb.auth.signInWithPassword({
-      email: String(email || "").trim(),
+      email,
       password: String(password || "")
     });
     if (error) throw error;
@@ -296,6 +308,7 @@ window.WILDSPOT_CLOUD = (() => {
   return {
     SUPABASE_URL,
     isAvailable,
+    normalizeAuthIdentifier,
     getSession,
     getCurrentUser,
     setCurrentUser,
