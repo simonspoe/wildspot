@@ -108,6 +108,14 @@
           </svg>
         </button>
 
+        <button type="button" id="openGuideBtn" class="icon-btn" title="Quick Start Guide &amp; One-Time AI Key Setup" aria-label="Open Quick Start Guide">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <path d="M12 17h.01" />
+          </svg>
+        </button>
+
         <button type="button" id="openBackupBtn" class="icon-btn" title="Backup &amp; Restore JSON" aria-label="Open Backup and Restore">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -1106,6 +1114,23 @@
             <button type="button" id="toggleAiSettingsBtn" class="btn-ghost btn-sm">Configure Key</button>
           </div>
 
+          <div id="aiKeyHelpBanner" class="ai-setup-callout">
+            <div class="ai-setup-callout-head">
+              <strong>One-Time Free Setup Needed for Photo AI ID</strong>
+              <span class="badge badge-sign">Takes ~30 seconds</span>
+            </div>
+            <p class="ai-setup-callout-text">To analyze photo pixels (species, breeds, morphs, age, health &amp; Encyclopedia dossiers), paste your own free <strong>Google Gemini API key</strong> once on this device:</p>
+            <ol class="ai-setup-steps">
+              <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and sign in with a Google account.</li>
+              <li>Click <strong>Create API key</strong> and copy it (starts with <code class="mono-inline">AIza...</code>).</li>
+              <li>Click <strong>Configure Key</strong> above, paste it, and hit <strong>Save Key</strong> — saved privately on your device only.</li>
+            </ol>
+            <div class="ai-setup-callout-foot">
+              <span><strong>No key yet?</strong> Everything else works completely free — including <strong>Search Clues (No Key)</strong>, multi-photo stage/variant galleries, maps, badges, chat &amp; leaderboards!</span>
+              <button type="button" id="openAiKeyFromBannerBtn" class="btn-primary btn-sm">Paste My Key</button>
+            </div>
+          </div>
+
           <div id="aiSettingsPanel" class="ai-settings-panel hidden">
             <div class="form-row form-row-2" style="margin-top:0.55rem;">
               <div class="form-field">
@@ -1435,6 +1460,63 @@
           <button type="submit" id="saveChallengeBtn" class="btn-primary">Create Challenge</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Quick Start Guide & Setup ==================== -->
+  <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="guideModalTitle" class="modal-title">WildSpot Quick Guide &amp; Setup</h3>
+          <p class="modal-subtitle">Everything you (and family/friends) need to know in one spot.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="guideModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:0.75rem;">
+        <div class="install-guide-card" style="border-color:rgba(56,189,248,0.4);background:rgba(56,189,248,0.07);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <h4 style="margin:0;color:#bae6fd;">1. One-Time Free AI Key (For Photo ID &amp; Full Dossiers)</h4>
+            <button type="button" id="guideOpenAiBtn" class="btn-primary btn-sm">Set Up AI Key</button>
+          </div>
+          <ol style="margin:0.45rem 0 0;">
+            <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">Google AI Studio</a> (free Google account) &rarr; click <strong>Create API key</strong>.</li>
+            <li>Copy the key (<code class="mono-inline">AIza...</code>), click the sparkle <strong>Smart AI ID</strong> button &rarr; <strong>Configure Key</strong> &rarr; paste &amp; save <strong>once per device</strong>.</li>
+            <li>Your key stays <strong>only inside your own browser</strong> (never shared with WildSpot or friends).</li>
+            <li><strong>Don't want a key?</strong> <em>Search Clues (No Key)</em>, logging, maps, Wikipedia encyclopedia, friends, chat &amp; challenges all work free without one!</li>
+          </ol>
+        </div>
+
+        <div class="guide-grid">
+          <div class="install-guide-card">
+            <h4>2. Upload, Drop, or Paste Photos</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Press <strong>Ctrl+V / Cmd+V</strong> anywhere on the app to paste a screenshot or copied image straight into <strong>Smart AI ID</strong> or <strong>Log Sighting</strong> — or drag &amp; drop / click Upload.</p>
+          </div>
+          <div class="install-guide-card">
+            <h4>3. Points, Variants &amp; Badges</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Only <strong>wild living</strong> sightings earn normal points (rarer = way more points, plus huge bonuses for true mutations like melanistic/albino!). <strong>Domestic animals &amp; signs/remains = 0 pts</strong> unless enabled in a custom Challenge. Badges are strictly <strong>1 unique photo crest per 100% completed group</strong>.</p>
+          </div>
+          <div class="install-guide-card">
+            <h4>4. Exact Map Pins &amp; Date Cutoff</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Photos auto-check EXIF GPS when available — or click any pin &rarr; <strong>Drag Pin</strong> to move it right where you saw it. Use <strong>Date Cutoff</strong> (&ldquo;Custom Date...&rdquo;) to hide older pins, and toggle <strong>Range Map</strong> / <strong>Migration Path</strong> overlays.</p>
+          </div>
+          <div class="install-guide-card">
+            <h4>5. Friends, Chat &amp; Challenges</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Open <strong>Friends</strong>, copy your private <code class="mono-inline">WS-XXXXXX</code> Friend Code, and share <strong>https://simonspoe.github.io/wildspot/</strong>. Only accepted friends can see your sightings, chat live, get sighting/badge notifications, compete in Challenges, and view the Leaderboard.</p>
+          </div>
+          <div class="install-guide-card">
+            <h4>6. Cloud Sync &amp; Storage</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Sign in with the same account on your PC and phone to sync everything. Photos compress to crisp WebP and auto-save to high-capacity <strong>IndexedDB</strong> (hundreds of MB+) so you won't hit the 5 MB limit — plus <strong>Optimize Photos</strong> lives in Backup &amp; Restore.</p>
+          </div>
+          <div class="install-guide-card">
+            <h4>7. Install on Taskbar / Phone</h4>
+            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Click the <strong>Install</strong> phone icon in the header (or Edge/Chrome menu &rarr; <em>Apps &rarr; Install</em>, or iPhone Safari <em>Share &rarr; Add to Home Screen</em>). New installs immediately get the <strong>Red Cobra</strong> app icon!</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="guideModal">Got It</button>
+      </div>
     </div>
   </div>
 
