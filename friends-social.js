@@ -967,15 +967,124 @@ window.WILDSPOT_FRIENDS = (() => {
     return data || [];
   }
 
+  // ---------- All-Friends Group Chat Pool (RLS: Self + Accepted Friends Only) ----------
+  let poolChannel = null;
+
+  async function fetchPoolMessages(limit = 150) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client
+      .from("friend_pool_messages")
+      .select("*")
+      .order("created_at", { ascending: true })
+      .limit(limit);
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function sendPoolMessage(text) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to post in the chat pool.");
+    const body = String(text || "").trim();
+    if (!body) throw new Error("Type a message first.");
+    if (body.length > 2000) throw new Error("Message is too long (max 2,000 characters).");
+
+    const { data, error } = await client
+      .from("friend_pool_messages")
+      .insert({ sender_id: user.id, body })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    // Best-effort notification to accepted friends
+    try {
+      const [{ friends }, myProf] = await Promise.all([
+        fetchFriendsOverview(),
+        ensureMyProfile()
+      ]);
+      if (friends.length) {
+        const who = myProf?.display_name || myProf?.username || "A friend";
+        const preview = body.length > 90 ? `${body.slice(0, 87)}...` : body;
+        const rows = friends.map((f) => ({
+          recipient_id: f.otherId,
+          sender_id: user.id,
+          type: "message",
+          title: `${who} posted in All-Friends Chat`,
+          body: preview,
+          payload: { poolMessageId: data.id, fromUserId: user.id, isPool: true }
+        }));
+        await client.from("friend_notifications").insert(rows);
+      }
+    } catch {
+      // non-fatal
+    }
+
+    return data;
+  }
+
+  async function deletePoolMessage(messageId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !messageId) throw new Error("Sign in required.");
+    const { error } = await client
+      .from("friend_pool_messages")
+      .delete()
+      .eq("id", messageId)
+      .eq("sender_id", user.id);
+    if (error) throw error;
+  }
+
+  function subscribeToPoolMessages(onInsert, onDelete) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || typeof client.channel !== "function") return null;
+
+    if (poolChannel) {
+      try { client.removeChannel(poolChannel); } catch {}
+      poolChannel = null;
+    }
+
+    poolChannel = client
+      .channel(`wildspot-pool-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "friend_pool_messages" },
+        (payload) => {
+          const row = payload?.new;
+          if (row && typeof onInsert === "function") onInsert(row);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "friend_pool_messages" },
+        (payload) => {
+          const oldRow = payload?.old;
+          if (oldRow?.id && typeof onDelete === "function") onDelete(oldRow.id);
+        }
+      )
+      .subscribe();
+
+    return poolChannel;
+  }
+
   function unsubscribeChat() {
     const client = getActiveClient();
     if (chatChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(chatChannel); } catch {}
     }
+    if (poolChannel && client && typeof client.removeChannel === "function") {
+      try { client.removeChannel(poolChannel); } catch {}
+    }
     if (notifChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(notifChannel); } catch {}
     }
     chatChannel = null;
+    poolChannel = null;
     notifChannel = null;
   }
 
@@ -1011,6 +1120,10 @@ window.WILDSPOT_FRIENDS = (() => {
     sendChatMessage,
     markChatRead,
     deleteChatMessage,
+    fetchPoolMessages,
+    sendPoolMessage,
+    deletePoolMessage,
+    subscribeToPoolMessages,
     fetchStarredSightings,
     starSighting,
     unstarSighting,
