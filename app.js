@@ -279,6 +279,7 @@
       notes: String(s.notes || "").trim(),
       origin: s.origin === "domestic" ? "domestic" : "wild",
       condition: CONDITION_OPTIONS.some((c) => c.value === s.condition) ? s.condition : "alive",
+      variant: typeof s.variant === "string" && s.variant ? s.variant : "standard",
       conservation: CONSERVATION_META[String(s.conservation || "").toUpperCase()]
         ? String(s.conservation).toUpperCase()
         : "DD",
@@ -1027,6 +1028,7 @@
     $("inputDatetime").value = nowDatetimeLocal();
     $("inputOrigin").value = "wild";
     $("inputStatus").value = "native";
+    if ($("inputVariant")) $("inputVariant").value = "standard";
     $("inputConservation").value = "LC";
     clearFormCoords(false);
     hidePinPicker();
@@ -1086,6 +1088,7 @@
     $("inputDatetime").value = s.datetime;
     $("inputNotes").value = s.notes;
     $("inputOrigin").value = s.origin;
+    if ($("inputVariant")) $("inputVariant").value = s.variant || "standard";
     $("inputStatus").value = s.status;
     $("inputConservation").value = s.conservation;
     setConditionValue(s.condition);
@@ -1662,6 +1665,7 @@
       notes: $("inputNotes").value,
       origin: $("inputOrigin").value,
       condition: $("inputCondition").value,
+      variant: $("inputVariant")?.value || "standard",
       conservation: $("inputConservation").value,
       status: $("inputStatus").value,
       photo: state.currentPhotoDataUrl
@@ -2071,6 +2075,15 @@
             <div class="card-badges">
               ${isSignSection ? `<span class="badge badge-remains">Sign Only</span>` : ""}
               ${s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
+              ${(() => {
+                if (!FRIENDS || isSignSection) return "";
+                const bd = FRIENDS.getSightingPointsBreakdown(s);
+                const vBadge = bd.variantBonus > 0
+                  ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus.toLocaleString()} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus.toLocaleString()}</span>`
+                  : "";
+                const pBadge = `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.32);background:rgba(245,158,11,0.09);font-size:0.65rem;">+${bd.total.toLocaleString()} pts</span>`;
+                return `${vBadge}${pBadge}`;
+              })()}
               <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
               <span class="badge badge-domestic">${escapeHtml(s.origin)}</span>
               ${s.group ? `<span class="badge badge-dd">${escapeHtml(s.group)}</span>` : ""}
@@ -3815,6 +3828,7 @@
     const extraNote = [traitNotes, tagSummary].filter(Boolean).join("\n");
 
     const detectedCondition = aiContext.lastResult?.traits?.conditionOrSign;
+    const detectedVariant = aiContext.lastResult?.traits?.variantMutation;
 
     closeModal("aiIdModal");
 
@@ -3825,6 +3839,9 @@
       }
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
+      }
+      if (detectedVariant && $("inputVariant") && DATA.VARIANT_MUTATION_OPTIONS?.some((v) => v.key === detectedVariant)) {
+        $("inputVariant").value = detectedVariant;
       }
       if (extraNote) {
         const cur = $("inputNotes").value.trim();
@@ -3841,6 +3858,9 @@
       if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
+      }
+      if (detectedVariant && $("inputVariant") && DATA.VARIANT_MUTATION_OPTIONS?.some((v) => v.key === detectedVariant)) {
+        $("inputVariant").value = detectedVariant;
       }
       if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
       if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
@@ -3860,6 +3880,9 @@
       if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
       if (detectedCondition && CONDITION_OPTIONS.some((c) => c.value === detectedCondition)) {
         setConditionValue(detectedCondition);
+      }
+      if (detectedVariant && $("inputVariant") && DATA.VARIANT_MUTATION_OPTIONS?.some((v) => v.key === detectedVariant)) {
+        $("inputVariant").value = detectedVariant;
       }
       if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
       if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
@@ -5991,7 +6014,7 @@
     totalEl.innerHTML = byTotal.length ? byTotal.map((p, idx) => {
       const pct = Math.min(100, (p.totalPoints / maxTotal) * 100);
       const bestText = p.bestFind
-        ? `Rarest: ${escapeHtml(p.bestFind.name)} (${escapeHtml(p.bestFind.tier)} · ${p.bestFind.points} pts)`
+        ? `Rarest: ${escapeHtml(p.bestFind.name)} (${escapeHtml(p.bestFind.tier)}${p.bestFind.variantLabel ? ` • ${escapeHtml(p.bestFind.variantLabel)}` : ""} · ${p.bestFind.points.toLocaleString()} pts)`
         : "No living sightings yet";
       return `
         <div class="lb-row ${p.isMe ? "is-me" : ""}">
@@ -6175,7 +6198,14 @@
               <div class="card-meta-item"><span>${escapeHtml(s.location || "")}</span></div>
               <div class="card-meta-item"><span>${escapeHtml(formatDisplayDate(s.datetime))}</span></div>
             </div>
-            ${s.rarity ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;"><span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>${isAliveSighting(s) && FRIENDS ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${FRIENDS.getSightingPoints(s)} pts</span>` : ""}</div>` : (isAliveSighting(s) && FRIENDS ? `<div><span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${FRIENDS.getSightingPoints(s)} pts</span></div>` : "")}
+            ${(() => {
+              const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : null;
+              const hasVar = bd && bd.variantBonus > 0;
+              const rBadge = s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : "";
+              const vBadge = hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
+              const pBadge = isAliveSighting(s) && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
+              return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
+            })()}
           </div>
         </article>
       `;
@@ -6636,9 +6666,19 @@
     }
   }
 
+  function buildVariantOptions() {
+    const sel = $("inputVariant");
+    const opts = DATA.VARIANT_MUTATION_OPTIONS || [];
+    if (!sel || !opts.length) return;
+    sel.innerHTML = opts.map((o) =>
+      `<option value="${escapeHtml(o.key)}">${escapeHtml(o.label)} (${o.bonus > 0 ? `+${o.bonus.toLocaleString()} pts` : "+0 pts"})</option>`
+    ).join("");
+  }
+
   // ---------- Initialize App ----------
   function init() {
     buildConditionPills();
+    buildVariantOptions();
     buildAiTraitTags();
     loadEncycCache();
     loadAllStorage();
