@@ -3727,6 +3727,7 @@ details[open] > .form-details-summary {
 }
 
 .ws-pin-inner {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -3738,6 +3739,8 @@ details[open] > .form-details-summary {
 
 .leaflet-container .leaflet-marker-pane .ws-pin-inner img,
 .ws-pin-inner img {
+  position: absolute;
+  inset: 0;
   width: 100% !important;
   height: 100% !important;
   max-width: 100% !important;
