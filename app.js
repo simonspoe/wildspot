@@ -9,6 +9,7 @@
   const ECO = window.WILDSPOT_ECO;
   const AI = window.WILDSPOT_AI;
   const CLOUD = window.WILDSPOT_CLOUD;
+  const FRIENDS = window.WILDSPOT_FRIENDS;
   const {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -1506,6 +1507,9 @@
     renderAll();
     refreshRarityForSighting(record.id, false);
     if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(record);
+    if (isNew && isAliveSighting(record) && FRIENDS && CLOUD?.getCurrentUser()) {
+      FRIENDS.notifyFriendsOfSighting(record);
+    }
 
     // Gently pan to the newly saved exact pin so the user immediately sees it on the map
     if (isNew && hasValidCoords(record.lat, record.lng) && map) {
@@ -3562,11 +3566,13 @@
   }
 
   function switchPageTab(tab) {
-    activePageTab = tab === "encyclopedia" ? "encyclopedia" : "dashboard";
+    activePageTab = tab === "encyclopedia" ? "encyclopedia" : (tab === "friends" ? "friends" : "dashboard");
     $("tabDashboardBtn").classList.toggle("active", activePageTab === "dashboard");
     $("tabEncyclopediaBtn").classList.toggle("active", activePageTab === "encyclopedia");
+    $("tabFriendsBtn")?.classList.toggle("active", activePageTab === "friends");
     $("dashboardView").classList.toggle("hidden", activePageTab !== "dashboard");
     $("encyclopediaView").classList.toggle("hidden", activePageTab !== "encyclopedia");
+    $("friendsView")?.classList.toggle("hidden", activePageTab !== "friends");
 
     if (activePageTab === "dashboard" && map) {
       setTimeout(() => map.invalidateSize(), 60);
@@ -3576,6 +3582,8 @@
         const list = getDiscoveredSpeciesList();
         if (list[0]) openEncyclopediaSpecies(list[0]);
       }
+    } else if (activePageTab === "friends") {
+      loadAndRenderFriendsTab();
     }
   }
 
@@ -4156,9 +4164,21 @@
 
   // ---------- Event Wiring ----------
   function bindEvents() {
-    // Primary page tabs (Dashboard | Encyclopedia)
+    // Primary page tabs (Dashboard | Encyclopedia | Friends)
     $("tabDashboardBtn").addEventListener("click", () => switchPageTab("dashboard"));
     $("tabEncyclopediaBtn").addEventListener("click", () => switchPageTab("encyclopedia"));
+    $("tabFriendsBtn")?.addEventListener("click", () => switchPageTab("friends"));
+    $("friendsSignInCtaBtn")?.addEventListener("click", () => { updateAuthUI(); openModal("authModal"); });
+    $("friendsShareAppOutBtn")?.addEventListener("click", shareWildSpotApp);
+    $("shareAppBtn")?.addEventListener("click", shareWildSpotApp);
+    $("copyFriendCodeBtn")?.addEventListener("click", copyMyFriendCode);
+    $("friendsRefreshBtn")?.addEventListener("click", () => loadAndRenderFriendsTab(true));
+    $("addFriendForm")?.addEventListener("submit", handleAddFriendSubmit);
+    $("markNotifsReadBtn")?.addEventListener("click", handleMarkNotifsRead);
+    $("filterFriendSelect")?.addEventListener("change", renderFriendsSightingsOnly);
+    $("openCreateChallengeBtn")?.addEventListener("click", openCreateChallengeModal);
+    $("challengeTypeSelect")?.addEventListener("change", updateChallengeTargetInputUI);
+    $("challengeForm")?.addEventListener("submit", handleCreateChallengeSubmit);
     $("encycSearchInput").addEventListener("input", renderEncyclopediaList);
     $("encycAnyBtn").addEventListener("click", openEncyclopediaBySearch);
     $("encycAnyInput").addEventListener("keydown", (e) => {
@@ -4601,6 +4621,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (!$("lightboxModal").classList.contains("hidden")) closeModal("lightboxModal");
+      else if (!$("challengeModal").classList.contains("hidden")) closeModal("challengeModal");
       else if (!$("authModal").classList.contains("hidden") && !(CLOUD?.getRequireAuth() && !CLOUD?.getCurrentUser())) closeModal("authModal");
       else if (!$("installModal").classList.contains("hidden")) closeModal("installModal");
       else if (!$("aiIdModal").classList.contains("hidden")) closeModal("aiIdModal");
@@ -5001,6 +5022,515 @@
     showToast("Signed Out", "Signed out safely. Your local offline backup stays on this device.", "info");
   }
 
+  // ---------- Family & Friends Social, Notifications & Challenges ----------
+  let friendsCache = {
+    myProfile: null,
+    friends: [],
+    incoming: [],
+    outgoing: [],
+    profileMap: {},
+    friendSightings: [],
+    notifications: [],
+    challenges: []
+  };
+
+  function setFriendsStatus(msg, variant = "info") {
+    const el = $("friendsActionStatus");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = msg;
+    el.className = `lookup-status ${variant}`;
+  }
+
+  async function shareWildSpotApp() {
+    const url = FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
+    const code = friendsCache.myProfile?.friend_code;
+    const text = code
+      ? `Join me on WildSpot to track wildlife, share sightings & do challenges! My Friend Code: ${code}`
+      : "Join me on WildSpot to track wildlife, share sightings & do challenges!";
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "WildSpot — Wildlife Tracker", text, url });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      showToast("Link Copied!", "Paste it into a text/email to invite family & friends.", "success");
+    } catch {
+      showToast("Share Link", url, "info", { duration: 7000 });
+    }
+  }
+
+  async function copyMyFriendCode() {
+    const code = friendsCache.myProfile?.friend_code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast("Friend Code Copied", `${code} copied — send it to family & friends!`, "success");
+    } catch {
+      showToast("Your Friend Code", code, "info", { duration: 6000 });
+    }
+  }
+
+  function updateFriendsTabBadge() {
+    const badge = $("friendsTabBadge");
+    if (!badge) return;
+    const unread = (friendsCache.notifications || []).filter((n) => !n.is_read).length;
+    const pendingIn = (friendsCache.incoming || []).length;
+    const total = unread + pendingIn;
+    if (total > 0) {
+      badge.textContent = String(total);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+
+  function renderFriendsListPanel() {
+    const el = $("friendsListContainer");
+    if (!el) return;
+    const { friends, incoming, outgoing } = friendsCache;
+    $("friendsCountPill").textContent = String(friends.length);
+
+    const parts = [];
+
+    if (incoming.length) {
+      parts.push(`<div class="fieldset-title" style="margin:0;">Incoming Requests (${incoming.length})</div>`);
+      incoming.forEach((req) => {
+        const name = req.profile?.display_name || req.profile?.username || "User";
+        const init = name.slice(0, 2).toUpperCase();
+        parts.push(`
+          <div class="friend-row-item">
+            <div class="friend-row-meta">
+              <div class="friend-avatar-sm">${escapeHtml(init)}</div>
+              <div>
+                <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
+                <div class="encyc-item-sci">@${escapeHtml(req.profile?.username || "")}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:0.35rem;">
+              <button type="button" class="btn-primary btn-sm" data-accept-req="${escapeHtml(req.id)}">Accept</button>
+              <button type="button" class="card-action-btn danger" data-decline-req="${escapeHtml(req.id)}">Decline</button>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    if (friends.length) {
+      parts.push(`<div class="fieldset-title" style="margin:${incoming.length ? "0.4rem" : "0"} 0 0;">Accepted Friends (${friends.length})</div>`);
+      friends.forEach((f) => {
+        const name = f.profile?.display_name || f.profile?.username || "Friend";
+        const init = name.slice(0, 2).toUpperCase();
+        const sightingCount = friendsCache.friendSightings.filter((s) => s.user_id === f.otherId).length;
+        parts.push(`
+          <div class="friend-row-item">
+            <div class="friend-row-meta">
+              <div class="friend-avatar-sm">${escapeHtml(init)}</div>
+              <div>
+                <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
+                <div class="encyc-item-sci">@${escapeHtml(f.profile?.username || "")} &bull; ${sightingCount} sighting${sightingCount === 1 ? "" : "s"}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:0.35rem;">
+              <button type="button" class="card-action-btn" data-view-friend-id="${escapeHtml(f.otherId)}">View</button>
+              <button type="button" class="card-action-btn danger" data-remove-friend="${escapeHtml(f.id)}">Remove</button>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    if (outgoing.length) {
+      parts.push(`<div class="fieldset-title" style="margin:0.4rem 0 0;">Sent Requests (${outgoing.length})</div>`);
+      outgoing.forEach((req) => {
+        const name = req.profile?.display_name || req.profile?.username || "User";
+        parts.push(`
+          <div class="friend-row-item">
+            <span style="font-size:0.82rem;color:var(--text-secondary);">Waiting on <strong>${escapeHtml(name)}</strong> (@${escapeHtml(req.profile?.username || "")})</span>
+            <button type="button" class="card-action-btn danger" data-remove-friend="${escapeHtml(req.id)}">Cancel</button>
+          </div>
+        `);
+      });
+    }
+
+    if (!parts.length) {
+      parts.push(`<div class="empty-state" style="padding:1rem;">No friends yet. Click <strong>Share App</strong> and send your Friend Code to family!</div>`);
+    }
+
+    el.innerHTML = parts.join("");
+
+    el.querySelectorAll("[data-accept-req]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await FRIENDS.respondToFriendRequest(btn.dataset.acceptReq, true);
+          showToast("Friend Added!", "You can now see each other's sightings, alerts & challenges.", "success");
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+    el.querySelectorAll("[data-decline-req]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await FRIENDS.respondToFriendRequest(btn.dataset.declineReq, false);
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+    el.querySelectorAll("[data-remove-friend]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await FRIENDS.removeFriendship(btn.dataset.removeFriend);
+          showToast("Updated", "Removed friend / cancelled request.", "info");
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+    el.querySelectorAll("[data-view-friend-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("filterFriendSelect").value = btn.dataset.viewFriendId;
+        renderFriendsSightingsOnly();
+        $("friendsSightingsContainer").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+  }
+
+  function renderFriendNotificationsPanel() {
+    const el = $("friendNotifsContainer");
+    if (!el) return;
+    const list = friendsCache.notifications || [];
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:1rem;">No friend notifications yet. When friends log sightings or invite you to challenges, they appear here.</div>`;
+      return;
+    }
+    el.innerHTML = list.slice(0, 15).map((n) => `
+      <div class="friend-notif-item ${n.is_read ? "" : "unread"}">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+          <strong style="font-size:0.82rem;color:#fff;">${escapeHtml(n.title)}</strong>
+          ${!n.is_read ? `<span class="badge badge-sign">New</span>` : ""}
+        </div>
+        ${n.body ? `<div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(n.body)}</div>` : ""}
+        <div class="encyc-item-sci">${escapeHtml(formatDisplayDate(n.created_at))}</div>
+      </div>
+    `).join("");
+  }
+
+  function renderChallengesPanel() {
+    const el = $("challengesContainer");
+    if (!el) return;
+    const challenges = friendsCache.challenges || [];
+    $("challengesCountPill").textContent = String(challenges.length);
+
+    if (!challenges.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">No active wildlife challenges yet. Click <strong>+ Create Challenge</strong> to race family &amp; friends!</div>`;
+      return;
+    }
+
+    const myId = CLOUD?.getCurrentUser()?.id;
+    const allByUser = {};
+    allByUser[myId] = state.sightings;
+    (friendsCache.friendSightings || []).forEach((s) => {
+      if (!allByUser[s.user_id]) allByUser[s.user_id] = [];
+      allByUser[s.user_id].push(s);
+    });
+
+    const cards = challenges.map((ch) => {
+      const isCreator = ch.creator_id === myId;
+      const isJoined = (ch.participantIds || []).includes(myId);
+      const goal = Math.max(1, Number(ch.goal_count) || 1);
+
+      const leaderboard = (ch.participantIds || []).map((uid) => {
+        const prof = friendsCache.profileMap[uid] || { display_name: uid === myId ? "You" : "Friend", username: "" };
+        const name = uid === myId ? `${prof.display_name || "You"} (You)` : (prof.display_name || prof.username || "Friend");
+        const score = FRIENDS.scoreParticipantForChallenge(ch, allByUser[uid] || []);
+        return { uid, name, score, pct: Math.min(100, (score / goal) * 100) };
+      }).sort((a, b) => b.score - a.score);
+
+      const targetDescMap = {
+        count_living: `${goal} living sightings`,
+        count_unique_species: `${goal} unique living species`,
+        count_taxon: `${goal} ${ch.target_value || "species"}`,
+        find_species: `Find ${ch.target_value || "species"}`
+      };
+
+      return `
+        <div class="challenge-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+            <div>
+              <div style="font-weight:700;font-size:0.95rem;color:#fff;">${escapeHtml(ch.title)}</div>
+              <div class="encyc-item-sci">${escapeHtml(targetDescMap[ch.target_type] || `${goal} goal`)} &bull; ${escapeHtml(ch.start_date)} &rarr; ${escapeHtml(ch.end_date)}</div>
+            </div>
+            ${isCreator
+              ? `<button type="button" class="card-action-btn danger" data-del-challenge="${escapeHtml(ch.id)}">Delete</button>`
+              : (!isJoined ? `<button type="button" class="btn-primary btn-sm" data-join-challenge="${escapeHtml(ch.id)}">Join</button>` : `<span class="badge badge-lc">Joined</span>`)}
+          </div>
+          ${ch.description ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(ch.description)}</div>` : ""}
+          <div class="challenge-board">
+            ${leaderboard.map((p, idx) => `
+              <div class="challenge-player-row">
+                <div class="challenge-player-top">
+                  <span>${idx === 0 && p.score > 0 ? "🏆 " : ""}${escapeHtml(p.name)}</span>
+                  <span style="font-family:var(--font-mono);color:${p.score >= goal ? "var(--emerald)" : "var(--text-secondary)"};">${p.score} / ${goal}</span>
+                </div>
+                <div class="taxon-bar-track" style="margin:0;">
+                  <div class="taxon-bar-fill" style="width:${p.pct}%;"></div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    el.innerHTML = `<div class="challenge-grid">${cards}</div>`;
+
+    el.querySelectorAll("[data-del-challenge]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await FRIENDS.deleteChallenge(btn.dataset.delChallenge);
+          showToast("Challenge Deleted", "Removed the challenge.", "info");
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+    el.querySelectorAll("[data-join-challenge]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await FRIENDS.joinChallenge(btn.dataset.joinChallenge);
+          showToast("Joined Challenge!", "Your living sightings now count toward the leaderboard.", "success");
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          showToast("Error", err.message, "error");
+        }
+      });
+    });
+  }
+
+  function renderFriendsSightingsOnly() {
+    const el = $("friendsSightingsContainer");
+    const sel = $("filterFriendSelect");
+    if (!el) return;
+
+    const filterUid = sel?.value || "all";
+    const rows = (friendsCache.friendSightings || []).filter((s) => filterUid === "all" || s.user_id === filterUid);
+    $("friendsSightingsCountPill").textContent = String(rows.length);
+
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">${friendsCache.friends.length ? "No sightings shared by your accepted friends yet." : "Accept a friend request to see family &amp; friends' sightings here. Only friends can view each other's sightings."}</div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="friend-sightings-grid">${rows.map((s) => {
+      const prof = friendsCache.profileMap[s.user_id] || { display_name: "Friend", username: "" };
+      const cm = getConservationMeta(s.conservation);
+      const cond = getConditionMeta(s.condition);
+      const icon = getGroupIcon(s.tax_group, s.tax_class);
+      const media = s.photo
+        ? `<img src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.common_name)}" style="width:100%;height:145px;object-fit:cover;display:block;border-bottom:1px solid var(--border);" />`
+        : `<div class="card-media-placeholder" style="height:120px;"><img src="${escapeHtml(icon)}" alt="" style="width:58px;height:58px;" /></div>`;
+      return `
+        <article class="sighting-card">
+          <div style="position:relative;">
+            ${media}
+            <div class="card-media-overlay">
+              <span class="badge ${cm.badgeClass}">${cm.code}</span>
+              <span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="encyc-item-sci" style="color:var(--sky);font-style:normal;">Spotted by <strong>${escapeHtml(prof.display_name || prof.username)}</strong></div>
+            <h3 class="card-common">${escapeHtml(s.common_name)}</h3>
+            <div class="card-sci">${escapeHtml(s.scientific_name || "")}</div>
+            <div class="card-meta-list">
+              <div class="card-meta-item"><span>${escapeHtml(s.location || "")}</span></div>
+              <div class="card-meta-item"><span>${escapeHtml(formatDisplayDate(s.datetime))}</span></div>
+            </div>
+            ${s.rarity ? `<div><span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span></div>` : ""}
+          </div>
+        </article>
+      `;
+    }).join("")}</div>`;
+  }
+
+  async function loadAndRenderFriendsTab(showToastMsg = false) {
+    if (!FRIENDS || !CLOUD) return;
+    const signedIn = Boolean(CLOUD.getCurrentUser());
+    $("friendsSignedOutCard")?.classList.toggle("hidden", signedIn);
+    $("friendsSignedInGrid")?.classList.toggle("hidden", !signedIn);
+    if (!signedIn) return;
+
+    try {
+      const [myProfile, overview, friendSightings, notifications, challenges] = await Promise.all([
+        FRIENDS.ensureMyProfile(),
+        FRIENDS.fetchFriendsOverview(),
+        FRIENDS.fetchFriendsSightings(),
+        FRIENDS.fetchNotifications(),
+        FRIENDS.fetchChallenges()
+      ]);
+
+      friendsCache = {
+        myProfile,
+        friends: overview.friends,
+        incoming: overview.incoming,
+        outgoing: overview.outgoing,
+        profileMap: overview.profileMap,
+        friendSightings,
+        notifications,
+        challenges
+      };
+
+      if (myProfile) {
+        $("myFriendCodeText").textContent = myProfile.friend_code;
+        $("myUsernameText").textContent = `@${myProfile.username}`;
+      }
+
+      // Populate friend filter dropdown
+      const sel = $("filterFriendSelect");
+      if (sel) {
+        const cur = sel.value || "all";
+        sel.innerHTML = [`<option value="all">All Friends (${overview.friends.length})</option>`]
+          .concat(overview.friends.map((f) =>
+            `<option value="${escapeHtml(f.otherId)}"${f.otherId === cur ? " selected" : ""}>${escapeHtml(f.profile.display_name || f.profile.username)}</option>`
+          )).join("");
+      }
+
+      renderFriendsListPanel();
+      renderFriendNotificationsPanel();
+      renderChallengesPanel();
+      renderFriendsSightingsOnly();
+      updateFriendsTabBadge();
+
+      if (showToastMsg) showToast("Refreshed", "Friends, notifications & challenges updated.", "success");
+    } catch (err) {
+      setFriendsStatus(`Could not load friends data: ${err.message}`, "warn");
+    }
+  }
+
+  async function handleAddFriendSubmit(e) {
+    e.preventDefault();
+    const val = $("addFriendInput").value.trim();
+    if (!val) {
+      setFriendsStatus("Enter a Friend Code (WS-...) or @username.", "warn");
+      return;
+    }
+    const btn = $("sendFriendReqBtn");
+    btn.disabled = true;
+    setFriendsStatus("Sending friend request...", "info");
+    try {
+      const res = await FRIENDS.sendFriendRequest(val);
+      $("addFriendInput").value = "";
+      setFriendsStatus(`Friend request sent to ${res.target.display_name || res.target.username}!`, "success");
+      showToast("Request Sent!", `Sent to ${res.target.display_name || res.target.username}.`, "success");
+      loadAndRenderFriendsTab(false);
+    } catch (err) {
+      setFriendsStatus(err.message || "Could not send request.", "warn");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function handleMarkNotifsRead() {
+    if (!FRIENDS) return;
+    await FRIENDS.markAllNotificationsRead();
+    friendsCache.notifications.forEach((n) => { n.is_read = true; });
+    renderFriendNotificationsPanel();
+    updateFriendsTabBadge();
+  }
+
+  function updateChallengeTargetInputUI() {
+    const t = $("challengeTypeSelect").value;
+    const wrap = $("challengeTargetValueWrap");
+    const label = $("challengeTargetValueLabel");
+    if (t === "count_taxon") {
+      wrap.classList.remove("hidden");
+      label.textContent = "Taxon Group (e.g. Birds, Reptiles, Insects, Aves)";
+    } else if (t === "find_species") {
+      wrap.classList.remove("hidden");
+      label.textContent = "Specific Species Name (e.g. Painted Bunting)";
+      $("challengeGoalInput").value = "1";
+    } else {
+      wrap.classList.add("hidden");
+    }
+  }
+
+  function openCreateChallengeModal() {
+    if (!CLOUD?.getCurrentUser()) {
+      openModal("authModal");
+      return;
+    }
+    $("challengeForm").reset();
+    const today = new Date();
+    const nextWeek = new Date(Date.now() + 7 * 86400000);
+    const pad = (n) => String(n).padStart(2, "0");
+    $("challengeStartDate").value = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    $("challengeEndDate").value = `${nextWeek.getFullYear()}-${pad(nextWeek.getMonth() + 1)}-${pad(nextWeek.getDate())}`;
+    updateChallengeTargetInputUI();
+
+    const inv = $("challengeInviteList");
+    if (!friendsCache.friends.length) {
+      inv.innerHTML = `<div style="grid-column:1/-1;font-size:0.78rem;color:var(--text-muted);">No accepted friends yet — you can still create a solo challenge and invite them later!</div>`;
+    } else {
+      inv.innerHTML = friendsCache.friends.map((f) => `
+        <label class="alert-rank-item">
+          <span style="font-size:0.78rem;color:var(--text);">${escapeHtml(f.profile.display_name || f.profile.username)}</span>
+          <input type="checkbox" data-invite-friend="${escapeHtml(f.otherId)}" checked />
+        </label>
+      `).join("");
+    }
+    openModal("challengeModal");
+  }
+
+  async function handleCreateChallengeSubmit(e) {
+    e.preventDefault();
+    if (!FRIENDS) return;
+    const title = $("challengeTitleInput").value.trim();
+    const endDate = $("challengeEndDate").value;
+    if (!title || !endDate) {
+      showToast("Missing Fields", "Enter a challenge title and end date.", "warn");
+      return;
+    }
+    const inviteIds = Array.from(document.querySelectorAll("input[data-invite-friend]:checked"))
+      .map((cb) => cb.dataset.inviteFriend);
+
+    const btn = $("saveChallengeBtn");
+    btn.disabled = true;
+    try {
+      await FRIENDS.createChallenge({
+        title,
+        description: $("challengeDescInput").value.trim(),
+        targetType: $("challengeTypeSelect").value,
+        targetValue: $("challengeTargetValueInput").value.trim(),
+        goalCount: Number($("challengeGoalInput").value) || 1,
+        startDate: $("challengeStartDate").value,
+        endDate,
+        inviteIds
+      });
+      closeModal("challengeModal");
+      showToast("Challenge Created!", `"${title}" is live! Invited friends received a notification.`, "success");
+      loadAndRenderFriendsTab(false);
+    } catch (err) {
+      showToast("Error", err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function initCloudAuth() {
     if (!CLOUD || !CLOUD.isAvailable()) return;
     try {
@@ -5008,6 +5538,19 @@
       updateAuthUI();
       if (CLOUD.getCurrentUser()) {
         syncCloudProfile("merge", true);
+        if (FRIENDS) {
+          FRIENDS.ensureMyProfile().then(() => {
+            if (activePageTab === "friends") loadAndRenderFriendsTab(false);
+            else {
+              Promise.all([FRIENDS.fetchNotifications(), FRIENDS.fetchFriendsOverview()])
+                .then(([notifs, ov]) => {
+                  friendsCache.notifications = notifs;
+                  friendsCache.incoming = ov.incoming;
+                  updateFriendsTabBadge();
+                }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
       }
       CLOUD.onAuthStateChange((event, session) => {
         updateAuthUI();
@@ -5017,6 +5560,7 @@
           setTimeout(() => $("newPasswordInput")?.focus(), 80);
         } else if (event === "SIGNED_IN" && session?.user) {
           syncCloudProfile("merge", true);
+          if (FRIENDS) FRIENDS.ensureMyProfile().then(() => { if (activePageTab === "friends") loadAndRenderFriendsTab(false); }).catch(() => {});
         }
       });
     } catch {
