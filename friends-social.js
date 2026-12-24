@@ -274,8 +274,88 @@ window.WILDSPOT_FRIENDS = (() => {
     return { friends, incoming, outgoing, profileMap };
   }
 
+  // Lightweight score-only fetch (NO photo column!) so leaderboards stay instant across hundreds of sightings
+  async function fetchFriendsScoreSightings(limit = 1000) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+
+    const { data, error } = await client
+      .from("sightings")
+      .select("id, user_id, common_name, scientific_name, condition, conservation, rarity, datetime")
+      .neq("user_id", user.id)
+      .order("datetime", { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+    return data || [];
+  }
+
+  // Rarity-based points engine (Living sightings only; rarer finds earn exponentially more points!)
+  const RARITY_TIER_BASE_POINTS = {
+    "Mythic": 500,
+    "Very Rare": 250,
+    "Rare": 120,
+    "Uncommon": 50,
+    "Common": 20,
+    "Abundant": 10
+  };
+
+  function getSightingPoints(sighting) {
+    if (!sighting) return 0;
+    if (String(sighting.condition || "alive").toLowerCase() !== "alive") return 0;
+    const r = sighting.rarity;
+    if (r && typeof r === "object") {
+      const score = Number.isFinite(Number(r.score)) ? Math.max(0, Math.min(100, Math.round(Number(r.score)))) : 0;
+      const tier = String(r.tier || "");
+      const base = RARITY_TIER_BASE_POINTS[tier] ?? (
+        score >= 90 ? 500 :
+        score >= 75 ? 250 :
+        score >= 60 ? 120 :
+        score >= 40 ? 50 :
+        score >= 20 ? 20 : 10
+      );
+      return base + score;
+    }
+    // Unscored living sighting fallback until contextual rarity is computed
+    return 15;
+  }
+
+  function computeUserScoreSummary(sightings) {
+    let totalPoints = 0;
+    let livingCount = 0;
+    let scoredCount = 0;
+    let bestFind = null;
+    let bestPoints = 0;
+
+    (sightings || []).forEach((s) => {
+      if (String(s.condition || "alive").toLowerCase() !== "alive") return;
+      livingCount++;
+      const pts = getSightingPoints(s);
+      totalPoints += pts;
+      if (s.rarity && typeof s.rarity === "object") scoredCount++;
+      if (pts > bestPoints) {
+        bestPoints = pts;
+        bestFind = {
+          name: s.commonName || s.common_name || "Unknown",
+          tier: s.rarity?.tier || "Unscored",
+          score: Number(s.rarity?.score) || 0,
+          points: pts
+        };
+      }
+    });
+
+    return {
+      totalPoints,
+      livingCount,
+      scoredCount,
+      avgPoints: livingCount > 0 ? Math.round((totalPoints / livingCount) * 10) / 10 : 0,
+      bestFind
+    };
+  }
+
   // Postgres RLS guarantees ONLY accepted friends' sightings are returned!
-  async function fetchFriendsSightings(limit = 120) {
+  async function fetchFriendsSightings(limit = 60) {
     const client = getActiveClient();
     const user = currentUser();
     if (!client || !user) return [];
@@ -649,6 +729,10 @@ window.WILDSPOT_FRIENDS = (() => {
     removeFriendship,
     fetchFriendsOverview,
     fetchFriendsSightings,
+    fetchFriendsScoreSightings,
+    RARITY_TIER_BASE_POINTS,
+    getSightingPoints,
+    computeUserScoreSummary,
     fetchNotifications,
     markAllNotificationsRead,
     notifyFriendsOfSighting,
