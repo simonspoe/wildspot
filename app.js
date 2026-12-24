@@ -3699,10 +3699,19 @@
   const SIGN_CONDITION_TO_TERM = {
     feather: "23",
     scat: "25",
+    pellet: "25",
     tracks: "26",
+    trail: "26",
     remains: "27,28,35",
     shed: "28",
+    gall: "29",
     eggs: "30,35",
+    nest: "35",
+    burrow: "35",
+    web: "35",
+    hive: "35",
+    lodge: "35",
+    chew: "32,35",
     antlers: "27",
     fossil: "27",
     other_sign: "23,25,26,27,28,29,30,31,32,35"
@@ -3775,7 +3784,7 @@
     if (/\b(caterpillar|larva|larvae|larval|grub|maggot|wriggler)\b/.test(blob)) return "larva";
     if (/\b(pupa|pupae|chrysalis|chrysalides|cocoon)\b/.test(blob)) return "pupa";
     if (/\bnymph\b/.test(blob)) return "nymph";
-    if (/\b(tracks?|footprints?|scat|droppings?|shed|molt|exoskeleton|feather|fur|remains|bone|skull|antler|horn|fossil|shell)\b/.test(blob)) return "signs";
+    if (/\b(tracks?|footprints?|trails?|slides?|scats?|droppings?|pellets?|nests?|burrows?|dens?|tunnels?|webs?|cocoons?|hives?|mounds?|lodges?|dams?|dreys?|shed|molt|exoskeleton|feather|fur|remains|bone|skull|antler|horn|quill|chew|gnaw|rub|scratch|gall|leafmine|fossil|shell)\b/.test(blob)) return "signs";
     if (/\b(eggs?|nest)\b/.test(blob)) return "egg";
     if (/\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|puppy|kitten|calf|foal|cub|young|seedling)\b/.test(blob)) return "juvenile";
     if (candidate?.category === "breed" || candidate?.origin === "domestic" || /\b(morph|phase|melanistic|leucistic|albino|piebald|brindle|calico|tabby|breed|subspecies|breeding plumage|non-breeding)\b/.test(blob)) {
@@ -5130,6 +5139,21 @@
               </div>
             ` : ""}
             ${lp.disclaimer ? `<div class="ai-health-disclaimer">${escapeHtml(lp.disclaimer)}</div>` : ""}
+          </div>
+        `);
+      }
+
+      if (aiDossier.fieldSigns) {
+        const fs = aiDossier.fieldSigns;
+        parts.push(`
+          <div class="encyc-section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
+            <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings &amp; Homes</h3>
+            <div class="encyc-care-grid">
+              ${fs.tracks ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Tracks / Prints</div><div class="encyc-care-cell-val">${escapeHtml(fs.tracks)}</div></div>` : ""}
+              ${fs.droppings ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Droppings / Scat / Pellets</div><div class="encyc-care-cell-val">${escapeHtml(fs.droppings)}</div></div>` : ""}
+              ${fs.homes ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Nests / Burrows / Webs</div><div class="encyc-care-cell-val">${escapeHtml(fs.homes)}</div></div>` : ""}
+              ${fs.otherSigns ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Other Clues (Sheds, Marks, Calls)</div><div class="encyc-care-cell-val">${escapeHtml(fs.otherSigns)}</div></div>` : ""}
+            </div>
           </div>
         `);
       }
