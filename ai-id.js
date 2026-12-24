@@ -27,7 +27,8 @@ window.WILDSPOT_AI = (() => {
   };
 
   const VALID_CONDITIONS = new Set([
-    "alive", "tracks", "scat", "shed", "eggs", "antlers", "remains", "fossil", "feather", "deceased", "other_sign"
+    "alive", "tracks", "trail", "scat", "pellet", "nest", "burrow", "web", "hive", "lodge",
+    "eggs", "shed", "antlers", "feather", "chew", "gall", "remains", "fossil", "deceased", "other_sign"
   ]);
   const VALID_CONSERVATION = new Set(["CR", "EN", "VU", "NT", "LC", "INV", "DD"]);
   const VALID_ORIGINS = new Set(["wild", "domestic"]);
@@ -427,7 +428,7 @@ window.WILDSPOT_AI = (() => {
     "lifeStageOrAge": "Adult | Subadult / Immature | Juvenile | Larva / Nymph | Unknown",
     "estimatedAge": "Approximate age range (e.g., '~6–12 months', 'Mature adult (2+ yrs)', 'Early seedling (~2–4 weeks)', or 'Unable to estimate')",
     "sex": "Male | Female | Indeterminate",
-    "conditionOrSign": "alive | tracks | scat | shed | eggs | antlers | remains | feather | deceased | other_sign",
+    "conditionOrSign": "alive | tracks | trail | scat | pellet | nest | burrow | web | hive | lodge | eggs | shed | antlers | feather | chew | gall | remains | fossil | deceased | other_sign",
     "variantMutation": "standard | seasonal_plumage | color_morph_common | dark_light_morph | piebald | melanistic | erythristic | axanthic | leucistic | albino | calico_chimaera | gynandromorph",
     "keyFieldMarks": ["diagnostic mark 1", "diagnostic mark 2", "diagnostic mark 3"]
   },
@@ -625,7 +626,13 @@ window.WILDSPOT_AI = (() => {
   "surprisingFacts": ["Surprising verified fact 1", "Fact 2", "Fact 3", "Fact 4"],
   "lookAlikes": [
     { "name": "Similar Species", "howToDistinguish": "Key separating trait" }
-  ]
+  ],
+  "fieldSigns": {
+    "tracks": "Specific description of footprints/tracks, toe count, claw marks, stride pattern, and size (or N/A if no tracks).",
+    "droppings": "Specific description of scat/droppings/pellets (shape, size, color, contents, where left).",
+    "homes": "Specific description of homes/shelters (nest, burrow, den, web, hive, mound, lodge, cavity, entrance shape, materials & habitat).",
+    "otherSigns": "Specific extra field signs (shed skin, molts, egg cases, feathers/fur, chew/rub/scratch marks, trails, galls, vocalizations, scent)."
+  }
 }`
     ].filter(Boolean).join("\n");
 
@@ -665,6 +672,7 @@ window.WILDSPOT_AI = (() => {
       theoriesAndMysteries: Array.isArray(parsed?.theoriesAndMysteries) ? parsed.theoriesAndMysteries : [],
       surprisingFacts: Array.isArray(parsed?.surprisingFacts) ? parsed.surprisingFacts : [],
       lookAlikes: Array.isArray(parsed?.lookAlikes) ? parsed.lookAlikes : [],
+      fieldSigns: parsed?.fieldSigns && typeof parsed.fieldSigns === "object" ? parsed.fieldSigns : null,
       generatedAt: new Date().toISOString(),
       model: usedModel || model || DEFAULT_MODEL
     };
