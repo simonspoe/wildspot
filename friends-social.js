@@ -282,7 +282,7 @@ window.WILDSPOT_FRIENDS = (() => {
 
     const { data, error } = await client
       .from("sightings")
-      .select("id, user_id, common_name, scientific_name, condition, variant, conservation, rarity, datetime, notes")
+      .select("id, user_id, common_name, scientific_name, origin, status, condition, variant, conservation, rarity, datetime, notes")
       .neq("user_id", user.id)
       .order("datetime", { ascending: false })
       .limit(limit);
@@ -345,8 +345,23 @@ window.WILDSPOT_FRIENDS = (() => {
     "Abundant": 10
   };
 
+  function isDomesticSighting(sighting) {
+    return (
+      String(sighting?.origin || "").toLowerCase() === "domestic" ||
+      String(sighting?.status || "").toLowerCase() === "domestic"
+    );
+  }
+
+  function isCountableWildLiving(sighting) {
+    if (!sighting) return false;
+    if (String(sighting.condition || "alive").toLowerCase() !== "alive") return false;
+    if (isDomesticSighting(sighting)) return false;
+    return true;
+  }
+
   function getSightingPointsBreakdown(sighting) {
-    if (!sighting || String(sighting.condition || "alive").toLowerCase() !== "alive") {
+    // Only wild living sightings count — animal signs/remains AND domestic animals both earn 0 pts!
+    if (!isCountableWildLiving(sighting)) {
       return { total: 0, base: 0, variantBonus: 0, variant: getVariantOptions()[0] };
     }
     const r = sighting.rarity;
@@ -386,7 +401,7 @@ window.WILDSPOT_FRIENDS = (() => {
     let bestPoints = 0;
 
     (sightings || []).forEach((s) => {
-      if (String(s.condition || "alive").toLowerCase() !== "alive") return;
+      if (!isCountableWildLiving(s)) return;
       livingCount++;
       const bd = getSightingPointsBreakdown(s);
       totalPoints += bd.total;
@@ -601,8 +616,8 @@ window.WILDSPOT_FRIENDS = (() => {
     const valLower = String(challenge.target_value || "").trim().toLowerCase();
 
     const qualifying = (sightings || []).filter((s) => {
-      // Only living sightings count!
-      if (String(s.condition || "alive").toLowerCase() !== "alive") return false;
+      // Only wild living sightings count (signs/remains & domestic animals excluded)!
+      if (!isCountableWildLiving(s)) return false;
       const dtMs = s.datetime ? new Date(s.datetime).getTime() : NaN;
       if (!Number.isNaN(dtMs)) {
         if (!Number.isNaN(startMs) && dtMs < startMs) return false;
@@ -792,6 +807,8 @@ window.WILDSPOT_FRIENDS = (() => {
     fetchFriendsSightings,
     fetchFriendsScoreSightings,
     RARITY_TIER_BASE_POINTS,
+    isDomesticSighting,
+    isCountableWildLiving,
     getVariantMeta,
     getSightingPointsBreakdown,
     getSightingPoints,
