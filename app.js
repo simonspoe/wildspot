@@ -4969,8 +4969,11 @@
           updateAuthUI();
           await syncCloudProfile("merge", false);
           showToast("Account Created!", "Your sightings & photos are now backed up to your cloud profile.", "success");
+        } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setAuthStatus("That username or email already exists. Try Sign In, or pick a new username!", "warn");
+          setAuthMode("signin");
         } else {
-          setAuthStatus("Account created! Check your email to confirm, then come back and Sign In.", "success");
+          setAuthStatus("Account created — email confirmation is still ON in Supabase. Turn off 'Confirm email' in Supabase Auth Providers to skip email completely!", "warn");
           setAuthMode("signin");
         }
       } else {
