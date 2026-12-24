@@ -448,6 +448,11 @@
             <span>Signs, Remains &amp; Domestic</span>
             <span class="section-tab-count" id="feedTabSignsCount">0</span>
           </button>
+          <button type="button" class="section-tab section-tab-star" data-feed-section="starred">
+            <span class="tab-star-icon" aria-hidden="true">&#9733;</span>
+            <span>Starred</span>
+            <span class="section-tab-count" id="feedTabStarredCount">0</span>
+          </button>
         </div>
 
         <!-- Feed Toolbar Filters -->
@@ -732,9 +737,15 @@
               <span class="mono-pill" id="friendsSightingsCountPill">0</span>
               <span class="map-free-note" style="color:var(--sky);">Friends Only (RLS Protected)</span>
             </div>
-            <select id="filterFriendSelect" class="toolbar-select" aria-label="Filter by friend">
-              <option value="all">All Friends</option>
-            </select>
+            <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="toggleStarredFriendsBtn" class="eco-toggle-btn" title="Show only starred friend sightings">
+                <span aria-hidden="true" style="color:#fbbf24;">&#9733;</span>
+                <span>Starred Only</span>
+              </button>
+              <select id="filterFriendSelect" class="toolbar-select" aria-label="Filter by friend">
+                <option value="all">All Friends</option>
+              </select>
+            </div>
           </div>
           <div class="friends-card-body" id="friendsSightingsContainer"></div>
         </div>
