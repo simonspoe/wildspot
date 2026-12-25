@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v63",
+      version: "v63",
+      date: "Dec 24, 2026",
+      title: "Instant Full Encyclopedia (No Button Clicking Needed!)",
+      highlights: [
+        "Every species in the Encyclopedia now loads its FULL multi-section Wikipedia article (Description, Taxonomy, Habitat, Behavior, Vocalizations, Diet, Life Cycle, Conservation, Culture & more), GBIF authorship & common aliases, iNaturalist global counts, Field Signs (tracks, droppings, homes), Pest Status, Legality/Permits, and Captive Care automatically — zero API key or button click needed!",
+        "Added a Quick Jump section bar and direct links to Wikipedia, iNaturalist, GBIF, Animal Diversity Web & Encyclopedia of Life.",
+        "If you have a saved Gemini key, extra AI theories/look-alikes/call repertoires now enrich in the background automatically."
+      ]
+    },
+    {
       id: "v62",
       version: "v62",
       date: "Dec 24, 2026",
