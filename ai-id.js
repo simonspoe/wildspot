@@ -579,7 +579,7 @@ window.WILDSPOT_AI = (() => {
       taxSummary ? `Known taxonomy: ${taxSummary}` : "",
       location ? `User observed near: ${location}` : "",
       "Cover all well-established scientific facts AND clearly label scientific theories, hypotheses, evolutionary debates, and open mysteries.",
-      "Also thoroughly cover: (1) whether this species is commonly considered a pest or beneficial, (2) legality of keeping/collecting it and what federal/state/local permits are required (tailor to the user's location if given, e.g. Florida/FWC rules), (3) captive care requirements (enclosure, temperature/lighting/humidity, diet, enrichment, common mistakes — if illegal or unethical to keep as a pet, clearly state that and frame the care notes strictly as licensed rehab/sanctuary/educational reference), (4) SPECIES-SPECIFIC SAFETY, FIRST AID & HEALING (danger level, exact injury/venom/toxin/disease mechanism unique to THIS species — never give generic advice! e.g., fire ant alkaloid pustules & never popping blisters vs honeybee barbed stinger scraping vs wasp multiple stings vs stingray hot-water soak vs brown recluse cool compress vs snakebite ER antivenom — plus exact steps to stay safe, emergency care, what NOT to do, safe home remedies to relieve pain, AND practical steps to help it heal faster without infection), and (5) HUMAN USES & HISTORY (what this species has historically been or can be used for: food/edibility with strict toxicity/look-alike warnings, medicine, science/biomimicry, materials/crafts, pollination/pest control, cultural/historical value).",
+      "Also thoroughly cover: (1) whether this species is commonly considered a pest or beneficial, (2) legality of keeping/collecting it and what federal/state/local permits are required (tailor to the user's location if given, e.g. Florida/FWC rules), (3) captive care requirements (enclosure, temperature/lighting/humidity, diet, enrichment, common mistakes — if illegal or unethical to keep as a pet, clearly state that and frame the care notes strictly as licensed rehab/sanctuary/educational reference), (4) SPECIES-SPECIFIC SAFETY, FIRST AID & HEALING (danger level, exact injury/venom/toxin/disease mechanism unique to THIS species — never give generic advice! e.g., fire ant alkaloid pustules & never popping blisters vs honeybee barbed stinger scraping vs wasp multiple stings vs stingray hot-water soak vs brown recluse cool compress vs snakebite ER antivenom — plus exact steps to stay safe, emergency care, what NOT to do, safe home remedies to relieve pain, AND practical steps to help it heal faster without infection), (5) HUMAN USES & HISTORY (what this species has historically been or can be used for: food/edibility with strict toxicity/look-alike warnings, medicine, science/biomimicry, materials/crafts, pollination/pest control, cultural/historical value), and (6) FASCINATING SPECIES HISTORY & MANY THEORIES (like the American Bison's epic rise, Ice Age migration, Indigenous stewardship, near-extinction crash, and recovery!) — include a chronological history timeline AND a rich mix of scientific/historical theories: widely accepted theories, active debates, less-accepted hypotheses, AND famous outdated ideas or myths that are NO LONGER believed to be true. ALWAYS label certainty honestly so nothing unproven is ever presented as proven fact!",
       "Do NOT invent fake citations or pretend unproven hypotheses are established fact.",
       "Return ONLY valid JSON matching this exact schema:",
       `{
@@ -629,11 +629,21 @@ window.WILDSPOT_AI = (() => {
     { "heading": "Health, Parasites, Diseases & Needs", "content": "...", "bullets": ["..."] },
     { "heading": "Conservation Status, Threats & Protection", "content": "...", "bullets": ["..."] }
   ],
+  "speciesHistory": {
+    "summary": "Compelling 2-3 sentence overview of this species' deep evolutionary & human history (ancient origins, dramatic turning points, population booms/crashes, Indigenous/cultural ties, and modern recovery or threats).",
+    "milestones": [
+      {
+        "era": "Timeframe (e.g., ~130,000 yrs ago | 1800s | 1972)",
+        "event": "Interesting verified milestone or historically discussed event (mark clearly if debated/uncertain).",
+        "certainty": "Proven Fact | Widely Accepted Theory | Active Debate"
+      }
+    ]
+  },
   "theoriesAndMysteries": [
     {
-      "title": "Name of scientific theory, evolutionary hypothesis, or open research debate",
-      "status": "Widely Supported | Active Debate | Working Hypothesis | Unsolved Mystery",
-      "summary": "Clear explanation of the theory, evidence for/against, and what researchers are still investigating."
+      "title": "Include 4 to 7 interesting theories/hypotheses/myths — MIX widely accepted theories, active debates, less-accepted hypotheses, AND outdated ideas no longer believed to be true!",
+      "status": "Widely Accepted Theory | Active Debate | Less Accepted Hypothesis | No Longer Believed (Debunked)",
+      "summary": "Clear, engaging explanation of the theory, what evidence supports or weakens it, and (if debunked) why scientists/historians no longer believe it."
     }
   ],
   "surprisingFacts": ["Surprising verified fact 1", "Fact 2", "Fact 3", "Fact 4"],
@@ -709,6 +719,7 @@ window.WILDSPOT_AI = (() => {
       legalityAndPermits: parsed?.legalityAndPermits && typeof parsed.legalityAndPermits === "object" ? parsed.legalityAndPermits : null,
       captiveCare: parsed?.captiveCare && typeof parsed.captiveCare === "object" ? parsed.captiveCare : null,
       sections: Array.isArray(parsed?.sections) ? parsed.sections : [],
+      speciesHistory: parsed?.speciesHistory && typeof parsed.speciesHistory === "object" ? parsed.speciesHistory : null,
       theoriesAndMysteries: Array.isArray(parsed?.theoriesAndMysteries) ? parsed.theoriesAndMysteries : [],
       surprisingFacts: Array.isArray(parsed?.surprisingFacts) ? parsed.surprisingFacts : [],
       lookAlikes: Array.isArray(parsed?.lookAlikes) ? parsed.lookAlikes : [],
