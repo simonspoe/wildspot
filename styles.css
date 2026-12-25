@@ -2219,6 +2219,57 @@ button, input, select, textarea {
   line-height: 1.4;
 }
 
+/* Interactive AI ID Refinement Helper */
+.ai-helper-box {
+  margin-top: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  background: rgba(88, 28, 135, 0.14);
+  border: 1px solid rgba(168, 85, 247, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ai-helper-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ai-helper-chips {
+  display: flex;
+  gap: 0.38rem;
+  flex-wrap: wrap;
+}
+
+.ai-helper-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  color: #e9d5ff;
+  font-size: 0.72rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.ai-helper-chip:hover {
+  background: rgba(168, 85, 247, 0.25);
+  border-color: rgba(192, 132, 252, 0.75);
+}
+
+.ai-helper-history {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+}
+
 @media (max-width: 960px) {
   .around-controls-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
