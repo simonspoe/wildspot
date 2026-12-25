@@ -94,20 +94,30 @@ button, input, select, textarea {
   border: 1px solid var(--border);
 }
 
-/* Scrollbars */
+/* Obvious, High-Contrast Scrollbars Everywhere (So nothing is missed off-screen!) */
+* {
+  scrollbar-width: auto;
+  scrollbar-color: rgba(165, 28, 48, 0.72) rgba(255, 255, 255, 0.08);
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 11px;
+  height: 11px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(165, 28, 48, 0.78), rgba(128, 0, 0, 0.85));
+  border-radius: 6px;
+  border: 2px solid rgba(18, 18, 22, 0.85);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: linear-gradient(180deg, rgba(225, 29, 72, 0.92), rgba(165, 28, 48, 0.95));
+}
+::-webkit-scrollbar-corner {
+  background: rgba(255, 255, 255, 0.04);
 }
 
 /* ==========================================================================
@@ -2177,6 +2187,38 @@ button, input, select, textarea {
   color: #e9d5ff;
 }
 
+/* Safety, First Aid, Home Remedies & Human Uses Cards */
+.safety-card-danger {
+  border-color: rgba(244, 63, 94, 0.55) !important;
+  background: rgba(136, 19, 55, 0.16) !important;
+}
+
+.safety-card-caution {
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  background: rgba(120, 53, 15, 0.15) !important;
+}
+
+.safety-card-safe {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  background: rgba(6, 78, 59, 0.14) !important;
+}
+
+.safety-uses-card {
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  background: rgba(12, 74, 110, 0.14) !important;
+}
+
+.safety-emergency-note {
+  margin-top: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
 @media (max-width: 960px) {
   .around-controls-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2324,11 +2366,11 @@ button, .page-tab, .section-tab, .card-action-btn, .star-btn, .starred-pill-btn 
   overflow-x: auto;
   flex-wrap: nowrap;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  padding-bottom: 0.45rem;
 }
 
 .page-tabs::-webkit-scrollbar {
-  display: none;
+  height: 6px;
 }
 
 .page-tab {
