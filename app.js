@@ -3661,6 +3661,7 @@
         ${previewCards}
       `;
       if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
+      renderRegionalTrophiesSection();
       return;
     }
 
@@ -3694,6 +3695,7 @@
     }).join("");
 
     if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
+    renderRegionalTrophiesSection();
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
@@ -12427,6 +12429,106 @@
     }
   }
 
+  // ---------- v93: Tiered Regional Badges (State/Territory & Country) ----------
+  function getRegionalTierThresholds(mode) {
+    // Slightly easier thresholds for State/Territory & Country so badges feel rewarding!
+    return mode === "country"
+      ? [
+          { key: "diamond", label: "Diamond", icon: "💎", pct: 100 },
+          { key: "gold",    label: "Gold",    icon: "🥇", pct: 35 },
+          { key: "silver",  label: "Silver",  icon: "🥈", pct: 15 },
+          { key: "bronze",  label: "Bronze",  icon: "🥉", pct: 5 }
+        ]
+      : [
+          { key: "diamond", label: "Diamond", icon: "💎", pct: 100 },
+          { key: "gold",    label: "Gold",    icon: "🥇", pct: 50 },
+          { key: "silver",  label: "Silver",  icon: "🥈", pct: 25 },
+          { key: "bronze",  label: "Bronze",  icon: "🥉", pct: 10 }
+        ];
+  }
+
+  function getRegionalBadgeStatus(pct, found, total, mode) {
+    const tiers = getRegionalTierThresholds(mode);
+    const earned = total > 0 ? (tiers.find((t) => pct >= t.pct) || null) : null;
+    const asc = tiers.slice().reverse();
+    const next = total > 0 ? (asc.find((t) => pct < t.pct) || null) : asc[0];
+    const needed = next && total > 0 ? Math.max(1, Math.ceil((next.pct / 100) * total) - found) : 0;
+    return { earned, next, needed };
+  }
+
+  function computeAllEarnedRegionalBadges() {
+    const earned = [];
+    const previews = [];
+    Object.entries(geoTotalsCache || {}).forEach(([cacheKey, entry]) => {
+      if (!entry || !entry.totals) return;
+      const [mode, ...rest] = cacheKey.split("::");
+      const regionName = rest.join("::");
+      if (!regionName) return;
+      const displayRegion = entry.displayName || regionName;
+      const localWild = state.sightings.filter((s) => countsAsWildLiving(s) && sightingMatchesRegion(s, regionName, mode));
+      const seenByKey = new Map();
+      localWild.forEach((s) => {
+        const spKey = String(s.scientificName || s.commonName || "").trim().toLowerCase();
+        if (spKey && !seenByKey.has(spKey)) seenByKey.set(spKey, s);
+      });
+      const uniqueLocal = Array.from(seenByKey.values());
+      REGIONAL_CATS.forEach((cat) => {
+        const total = Number(entry.totals[cat.key]) || 0;
+        if (total <= 0) return;
+        const found = uniqueLocal.filter((s) => {
+          const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+          return cat.match(s, t);
+        }).length;
+        if (found <= 0) return;
+        const pct = Math.min(100, (found / total) * 100);
+        const st = getRegionalBadgeStatus(pct, found, total, mode);
+        if (st.earned) {
+          earned.push({ mode, region: displayRegion, cat, found, total, pct, tier: st.earned, next: st.next, needed: st.needed });
+        } else if (st.next) {
+          previews.push({ mode, region: displayRegion, cat, found, total, pct, next: st.next, needed: st.needed, ratioToNext: pct / st.next.pct });
+        }
+      });
+    });
+    const tierRank = { diamond: 4, gold: 3, silver: 2, bronze: 1 };
+    earned.sort((a, b) => (tierRank[b.tier.key] - tierRank[a.tier.key]) || b.pct - a.pct);
+    previews.sort((a, b) => b.ratioToNext - a.ratioToNext);
+    return { earned, previews };
+  }
+
+  function renderRegionalTrophiesSection() {
+    const grid = $("regionalTrophyGrid");
+    const pill = $("regionalTrophyCountPill");
+    if (!grid) return;
+    const { earned, previews } = computeAllEarnedRegionalBadges();
+    if (pill) pill.textContent = `${earned.length} earned`;
+    const cards = [];
+    earned.forEach((b) => {
+      cards.push(`
+        <div class="reg-trophy-card tier-${b.tier.key}">
+          <div class="reg-trophy-medal">${b.tier.icon}</div>
+          <span class="trophy-rank">${b.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; ${escapeHtml(b.tier.label)}</span>
+          <div class="trophy-name">${b.cat.icon} ${escapeHtml(b.cat.label)}</div>
+          <div class="trophy-origin">${escapeHtml(b.region)} &bull; ${b.found}/${b.total} (${b.pct.toFixed(1)}%)</div>
+          ${b.next ? `<div class="geo-cat-next">Next: ${b.next.icon} ${b.next.label} (${b.next.pct}%) — ${b.needed} more</div>` : `<div class="geo-cat-next" style="color:#fde047;">Maxed Out!</div>`}
+        </div>
+      `);
+    });
+    previews.slice(0, earned.length ? 4 : 6).forEach((p) => {
+      cards.push(`
+        <div class="reg-trophy-card is-locked">
+          <div class="reg-trophy-medal">${p.cat.icon}</div>
+          <span class="trophy-rank">${p.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; Locked</span>
+          <div class="trophy-name">${escapeHtml(p.cat.label)}</div>
+          <div class="trophy-origin">${escapeHtml(p.region)} &bull; ${p.found}/${p.total} (${p.pct.toFixed(1)}%)</div>
+          <div class="geo-cat-next">Next: ${p.next.icon} ${p.next.label} (${p.next.pct}%) — ${p.needed} more</div>
+        </div>
+      `);
+    });
+    grid.innerHTML = cards.length
+      ? cards.join("")
+      : `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Load a State/Territory or Country on the Dashboard's <strong>Regional Species Completion</strong> panel to unlock Bronze/Silver/Gold/Diamond regional badges!</div>`;
+  }
+
   function renderRegionalCategoryGrid(regionName, mode, entry) {
     const grid = $("geoCategoryGrid");
     if (!grid) return;
@@ -12490,21 +12592,65 @@
     else if (catSort === "alpha") computedCats.sort((a, b) => a.cat.label.localeCompare(b.cat.label));
 
     grid.innerHTML = computedCats.map(({ cat, found, total, pct }) => {
+      const bst = getRegionalBadgeStatus(pct, found, total, mode);
       const isComplete = total > 0 && found >= total;
       const pctText = total > 0 ? (pct >= 10 || pct === 0 ? `${pct.toFixed(pct === 100 || pct === 0 ? 0 : 1)}%` : `${pct.toFixed(2)}%`) : "…";
+      const tierBadge = bst.earned ? ` ${bst.earned.icon}` : "";
+      const nextHint = total > 0
+        ? (bst.next ? `Next: ${bst.next.icon} ${bst.next.label} ${bst.next.pct}% (${bst.needed} more)` : `💎 100% Legend!`)
+        : "";
       return `
         <div class="geo-cat-card ${isComplete ? "is-complete" : ""}" title="${escapeHtml(`${found} of ${total || "?"} ${cat.label.toLowerCase()} species in ${regionName}`)}">
           <div class="geo-cat-top">
-            <span class="geo-cat-name">${cat.icon} ${escapeHtml(cat.label)}${isComplete ? " 🏆" : ""}</span>
+            <span class="geo-cat-name">${cat.icon} ${escapeHtml(cat.label)}${tierBadge}</span>
             <span class="geo-cat-pct">${pctText}</span>
           </div>
           <div class="taxon-bar-track" style="height:6px;margin:0.35rem 0 0;">
-            <div class="taxon-bar-fill" style="width:${pct}%;background:${isComplete ? "linear-gradient(90deg,#fbbf24,#f59e0b)" : "linear-gradient(90deg,#10b981,#38bdf8)"};"></div>
+            <div class="taxon-bar-fill" style="width:${pct}%;background:${isComplete ? "linear-gradient(90deg,#fbbf24,#f59e0b)" : (bst.earned?.key === "gold" ? "linear-gradient(90deg,#facc15,#f97316)" : "linear-gradient(90deg,#10b981,#38bdf8)")};"></div>
           </div>
           <div class="geo-cat-count">${total > 0 ? `${found.toLocaleString()} / ${total.toLocaleString()} species` : `${found.toLocaleString()} found • loading total...`}</div>
+          ${nextHint ? `<div class="geo-cat-next">${escapeHtml(nextHint)}</div>` : ""}
         </div>
       `;
     }).join("");
+
+    // Render earned regional badges strip right above the category grid
+    const bWrap = $("geoRegionalBadgesWrap");
+    if (bWrap) {
+      const earnedHere = [];
+      let closest = null;
+      REGIONAL_CATS.forEach((cat) => {
+        const total = Number(totals[cat.key]) || 0;
+        if (total <= 0) return;
+        const found = uniqueLocal.filter((s) => {
+          const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+          return cat.match(s, t);
+        }).length;
+        const pct = Math.min(100, (found / total) * 100);
+        const bst = getRegionalBadgeStatus(pct, found, total, mode);
+        if (bst.earned) earnedHere.push({ cat, pct, tier: bst.earned });
+        else if (bst.next && found > 0) {
+          const ratio = pct / bst.next.pct;
+          if (!closest || ratio > closest.ratio) closest = { cat, needed: bst.needed, next: bst.next, ratio };
+        }
+      });
+      const tiersInfo = mode === "country" ? "Bronze 5% • Silver 15% • Gold 35% • Diamond 100%" : "Bronze 10% • Silver 25% • Gold 50% • Diamond 100%";
+      if (earnedHere.length || closest) {
+        bWrap.classList.remove("hidden");
+        bWrap.innerHTML = `
+          <div class="geo-badges-head">
+            <span>${mode === "country" ? "🌍 Country Badges" : "📍 State / Territory Badges"} (${earnedHere.length} earned in ${escapeHtml(entry?.displayName || regionName)})</span>
+            <span class="mono-inline" style="font-size:0.62rem;color:var(--text-secondary);">${tiersInfo}</span>
+          </div>
+          <div class="geo-badges-row">
+            ${earnedHere.map((b) => `<span class="reg-badge-pill tier-${b.tier.key}">${b.tier.icon} ${b.cat.icon} ${escapeHtml(b.cat.label)} &bull; ${escapeHtml(b.tier.label)} (${b.pct.toFixed(0)}%)</span>`).join("")}
+            ${closest ? `<span class="mono-pill" style="font-size:0.64rem;color:#93c5fd;">Closest: ${closest.needed} more ${escapeHtml(closest.cat.label)} for ${closest.next.icon} ${closest.next.label} (${closest.next.pct}%)</span>` : ""}
+          </div>
+        `;
+      } else {
+        bWrap.classList.add("hidden");
+      }
+    }
   }
 
   function renderGeographicCoverage(triggerFetch = false) {
