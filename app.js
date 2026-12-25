@@ -10,6 +10,7 @@
   const AI = window.WILDSPOT_AI;
   const CLOUD = window.WILDSPOT_CLOUD;
   const FRIENDS = window.WILDSPOT_FRIENDS;
+  const SOUNDSCAPE = window.WILDSPOT_SOUNDSCAPE;
   const {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -7708,15 +7709,17 @@
   function switchPageTab(tab) {
     activePageTab = tab === "encyclopedia"
       ? "encyclopedia"
-      : (tab === "around" ? "around" : (tab === "collective" ? "collective" : (tab === "friends" ? "friends" : "dashboard")));
+      : (tab === "foodweb" ? "foodweb" : (tab === "around" ? "around" : (tab === "collective" ? "collective" : (tab === "friends" ? "friends" : "dashboard"))));
     $("tabDashboardBtn").classList.toggle("active", activePageTab === "dashboard");
     $("tabAroundBtn")?.classList.toggle("active", activePageTab === "around");
     $("tabEncyclopediaBtn").classList.toggle("active", activePageTab === "encyclopedia");
+    $("tabFoodWebBtn")?.classList.toggle("active", activePageTab === "foodweb");
     $("tabCollectiveBtn")?.classList.toggle("active", activePageTab === "collective");
     $("tabFriendsBtn")?.classList.toggle("active", activePageTab === "friends");
     $("dashboardView").classList.toggle("hidden", activePageTab !== "dashboard");
     $("aroundView")?.classList.toggle("hidden", activePageTab !== "around");
     $("encyclopediaView").classList.toggle("hidden", activePageTab !== "encyclopedia");
+    $("foodWebView")?.classList.toggle("hidden", activePageTab !== "foodweb");
     $("collectiveView")?.classList.toggle("hidden", activePageTab !== "collective");
     $("friendsView")?.classList.toggle("hidden", activePageTab !== "friends");
 
@@ -7731,6 +7734,8 @@
         const list = getDiscoveredSpeciesList();
         if (list[0]) openEncyclopediaSpecies(list[0]);
       }
+    } else if (activePageTab === "foodweb") {
+      renderFoodWeb();
     } else if (activePageTab === "collective") {
       loadAndRenderCollectiveTab(false);
     } else if (activePageTab === "friends") {
@@ -11353,6 +11358,27 @@
       }
     });
     $("headerShareBtn")?.addEventListener("click", openShareModal);
+    $("openSoundscapeBtn")?.addEventListener("click", openSoundscapeModal);
+    $("soundscapePowerBtn")?.addEventListener("click", () => {
+      if (!SOUNDSCAPE) return;
+      try { SOUNDSCAPE.toggle(); } catch (err) { showToast("Sound Unavailable", err.message, "warn"); }
+    });
+    $("soundscapeTestThunderBtn")?.addEventListener("click", () => {
+      if (!SOUNDSCAPE) return;
+      if (!SOUNDSCAPE.getState().running) {
+        SOUNDSCAPE.updatePrefs({ weather: "storm" }, true);
+        SOUNDSCAPE.start();
+      }
+      SOUNDSCAPE.triggerThunderNow();
+    });
+    document.querySelectorAll("[data-fw-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        foodWebFilter = btn.dataset.fwFilter || "all";
+        foodWebSelectedId = null;
+        document.querySelectorAll("[data-fw-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderFoodWeb();
+      });
+    });
     $("copyShareUrlBtn")?.addEventListener("click", async () => {
       const url = FRIENDS?.APP_SHARE_URL || "https://simonspoe.github.io/wildspot/";
       try {
@@ -12950,6 +12976,444 @@
         </article>
       `;
     }).join("");
+  }
+
+  // ---------- Interactive Personal Food Web ("Who Eats What?") ----------
+  let foodWebFilter = "all";
+  let foodWebSelectedId = null;
+
+  const FW_TIERS = [
+    { key: "apex", label: "Apex Predators", color: "#f43f5e", row: 0 },
+    { key: "predator", label: "Predators & Insectivores", color: "#f97316", row: 1 },
+    { key: "omnivore", label: "Omnivores", color: "#eab308", row: 2 },
+    { key: "herbivore", label: "Herbivores & Pollinators", color: "#38bdf8", row: 3 },
+    { key: "producer", label: "Producers (Plants / Algae)", color: "#10b981", row: 4 },
+    { key: "decomposer", label: "Decomposers & Scavengers", color: "#a855f7", row: 5 }
+  ];
+
+  function classifyFoodWebRole(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+    const k = String(sp?.kingdom || "").toLowerCase();
+
+    if (k === "fungi" || /mushroom|fung|vulture|millipede|dung|carrion|decompos|bracket|polypore|agaric|amanita/.test(txt)) {
+      return { tier: "decomposer", tags: ["decomposer"], eats: ["dead_organic"] };
+    }
+    if (k === "plantae" || /plant|tree|oak|pine|fern|flower|grass|vine|moss|palm|shrub|milkweed|algae/.test(txt)) {
+      return { tier: "producer", tags: ["plant", /milkweed|asclepias/.test(txt) ? "milkweed" : "nectar"], eats: [] };
+    }
+    if (/eagle|hawk|osprey|pandion|owl|falcon|alligator|crocodil|shark|bobcat|cougar|coyote|wolf|bear|cobra|rattlesnake|cottonmouth|water moccasin|coral snake|python|boa/.test(txt)) {
+      const eats = [];
+      if (/osprey|eagle|pelican|shark/.test(txt)) eats.push("fish");
+      if (/hawk|owl|alligator|cobra|rattlesnake|cottonmouth|python|boa|bobcat|coyote/.test(txt)) eats.push("small_mammal", "reptile", "amphib", "bird");
+      if (/osprey/.test(txt)) { eats.length = 0; eats.push("fish"); }
+      if (/alligator/.test(txt)) eats.push("fish", "turtle", "bird", "crab");
+      if (/bear/.test(txt)) eats.push("plant", "fish", "insect", "small_mammal");
+      return { tier: "apex", tags: ["large_predator", "bird"].filter((t) => t !== "bird" || /hawk|eagle|owl|osprey|falcon/.test(txt)), eats: Array.from(new Set(eats)) };
+    }
+    if (/heron|egret|stork|ibis|gull|tern|pelican|kingfisher|snake|viper|colubr|spider|arachnid|widow|recluse|orb.?weaver|dragonfly|damselfly|mantis|assassin bug|wasp|hornet|yellowjacket|frog|toad|salamander|lizard|anole|skink|gecko|bat|catfish|bass|trout|crab|lobster|cat\b|dog\b/.test(txt)) {
+      const eats = ["insect"];
+      if (/heron|egret|pelican|gull|tern|kingfisher|bass|trout|catfish|crab/.test(txt)) eats.push("fish", "amphib", "crab");
+      if (/snake|colubr|cat\b/.test(txt)) eats.push("small_mammal", "amphib", "reptile", "bird");
+      if (/heron|egret/.test(txt)) eats.push("reptile", "small_mammal");
+      const tags = [];
+      if (/frog|toad|salamander/.test(txt)) tags.push("amphib");
+      if (/lizard|anole|skink|gecko|snake/.test(txt)) tags.push("reptile");
+      if (/spider|dragonfly|mantis|assassin|wasp|hornet|yellowjacket/.test(txt)) tags.push("insect");
+      if (/catfish|bass|trout/.test(txt)) tags.push("fish");
+      if (/crab|lobster/.test(txt)) tags.push("crab");
+      if (/heron|egret|pelican|gull|tern|kingfisher|ibis|stork/.test(txt)) tags.push("bird");
+      if (/bat/.test(txt)) tags.push("small_mammal");
+      return { tier: "predator", tags: tags.length ? tags : ["insect"], eats: Array.from(new Set(eats)) };
+    }
+    if (/crow|raven|blue jay|jay|cardinal|mockingbird|robin|starling|sparrow|duck|mallard|shoveler|teal|goose|raccoon|opossum|squirrel|chipmunk|mouse|rat|fire ant|ant|turtle|terrapene/.test(txt)) {
+      const eats = ["plant", "insect"];
+      if (/raccoon|opossum|crow|raven|blue jay/.test(txt)) eats.push("dead_organic", "amphib", "bird");
+      const tags = [];
+      if (/squirrel|chipmunk|mouse|rat|raccoon|opossum/.test(txt)) tags.push("small_mammal");
+      if (/turtle|terrapene/.test(txt)) tags.push("turtle", "reptile");
+      if (/crow|raven|jay|cardinal|mockingbird|robin|starling|sparrow|duck|mallard|shoveler|teal|goose/.test(txt)) tags.push("bird");
+      if (/ant/.test(txt)) tags.push("insect");
+      return { tier: "omnivore", tags: tags.length ? tags : ["small_mammal"], eats: Array.from(new Set(eats)) };
+    }
+    if (/butterfly|monarch|moth|caterpillar|bee|bumble|carpenter|pollinat|deer|bison|rabbit|gopher tortoise|tortoise|mullet|snail|slug|shell|mollus|clam|oyster|mussel|cricket|katydid|grasshopper|cicada|beetle|herbiv/.test(txt)) {
+      const eats = [/monarch/.test(txt) ? "milkweed" : "plant"];
+      if (/bee|butterfly|monarch|moth|bumble/.test(txt)) eats.push("nectar");
+      const tags = [];
+      if (/mullet/.test(txt)) tags.push("fish");
+      if (/tortoise/.test(txt)) tags.push("turtle", "reptile");
+      if (/rabbit|deer|bison/.test(txt)) tags.push("small_mammal");
+      if (/butterfly|monarch|moth|caterpillar|bee|bumble|cricket|katydid|grasshopper|cicada|beetle/.test(txt)) tags.push("insect");
+      if (/snail|slug|shell|mollus|clam|oyster|mussel/.test(txt)) tags.push("crab");
+      return { tier: "herbivore", tags: tags.length ? tags : ["insect"], eats: Array.from(new Set(eats)) };
+    }
+    return { tier: "omnivore", tags: ["small_mammal"], eats: ["plant", "insect"] };
+  }
+
+  function renderFoodWeb() {
+    const svg = $("foodWebSvg");
+    const insp = $("foodWebInspector");
+    const missEl = $("foodWebMissingLinks");
+    if (!svg) return;
+
+    let list = getDiscoveredSpeciesList();
+    if (foodWebFilter === "wild") {
+      list = list.filter((s) => s.origin !== "domestic" && s.status !== "domestic");
+    }
+
+    const nodeCountEl = $("foodWebNodeCount");
+    if (nodeCountEl) nodeCountEl.textContent = `${list.length} species`;
+
+    const allNodes = list.map((sp, i) => {
+      const role = classifyFoodWebRole(sp);
+      return {
+        id: `sp_${i}`,
+        key: sp.key,
+        name: sp.commonName,
+        shortName: String(sp.commonName || "").replace(/\s*\([^)]*\)/g, "").slice(0, 18),
+        sci: sp.scientificName || "",
+        photo: sp.photo || getGroupIcon(sp.group, sp.taxClass),
+        speciesObj: sp,
+        tier: role.tier,
+        tags: role.tags,
+        eats: role.eats
+      };
+    });
+
+    const presentTags = new Set(allNodes.flatMap((n) => n.tags));
+    const missingTips = [];
+    if (!presentTags.has("milkweed") && allNodes.some((n) => n.eats.includes("milkweed"))) {
+      missingTips.push("Log <strong>Milkweed</strong> to directly link your Monarch Butterfly!");
+    }
+    if (!presentTags.has("fish") && allNodes.some((n) => n.eats.includes("fish"))) {
+      missingTips.push("Log a <strong>Fish</strong> (like Mullet, Bass, or Bream) to connect your fish-eating birds/alligators!");
+    }
+    if (!presentTags.has("plant")) {
+      missingTips.push("Log a few <strong>Wild Plants / Flowers</strong> to anchor the base of your food web!");
+    }
+    if (!presentTags.has("dead_organic") && !allNodes.some((n) => n.tier === "decomposer")) {
+      missingTips.push("Log a <strong>Mushroom / Fungus</strong> or <strong>Vulture</strong> to add decomposers &amp; nutrient recyclers!");
+    }
+    if (!presentTags.has("amphib") && allNodes.some((n) => n.eats.includes("amphib"))) {
+      missingTips.push("Log a <strong>Frog or Toad</strong> to feed your hawks, herons, and snakes!");
+    }
+
+    const edges = [];
+    const seenEdge = new Set();
+    allNodes.forEach((pred) => {
+      allNodes.forEach((prey) => {
+        if (pred.id === prey.id) return;
+        const predTier = FW_TIERS.find((t) => t.key === pred.tier)?.row ?? 2;
+        const preyTier = FW_TIERS.find((t) => t.key === prey.tier)?.row ?? 2;
+
+        if (pred.tier === "decomposer" && prey.tier === "producer") {
+          const ek = `${pred.id}->${prey.id}`;
+          if (!seenEdge.has(ek)) {
+            seenEdge.add(ek);
+            edges.push({ from: pred.id, to: prey.id, kind: "decompose", color: "#a855f7", label: "recycles" });
+          }
+          return;
+        }
+        if (pred.tier === "herbivore" && prey.tier === "producer") {
+          const match = pred.eats.some((e) => prey.tags.includes(e) || e === "plant" || (e === "nectar" && prey.tags.includes("nectar")));
+          if (match) {
+            const ek = `${pred.id}->${prey.id}`;
+            if (!seenEdge.has(ek)) {
+              seenEdge.add(ek);
+              const isPoll = pred.eats.includes("nectar");
+              edges.push({ from: pred.id, to: prey.id, kind: "pollinate", color: isPoll ? "#38bdf8" : "#10b981", label: isPoll ? "pollinates / sips" : "eats" });
+            }
+          }
+          return;
+        }
+        if (predTier <= preyTier && pred.eats.some((e) => prey.tags.includes(e))) {
+          const ek = `${pred.id}->${prey.id}`;
+          if (!seenEdge.has(ek)) {
+            seenEdge.add(ek);
+            edges.push({ from: pred.id, to: prey.id, kind: "predation", color: pred.tier === "apex" ? "#f43f5e" : "#f97316", label: "eats" });
+          }
+        }
+      });
+    });
+
+    const filteredEdges = edges.filter((e) => {
+      if (foodWebFilter === "predation") return e.kind === "predation";
+      if (foodWebFilter === "pollinate") return e.kind === "pollinate";
+      if (foodWebFilter === "decompose") return e.kind === "decompose";
+      return true;
+    }).slice(0, 140);
+
+    const W = 880;
+    const rowH = 112;
+    const padX = 68;
+    const padY = 58;
+    const buckets = new Map(FW_TIERS.map((t) => [t.key, []]));
+    allNodes.forEach((n) => buckets.get(n.tier)?.push(n));
+
+    const activeTiers = FW_TIERS.filter((t) => (buckets.get(t.key) || []).length > 0);
+    const H = Math.max(360, activeTiers.length * rowH + padY * 1.4);
+    const posById = new Map();
+
+    activeTiers.forEach((t, rIdx) => {
+      const rowNodes = buckets.get(t.key) || [];
+      const count = rowNodes.length;
+      const y = padY + rIdx * rowH;
+      rowNodes.forEach((n, cIdx) => {
+        const usableW = W - padX * 2;
+        const x = count === 1 ? W / 2 : padX + (cIdx / (count - 1)) * usableW;
+        const jitter = count > 7 ? (cIdx % 2 === 0 ? -12 : 12) : 0;
+        posById.set(n.id, { x, y: y + jitter, color: t.color });
+      });
+    });
+
+    const nodeById = new Map(allNodes.map((n) => [n.id, n]));
+    const connectedIds = new Set();
+    if (foodWebSelectedId) {
+      connectedIds.add(foodWebSelectedId);
+      filteredEdges.forEach((e) => {
+        if (e.from === foodWebSelectedId) connectedIds.add(e.to);
+        if (e.to === foodWebSelectedId) connectedIds.add(e.from);
+      });
+    }
+
+    const tierBandsSvg = activeTiers.map((t, rIdx) => {
+      const y = padY + rIdx * rowH;
+      return `<text x="12" y="${y - 26}" fill="${t.color}" font-size="10" font-family="monospace" font-weight="700" opacity="0.82">${escapeHtml(t.label.toUpperCase())} (${buckets.get(t.key).length})</text>
+              <line x1="10" y1="${y}" x2="${W - 10}" y2="${y}" stroke="rgba(255,255,255,0.04)" stroke-dasharray="4 6" />`;
+    }).join("");
+
+    const edgesSvg = filteredEdges.map((e) => {
+      const a = posById.get(e.from);
+      const b = posById.get(e.to);
+      if (!a || !b) return "";
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2 - (Math.abs(a.y - b.y) < 20 ? 32 : 0);
+      const isHl = foodWebSelectedId && (e.from === foodWebSelectedId || e.to === foodWebSelectedId);
+      const isDim = foodWebSelectedId && !isHl;
+      return `<path class="fw-edge ${isHl ? "highlight" : ""} ${isDim ? "dimmed" : ""}" d="M ${a.x} ${a.y} Q ${midX} ${midY} ${b.x} ${b.y}" fill="none" stroke="${e.color}" stroke-width="${isHl ? 2.4 : 1.15}" opacity="${isHl ? 0.95 : 0.28}" />`;
+    }).join("");
+
+    const nodesSvg = allNodes.map((n) => {
+      const p = posById.get(n.id);
+      if (!p) return "";
+      const isSel = foodWebSelectedId === n.id;
+      const isDim = foodWebSelectedId && !connectedIds.has(n.id);
+      const r = isSel ? 23 : 19;
+      return `
+        <g class="fw-node ${isDim ? "dimmed" : ""}" data-fw-node="${n.id}" transform="translate(${p.x},${p.y})">
+          <defs><clipPath id="clip_${n.id}"><circle r="${r - 2}" cx="0" cy="0" /></clipPath></defs>
+          <circle r="${r + 2}" fill="#0c0c12" stroke="${p.color}" stroke-width="${isSel ? 3.5 : 2}" />
+          <image href="${escapeHtml(n.photo)}" x="${-(r - 2)}" y="${-(r - 2)}" width="${(r - 2) * 2}" height="${(r - 2) * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip_${n.id})" />
+          <text y="${r + 14}" text-anchor="middle" fill="#e4e4e7" font-size="9.5" font-weight="600" style="paint-order:stroke;stroke:#09090b;stroke-width:3px;">${escapeHtml(n.shortName)}</text>
+        </g>
+      `;
+    }).join("");
+
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = allNodes.length
+      ? `${tierBandsSvg}${edgesSvg}${nodesSvg}`
+      : `<text x="${W / 2}" y="120" text-anchor="middle" fill="#94a3b8" font-size="14">Log a few wildlife sightings to build your interactive Food Web!</text>`;
+
+    svg.querySelectorAll("[data-fw-node]").forEach((g) => {
+      g.addEventListener("click", () => {
+        const nid = g.dataset.fwNode;
+        foodWebSelectedId = foodWebSelectedId === nid ? null : nid;
+        renderFoodWeb();
+      });
+    });
+
+    if (insp) {
+      if (!foodWebSelectedId || !nodeById.has(foodWebSelectedId)) {
+        insp.innerHTML = `
+          <div style="font-size:0.86rem;font-weight:700;color:#fff;">Web Summary</div>
+          <div style="font-size:0.78rem;color:var(--text-secondary);">
+            <strong>${allNodes.length}</strong> species across <strong>${activeTiers.length}</strong> trophic layers, linked by <strong>${filteredEdges.length}</strong> ecological relationships.
+          </div>
+          <div class="foodweb-inspector-empty">Click any circle on the web to highlight what it eats/pollinates, what eats it, and jump straight to its full Encyclopedia page!</div>
+        `;
+      } else {
+        const cur = nodeById.get(foodWebSelectedId);
+        const tierObj = FW_TIERS.find((t) => t.key === cur.tier);
+        const eatsNodes = filteredEdges.filter((e) => e.from === cur.id).map((e) => ({ node: nodeById.get(e.to), label: e.label })).filter((x) => x.node);
+        const eatenByNodes = filteredEdges.filter((e) => e.to === cur.id).map((e) => ({ node: nodeById.get(e.from), label: e.label })).filter((x) => x.node);
+        insp.innerHTML = `
+          <div style="display:flex;align-items:center;gap:0.6rem;">
+            <img src="${escapeHtml(cur.photo)}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid ${tierObj?.color || "#fff"};" />
+            <div>
+              <div style="font-size:0.9rem;font-weight:700;color:#fff;">${escapeHtml(cur.name)}</div>
+              <div style="font-size:0.7rem;color:${tierObj?.color || "#94a3b8"};font-family:var(--font-mono);text-transform:uppercase;">${escapeHtml(tierObj?.label || cur.tier)}</div>
+            </div>
+          </div>
+          <div>
+            <div class="ss-section-label">Eats / Pollinates / Recycles (${eatsNodes.length})</div>
+            <div class="fw-insp-list">
+              ${eatsNodes.length ? eatsNodes.map((x) => `<button type="button" class="fw-insp-pill" data-fw-jump="${x.node.id}">${escapeHtml(x.node.shortName)}</button>`).join("") : `<span style="font-size:0.74rem;color:var(--text-muted);">None logged yet in your sightings.</span>`}
+            </div>
+          </div>
+          <div>
+            <div class="ss-section-label">Eaten / Relied On By (${eatenByNodes.length})</div>
+            <div class="fw-insp-list">
+              ${eatenByNodes.length ? eatenByNodes.map((x) => `<button type="button" class="fw-insp-pill" data-fw-jump="${x.node.id}">${escapeHtml(x.node.shortName)}</button>`).join("") : `<span style="font-size:0.74rem;color:var(--text-muted);">Top of your current web!</span>`}
+            </div>
+          </div>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.2rem;">
+            <button type="button" class="btn-primary btn-sm" id="fwOpenEncycBtn">Open Encyclopedia &rarr;</button>
+            <button type="button" class="btn-secondary btn-sm" id="fwClearSelBtn">Show All</button>
+          </div>
+        `;
+        insp.querySelectorAll("[data-fw-jump]").forEach((b) => {
+          b.addEventListener("click", () => { foodWebSelectedId = b.dataset.fwJump; renderFoodWeb(); });
+        });
+        $("fwClearSelBtn")?.addEventListener("click", () => { foodWebSelectedId = null; renderFoodWeb(); });
+        $("fwOpenEncycBtn")?.addEventListener("click", () => openEncyclopediaForSpeciesObject(cur.speciesObj));
+      }
+    }
+
+    if (missEl) {
+      missEl.innerHTML = missingTips.length
+        ? `<div class="ss-section-label" style="color:#7dd3fc;">Missing Links to Complete Your Web</div><ul class="update-log-list">${missingTips.map((t) => `<li>${t}</li>`).join("")}</ul>`
+        : `<div style="font-size:0.8rem;color:#6ee7b7;">&#10003; Awesome! Your Food Web spans apex predators, prey, producers &amp; decomposers!</div>`;
+    }
+  }
+
+  // ---------- Ambient Nature Soundscape Mixer Controller ----------
+  function updateSoundscapeHeaderUI(st) {
+    const running = Boolean(st?.running);
+    $("soundscapeLiveDot")?.classList.toggle("hidden", !running);
+    const pBtn = $("soundscapePowerBtn");
+    if (pBtn) {
+      pBtn.textContent = running ? "Turn Sound OFF" : "Turn Sound ON";
+      pBtn.className = running ? "btn-secondary btn-sm" : "btn-primary btn-sm";
+    }
+    const icon = $("soundscapeHeaderIcon");
+    if (icon) {
+      icon.innerHTML = running
+        ? `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>`
+        : `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>`;
+    }
+  }
+
+  function renderSoundscapeModal() {
+    const body = $("soundscapeModalBody");
+    if (!body || !SOUNDSCAPE) return;
+    const { running, prefs } = SOUNDSCAPE.getState();
+    updateSoundscapeHeaderUI({ running, prefs });
+
+    const pct = (v) => `${Math.round((Number(v) || 0) * 100)}%`;
+
+    body.innerHTML = `
+      <div>
+        <div class="ss-section-label">Quick Mood Presets (Click to Start!)</div>
+        <div class="ss-preset-grid">
+          ${SOUNDSCAPE.PRESETS.map((p) => `<button type="button" class="ss-preset-btn" data-ss-preset="${p.id}"><span>${p.emoji}</span><span>${escapeHtml(p.label)}</span></button>`).join("")}
+        </div>
+      </div>
+
+      <div>
+        <div class="ss-section-label">Biome Environment</div>
+        <div class="ss-chip-row">
+          ${SOUNDSCAPE.BIOMES.map((b) => `<button type="button" class="ss-chip-btn ${prefs.biome === b.id ? "active" : ""}" data-ss-biome="${b.id}" title="${escapeHtml(b.desc)}">${b.emoji} ${escapeHtml(b.label)}</button>`).join("")}
+        </div>
+      </div>
+
+      <div>
+        <div class="ss-section-label">Weather (Clear, Rain or Thunderstorm)</div>
+        <div class="ss-chip-row">
+          ${SOUNDSCAPE.WEATHER_MODES.map((w) => `<button type="button" class="ss-chip-btn ${prefs.weather === w.id ? "active" : ""}" data-ss-weather="${w.id}">${w.emoji} ${escapeHtml(w.label)}</button>`).join("")}
+        </div>
+      </div>
+
+      <div class="ss-slider-grid">
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#128266; Master Volume</span><span>${pct(prefs.masterVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.masterVol}" data-ss-sl="masterVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#127794; Biome Level</span><span>${pct(prefs.biomeVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.biomeVol}" data-ss-sl="biomeVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#127783; Rain / Storm</span><span>${pct(prefs.rainVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.rainVol}" data-ss-sl="rainVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#128168; Wind Intensity</span><span>${pct(prefs.windVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.windVol}" data-ss-sl="windVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#128167; Creek / Stream</span><span>${pct(prefs.creekVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.creekVol}" data-ss-sl="creekVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#129431; Crickets / Night</span><span>${pct(prefs.cricketsVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.cricketsVol}" data-ss-sl="cricketsVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#128056; Frogs / Pond</span><span>${pct(prefs.frogsVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.frogsVol}" data-ss-sl="frogsVol" /></div>
+        <div class="ss-slider-row"><div class="ss-slider-label"><span>&#128038; Distant Birds</span><span>${pct(prefs.birdsVol)}</span></div><input type="range" min="0" max="1" step="0.05" value="${prefs.birdsVol}" data-ss-sl="birdsVol" /></div>
+      </div>
+
+      <div class="ss-real-row">
+        <div>
+          <div style="font-size:0.82rem;font-weight:700;color:#bae6fd;">&#127911; Mix In Real Calls From Species I've Found</div>
+          <div style="font-size:0.72rem;color:var(--text-secondary);">Softly weaves verified real recordings of your own birds, frogs, owls &amp; crickets into the background!</div>
+        </div>
+        <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;white-space:nowrap;">
+          <input type="checkbox" id="ssRealCallsChk" ${prefs.realCalls ? "checked" : ""} />
+          <span style="font-size:0.78rem;">${prefs.realCalls ? "ON" : "OFF"}</span>
+        </label>
+      </div>
+
+      <div>
+        <div class="ss-section-label">Sleep Timer (Gentle Fade-Out)</div>
+        <div class="ss-chip-row">
+          ${[0, 15, 30, 60].map((m) => `<button type="button" class="ss-chip-btn ${Number(prefs.sleepMinutes || 0) === m ? "active" : ""}" data-ss-sleep="${m}">${m === 0 ? "Off (Loop)" : `${m} min`}</button>`).join("")}
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll("[data-ss-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SOUNDSCAPE.applyPreset(btn.dataset.ssPreset);
+        renderSoundscapeModal();
+      });
+    });
+    body.querySelectorAll("[data-ss-biome]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SOUNDSCAPE.updatePrefs({ biome: btn.dataset.ssBiome }, true);
+        renderSoundscapeModal();
+      });
+    });
+    body.querySelectorAll("[data-ss-weather]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const w = btn.dataset.ssWeather;
+        const patch = { weather: w };
+        if (w !== "clear" && (SOUNDSCAPE.getState().prefs.rainVol || 0) < 0.15) patch.rainVol = w === "light_rain" ? 0.35 : 0.65;
+        SOUNDSCAPE.updatePrefs(patch, true);
+        renderSoundscapeModal();
+      });
+    });
+    body.querySelectorAll("[data-ss-sl]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const key = inp.dataset.ssSl;
+        const val = Number(inp.value);
+        const span = inp.parentElement?.querySelector(".ss-slider-label span:last-child");
+        if (span) span.textContent = `${Math.round(val * 100)}%`;
+        SOUNDSCAPE.updatePrefs({ [key]: val }, key === "biomeVol");
+      });
+    });
+    $("ssRealCallsChk")?.addEventListener("change", (e) => {
+      SOUNDSCAPE.updatePrefs({ realCalls: Boolean(e.target.checked) }, true);
+      renderSoundscapeModal();
+    });
+    body.querySelectorAll("[data-ss-sleep]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SOUNDSCAPE.updatePrefs({ sleepMinutes: Number(btn.dataset.ssSleep) }, false);
+        renderSoundscapeModal();
+      });
+    });
+  }
+
+  function openSoundscapeModal() {
+    renderSoundscapeModal();
+    openModal("soundscapeModal");
+  }
+
+  if (SOUNDSCAPE) {
+    SOUNDSCAPE.onStateChange(updateSoundscapeHeaderUI);
+    SOUNDSCAPE.setRealCallProvider(async () => {
+      const candidates = getDiscoveredSpeciesList().filter((s) => {
+        const t = `${s.group || ""} ${s.taxClass || ""} ${s.commonName || ""}`.toLowerCase();
+        return /bird|aves|frog|toad|owl|hawk|osprey|cricket|katydid|cicada/.test(t);
+      });
+      if (!candidates.length) return null;
+      const pick = candidates[Math.floor(Math.random() * candidates.length)];
+      const res = await fetchCandidateSoundLibrary({ commonName: pick.commonName, scientificName: pick.scientificName }, { sourceFilter: "all", page: 1 });
+      const clips = res?.sounds || [];
+      if (!clips.length) return null;
+      return clips[Math.floor(Math.random() * Math.min(6, clips.length))];
+    });
   }
 
   function openUpdatesModal() {
