@@ -2453,14 +2453,18 @@
             rankLabel: label,
             name: val,
             speciesSet: new Set(),
-            kingdoms: new Set(),
-            groups: new Set()
+            ranks: { kingdom: new Set(), phylum: new Set(), taxClass: new Set(), order: new Set(), group: new Set(), family: new Set(), genus: new Set() }
           });
         }
         const bk = buckets.get(bucketKey);
         bk.speciesSet.add(speciesKey);
-        if (s.kingdom) bk.kingdoms.add(String(s.kingdom).trim());
-        if (s.group) bk.groups.add(String(s.group).trim());
+        if (s.kingdom) bk.ranks.kingdom.add(String(s.kingdom).trim());
+        if (s.phylum) bk.ranks.phylum.add(String(s.phylum).trim());
+        if (s.taxClass) bk.ranks.taxClass.add(String(s.taxClass).trim());
+        if (s.order) bk.ranks.order.add(String(s.order).trim());
+        if (s.group) bk.ranks.group.add(String(s.group).trim());
+        if (s.family) bk.ranks.family.add(String(s.family).trim());
+        if (s.genus) bk.ranks.genus.add(String(s.genus).trim());
       });
     });
 
@@ -2475,8 +2479,15 @@
         seen,
         total,
         pct,
-        kingdoms: Array.from(b.kingdoms),
-        groups: Array.from(b.groups)
+        ranks: {
+          kingdom: Array.from(b.ranks.kingdom),
+          phylum: Array.from(b.ranks.phylum),
+          taxClass: Array.from(b.ranks.taxClass),
+          order: Array.from(b.ranks.order),
+          group: Array.from(b.ranks.group),
+          family: Array.from(b.ranks.family),
+          genus: Array.from(b.ranks.genus)
+        }
       };
     });
 
@@ -2621,28 +2632,37 @@
     return keep;
   }
 
-  function filterAndSortPctEntries(entries, { kingdomSel, groupSel, sortSel }) {
-    const allKingdoms = [];
-    const allGroups = [];
-    entries.forEach((e) => {
-      (e.kingdoms || []).forEach((k) => allKingdoms.push(k));
-      (e.groups || []).forEach((g) => allGroups.push(g));
+  const PCT_RANK_DEFS = [
+    { key: "kingdom", label: "All Kingdoms" },
+    { key: "phylum", label: "All Phyla" },
+    { key: "taxClass", label: "All Classes" },
+    { key: "order", label: "All Orders" },
+    { key: "group", label: "All Groups" },
+    { key: "family", label: "All Families" },
+    { key: "genus", label: "All Genera" }
+  ];
+
+  function filterAndSortPctEntries(entries, { rankSels, sortSel }) {
+    let cur = entries.slice();
+    PCT_RANK_DEFS.forEach(({ key, label }) => {
+      const sel = rankSels?.[key];
+      if (!sel) return;
+      const pool = [];
+      cur.forEach((e) => (e.ranks?.[key] || []).forEach((v) => pool.push(v)));
+      const chosen = populatePctFilterSelect(sel, pool, label, sel.value || "all");
+      if (chosen !== "all") {
+        cur = cur.filter((e) => (e.ranks?.[key] || []).includes(chosen));
+      }
     });
-    const kVal = populatePctFilterSelect(kingdomSel, allKingdoms, "All Kingdoms", kingdomSel?.value || "all");
-    const byK = kVal === "all" ? entries : entries.filter((e) => (e.kingdoms || []).includes(kVal));
-    const gPool = [];
-    byK.forEach((e) => (e.groups || []).forEach((g) => gPool.push(g)));
-    const gVal = populatePctFilterSelect(groupSel, gPool, "All Groups", groupSel?.value || "all");
-    const out = (gVal === "all" ? byK : byK.filter((e) => (e.groups || []).includes(gVal))).slice();
     const sortMode = sortSel?.value || "pct_desc";
-    out.sort((a, b) => {
+    cur.sort((a, b) => {
       if (sortMode === "pct_asc") return a.pct - b.pct || a.name.localeCompare(b.name);
       if (sortMode === "seen_desc") return b.seen - a.seen || b.pct - a.pct;
       if (sortMode === "total_asc") return a.total - b.total || b.pct - a.pct;
       if (sortMode === "alpha") return a.name.localeCompare(b.name);
       return b.pct - a.pct || b.seen - a.seen || a.name.localeCompare(b.name);
     });
-    return out;
+    return cur;
   }
 
   function renderTaxonomySidebar() {
@@ -2651,8 +2671,15 @@
     const tab = state.taxonomyRankTab;
     const byRank = tab === "all" ? entries : entries.filter((e) => e.rankKey === tab);
     const filtered = filterAndSortPctEntries(byRank, {
-      kingdomSel: $("taxPctKingdomFilter"),
-      groupSel: $("taxPctGroupFilter"),
+      rankSels: {
+        kingdom: $("taxPctKingdomFilter"),
+        phylum: $("taxPctPhylumFilter"),
+        taxClass: $("taxPctClassFilter"),
+        order: $("taxPctOrderFilter"),
+        group: $("taxPctGroupFilter"),
+        family: $("taxPctFamilyFilter"),
+        genus: $("taxPctGenusFilter")
+      },
       sortSel: $("taxPctSortSelect")
     });
 
@@ -9318,8 +9345,7 @@
             rankLabel: label,
             name: val,
             speciesSet: new Set(),
-            kingdoms: new Set(),
-            groups: new Set(),
+            ranks: { kingdom: new Set(), phylum: new Set(), taxClass: new Set(), order: new Set(), group: new Set(), family: new Set(), genus: new Set() },
             samplePhoto: r.sample_photo || "",
             bestCommon: r.common_name || val,
             bestSci: r.scientific_name || ""
@@ -9327,9 +9353,14 @@
         }
         const b = buckets.get(bKey);
         b.speciesSet.add(skey);
-        if (r.kingdom) b.kingdoms.add(String(r.kingdom).trim());
+        if (r.kingdom) b.ranks.kingdom.add(String(r.kingdom).trim());
+        if (r.phylum) b.ranks.phylum.add(String(r.phylum).trim());
+        if (r.tax_class) b.ranks.taxClass.add(String(r.tax_class).trim());
+        if (r.tax_order) b.ranks.order.add(String(r.tax_order).trim());
         const grpVal = r.tax_group || r.tax_class || "";
-        if (grpVal) b.groups.add(String(grpVal).trim());
+        if (grpVal) b.ranks.group.add(String(grpVal).trim());
+        if (r.family) b.ranks.family.add(String(r.family).trim());
+        if (r.genus) b.ranks.genus.add(String(r.genus).trim());
         if (!b.samplePhoto && r.sample_photo) {
           b.samplePhoto = r.sample_photo;
           b.bestCommon = r.common_name || val;
@@ -9349,8 +9380,15 @@
         seen,
         total,
         pct,
-        kingdoms: Array.from(b.kingdoms),
-        groups: Array.from(b.groups),
+        ranks: {
+          kingdom: Array.from(b.ranks.kingdom),
+          phylum: Array.from(b.ranks.phylum),
+          taxClass: Array.from(b.ranks.taxClass),
+          order: Array.from(b.ranks.order),
+          group: Array.from(b.ranks.group),
+          family: Array.from(b.ranks.family),
+          genus: Array.from(b.ranks.genus)
+        },
         samplePhoto: b.samplePhoto,
         bestCommon: b.bestCommon,
         bestSci: b.bestSci
@@ -9373,8 +9411,15 @@
       ? entries
       : entries.filter((e) => e.rankKey === collectiveRankFilter);
     const filteredBars = filterAndSortPctEntries(byCollRank, {
-      kingdomSel: $("collPctKingdomFilter"),
-      groupSel: $("collPctGroupFilter"),
+      rankSels: {
+        kingdom: $("collPctKingdomFilter"),
+        phylum: $("collPctPhylumFilter"),
+        taxClass: $("collPctClassFilter"),
+        order: $("collPctOrderFilter"),
+        group: $("collPctGroupFilter"),
+        family: $("collPctFamilyFilter"),
+        genus: $("collPctGenusFilter")
+      },
       sortSel: $("collPctSortSelect")
     });
 
@@ -17158,11 +17203,11 @@
       geoSelectedRegion = val;
       renderGeographicCoverage(true);
     });
-    // v92: Filter & sort listeners across all 3 percentage panels
-    ["taxPctKingdomFilter", "taxPctGroupFilter", "taxPctSortSelect"].forEach((id) => {
+    // v92/v94: All 7 cascading rank filters & sort listeners across all percentage panels
+    ["taxPctKingdomFilter", "taxPctPhylumFilter", "taxPctClassFilter", "taxPctOrderFilter", "taxPctGroupFilter", "taxPctFamilyFilter", "taxPctGenusFilter", "taxPctSortSelect"].forEach((id) => {
       $(id)?.addEventListener("change", () => renderTaxonomySidebar());
     });
-    ["collPctKingdomFilter", "collPctGroupFilter", "collPctSortSelect"].forEach((id) => {
+    ["collPctKingdomFilter", "collPctPhylumFilter", "collPctClassFilter", "collPctOrderFilter", "collPctGroupFilter", "collPctFamilyFilter", "collPctGenusFilter", "collPctSortSelect"].forEach((id) => {
       $(id)?.addEventListener("change", () => renderCollectiveSpecies());
     });
     ["geoCatFilterSelect", "geoCatSortSelect"].forEach((id) => {
