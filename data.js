@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v108",
+      version: "v108",
+      date: "Dec 25, 2026",
+      title: "1-Tap In-App Update Button & Live Update Alerts!",
+      highlights: [
+        "No more closing & reopening the app to get updates! WildSpot now automatically checks for new versions when you open, return to the tab, reconnect, and every 3 minutes.",
+        "When an update is ready, a glowing green Update Banner appears at the top with a 1-tap 'Update Now' button (plus a pulsing green dot on the header ↻ Update button and inside 'What's New').",
+        "Updates clear stale cache files cleanly and reload right in place — keeping all your sightings & login completely safe!"
+      ]
+    },
+    {
       id: "v107",
       version: "v107",
       date: "Dec 25, 2026",
