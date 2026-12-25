@@ -3924,6 +3924,34 @@ details[open] > .form-details-summary {
   color: #fff;
 }
 
+.ref-tab-btn.is-sign {
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.ref-tab-btn.is-sign:hover {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fff;
+}
+
+.ref-tab-btn.is-sign.active {
+  background: rgba(245, 158, 11, 0.3);
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fff;
+}
+
+.sign-jump-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  align-items: center;
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(245, 158, 11, 0.22);
+}
+
 .ref-source-bar {
   display: flex;
   align-items: center;
