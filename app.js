@@ -15564,6 +15564,87 @@
     });
   }
 
+  const poolReadsByMsg = new Map();  // msgId -> [{ user_id, read_at }]
+  const groupReadsByMsg = new Map(); // msgId -> [{ user_id, read_at }]
+  const lastReadToastAt = new Map(); // key -> timestamp ms
+
+  function getDisplayNameForUserId(uid) {
+    if (!uid) return "Friend";
+    if (uid === CLOUD?.getCurrentUser?.()?.id) return "You";
+    const p = friendsCache.profileMap?.[uid];
+    if (p) return p.display_name || p.username || "Friend";
+    const f = (friendsCache.friends || []).find((x) => x.otherId === uid);
+    return f?.profile?.display_name || f?.profile?.username || "Friend";
+  }
+
+  function storeReadRow(chatType, row) {
+    if (!row?.message_id || !row?.user_id) return false;
+    const mapRef = chatType === "pool" ? poolReadsByMsg : groupReadsByMsg;
+    const arr = mapRef.get(row.message_id) || [];
+    const existing = arr.find((x) => x.user_id === row.user_id);
+    if (existing) {
+      existing.read_at = row.read_at || existing.read_at;
+      return false;
+    }
+    arr.push({ user_id: row.user_id, read_at: row.read_at || new Date().toISOString() });
+    mapRef.set(row.message_id, arr);
+    return true;
+  }
+
+  function maybeNotifyReadReceipt(key, readerId, contextLabel) {
+    const myId = CLOUD?.getCurrentUser?.()?.id;
+    if (!readerId || readerId === myId) return;
+    const now = Date.now();
+    const prev = lastReadToastAt.get(key) || 0;
+    if (now - prev < 30000) return; // gentle 30s throttle per conversation
+    lastReadToastAt.set(key, now);
+    const readerName = getDisplayNameForUserId(readerId);
+    deliverAlertNotification({
+      title: `✓✓ Read by ${readerName}`,
+      body: contextLabel || "Your message was read.",
+      toastKind: "info",
+      category: "message",
+      tag: `ws-read-${key}`,
+      duration: 3600
+    });
+  }
+
+  function buildReadReceiptHtml(mode, msg) {
+    const myId = CLOUD?.getCurrentUser?.()?.id;
+    if (!msg || msg.sender_id !== myId) return "";
+    if (mode === "direct") {
+      if (!msg.is_read) {
+        return `<span class="chat-read-receipt" title="Sent — not read yet">&#10003; Sent</span>`;
+      }
+      const who = getDisplayNameForUserId(msg.recipient_id);
+      const when = msg.read_at ? ` &bull; ${escapeHtml(formatChatTime(msg.read_at))}` : "";
+      return `<span class="chat-read-receipt is-read" title="Read by ${escapeHtml(who)}${msg.read_at ? ` at ${escapeHtml(formatChatTime(msg.read_at))}` : ""}">&#10003;&#10003; Read by ${escapeHtml(who)}${when}</span>`;
+    }
+    const mapRef = mode === "pool" ? poolReadsByMsg : groupReadsByMsg;
+    const readers = (mapRef.get(msg.id) || []).filter((r) => r.user_id && r.user_id !== myId);
+    if (!readers.length) {
+      return `<span class="chat-read-receipt" title="Sent — waiting for readers">&#10003; Sent</span>`;
+    }
+    const names = readers.map((r) => getDisplayNameForUserId(r.user_id));
+    const tooltip = readers.map((r) => `${getDisplayNameForUserId(r.user_id)}${r.read_at ? ` (${formatChatTime(r.read_at)})` : ""}`).join(", ");
+    const shortList = names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+    return `<span class="chat-read-receipt is-read" title="Read by: ${escapeHtml(tooltip)}">&#10003;&#10003; Read by ${escapeHtml(shortList)}</span>`;
+  }
+
+  async function syncReadsForChat(chatType, msgs) {
+    if (!FRIENDS || !Array.isArray(msgs) || !msgs.length) return;
+    const myId = CLOUD?.getCurrentUser?.()?.id;
+    const ids = msgs.map((m) => m.id).filter(Boolean);
+    const otherUnreadIds = msgs.filter((m) => m.sender_id !== myId).map((m) => m.id).filter(Boolean);
+    if (otherUnreadIds.length && typeof FRIENDS.markMessagesRead === "function") {
+      FRIENDS.markMessagesRead(chatType, otherUnreadIds).catch(() => {});
+    }
+    if (typeof FRIENDS.fetchMessageReads === "function") {
+      const reads = await FRIENDS.fetchMessageReads(chatType, ids);
+      (reads || []).forEach((r) => storeReadRow(chatType, r));
+    }
+  }
+
   function renderGroupChatThread() {
     const header = $("chatThreadHeader");
     const area = $("chatMessagesArea");
@@ -15640,6 +15721,7 @@
           <div class="chat-bubble">${escapeHtml(m.body)}</div>
           <div class="chat-msg-meta">
             <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? buildReadReceiptHtml("group", m) : ""}
             ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-group-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
           </div>
         </div>
@@ -15673,6 +15755,7 @@
       const msgs = await FRIENDS.fetchGroupMessages(groupId);
       if (activeGroupId !== groupId) return;
       groupMessages = msgs || [];
+      await syncReadsForChat("group", groupMessages);
       renderGroupChatThread();
       if (showToastMsg) showToast("Group Updated", "Group messages refreshed.", "success");
     } catch (err) {
@@ -16374,6 +16457,7 @@
           <div class="chat-bubble">${escapeHtml(m.body)}</div>
           <div class="chat-msg-meta">
             <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? buildReadReceiptHtml("pool", m) : ""}
             ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-pool-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
           </div>
         </div>
@@ -16403,7 +16487,10 @@
       poolMessages = msgs || [];
       recomputeUnreadPoolCount();
       updateFriendsTabBadge();
-      if (activeChatMode === "pool") renderPoolChatThread();
+      if (activeChatMode === "pool") {
+        await syncReadsForChat("pool", poolMessages);
+        renderPoolChatThread();
+      }
       if (showToastMsg) showToast("Chat Pool Updated", "Group messages refreshed.", "success");
     } catch (err) {
       if (activeChatMode === "pool") setFriendsStatus(`Could not load chat pool: ${err.message}`, "warn");
@@ -17144,6 +17231,7 @@
           <div class="chat-bubble">${escapeHtml(m.body)}</div>
           <div class="chat-msg-meta">
             <span>${escapeHtml(formatChatTime(m.created_at))}</span>
+            ${mine ? buildReadReceiptHtml("direct", m) : ""}
             ${mine ? `<button type="button" class="chat-msg-del-btn" data-del-chat-msg="${escapeHtml(m.id)}" title="Delete message">Delete</button>` : ""}
           </div>
         </div>
@@ -17178,7 +17266,8 @@
       const msgs = await FRIENDS.fetchChatMessages(friendId);
       if (friendsCache.activeChatFriendId !== friendId) return;
       friendsCache.chatMessages = msgs;
-      if (friendsCache.unreadChatByFriend[friendId]) {
+      const hasUnreadFromThem = msgs.some((m) => m.sender_id === friendId && !m.is_read);
+      if (friendsCache.unreadChatByFriend[friendId] || hasUnreadFromThem) {
         friendsCache.unreadChatByFriend[friendId] = 0;
         FRIENDS.markChatRead(friendId).catch(() => {});
         renderChatFriendsList();
@@ -17286,7 +17375,7 @@
         if (!myId) return;
         const otherId = msg.sender_id === myId ? msg.recipient_id : msg.sender_id;
 
-        if (activePageTab === "friends" && activeChatMode === "dm" && friendsCache.activeChatFriendId === otherId) {
+        if (activePageTab === "friends" && activeChatMode === "direct" && friendsCache.activeChatFriendId === otherId) {
           if (!friendsCache.chatMessages.some((m) => m.id === msg.id)) {
             friendsCache.chatMessages.push(msg);
             renderChatThread();
@@ -17317,8 +17406,46 @@
         const before = friendsCache.chatMessages.length;
         friendsCache.chatMessages = friendsCache.chatMessages.filter((m) => m.id !== deletedId);
         if (friendsCache.chatMessages.length !== before) renderChatThread();
+      },
+      (updatedMsg) => {
+        const myId = CLOUD.getCurrentUser()?.id;
+        if (!myId || !updatedMsg?.id) return;
+        const idx = friendsCache.chatMessages.findIndex((m) => m.id === updatedMsg.id);
+        let becameRead = false;
+        if (idx >= 0) {
+          becameRead = !friendsCache.chatMessages[idx].is_read && Boolean(updatedMsg.is_read);
+          friendsCache.chatMessages[idx] = { ...friendsCache.chatMessages[idx], ...updatedMsg };
+          if (activePageTab === "friends" && activeChatMode === "direct") renderChatThread();
+        } else if (updatedMsg.sender_id === myId && updatedMsg.is_read) {
+          becameRead = true;
+        }
+        if (becameRead && updatedMsg.sender_id === myId) {
+          maybeNotifyReadReceipt(`dm:${updatedMsg.recipient_id}`, updatedMsg.recipient_id, "Read your direct message.");
+        }
       }
     );
+
+    if (typeof FRIENDS.subscribeToMessageReads === "function") {
+      FRIENDS.subscribeToMessageReads((row) => {
+        const myId = CLOUD.getCurrentUser()?.id;
+        if (!myId || !row?.message_id) return;
+        const added = storeReadRow(row.chat_type, row);
+        if (row.chat_type === "pool") {
+          const msg = poolMessages.find((m) => m.id === row.message_id);
+          if (activePageTab === "friends" && activeChatMode === "pool") renderPoolChatThread();
+          if (added && msg?.sender_id === myId) {
+            maybeNotifyReadReceipt(`pool`, row.user_id, "Read your message in All-Friends Chat.");
+          }
+        } else if (row.chat_type === "group") {
+          const msg = groupMessages.find((m) => m.id === row.message_id);
+          if (activePageTab === "friends" && activeChatMode === "groups") renderGroupChatThread();
+          if (added && msg?.sender_id === myId) {
+            const grp = chatGroups.find((g) => g.id === msg.group_id);
+            maybeNotifyReadReceipt(`grp:${msg.group_id}`, row.user_id, grp ? `Read your message in ${grp.name}.` : "Read your group message.");
+          }
+        }
+      });
+    }
 
     if (typeof FRIENDS.subscribeToPoolMessages === "function") {
       FRIENDS.subscribeToPoolMessages(
@@ -17331,6 +17458,9 @@
           if (activePageTab === "friends" && activeChatMode === "pool") {
             setPoolLastSeen(msg.created_at);
             unreadPoolCount = 0;
+            if (msg.sender_id !== myId && typeof FRIENDS.markMessagesRead === "function") {
+              FRIENDS.markMessagesRead("pool", [msg.id]).catch(() => {});
+            }
             renderPoolChatThread();
             updateFriendsTabBadge();
             markChatNotifDelivered(`pool:${msg.id}`);
@@ -17370,6 +17500,9 @@
             if (!groupMessages.some((m) => m.id === msg.id)) {
               groupMessages.push(msg);
               renderGroupChatThread();
+            }
+            if (msg.sender_id !== myId && typeof FRIENDS.markMessagesRead === "function") {
+              FRIENDS.markMessagesRead("group", [msg.id]).catch(() => {});
             }
             markChatNotifDelivered(`grp:${msg.id}`);
           } else if (msg.sender_id !== myId) {
