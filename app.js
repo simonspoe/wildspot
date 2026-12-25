@@ -4706,13 +4706,15 @@
     { key: "seasonal", label: "Seasonal / Breeding", isMutation: true, inatQ: "breeding plumage", wmQ: "breeding winter plumage morph" },
     { key: "subspecies", label: "Hybrid / Subspecies", isMutation: true, inatQ: "hybrid", wmQ: "subspecies hybrid race breed" },
     { key: "adult", label: "Adult", term: [1, 2] },
+    { key: "subadult", label: "Subadult / Immature", inatQ: "subadult", wmQ: "subadult immature" },
     { key: "juvenile", label: "Juvenile", term: [1, 8] },
+    { key: "young", label: "Young / Chick / Baby", inatQ: "chick", wmQ: "chick fledgling hatchling cub pup fawn duckling tadpole young" },
     { key: "larva", label: "Larva / Caterpillar", term: [1, 6] },
     { key: "pupa", label: "Pupa / Chrysalis", term: [1, 4] },
     { key: "nymph", label: "Nymph", term: [1, 5] },
     { key: "egg", label: "Egg", term: [1, 7], altTerm: [22, 30] },
-    { key: "male", label: "Male", term: [9, 11] },
-    { key: "female", label: "Female", term: [9, 10] },
+    { key: "male", label: "Male", term: [9, 11], inatQ: "male", wmQ: "male" },
+    { key: "female", label: "Female", term: [9, 10], inatQ: "female", wmQ: "female" },
     { key: "signs", label: "All Signs", isSign: true, term: [22, "23,25,26,27,28,29,30,31,32,35"], wmQ: "track scat nest burrow shed" },
     { key: "tracks", label: "Tracks / Prints", isSign: true, term: [22, "26"], inatQ: "track", wmQ: "track footprint pawprint trail" },
     { key: "scat", label: "Droppings / Scat", isSign: true, term: [22, "25"], inatQ: "scat", wmQ: "scat droppings pellet feces" },
@@ -4867,7 +4869,9 @@
     if (/\b(fossils?|petrified)\b/.test(blob)) return "fossil";
     if (/\b(eggs?|egg case|clutch|eggshell)\b/.test(blob)) return "egg";
     if (/\b(other.?sign|sign|evidence)\b/.test(blob)) return "signs";
-    if (/\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|puppy|kitten|calf|foal|cub|young|seedling)\b/.test(blob)) return "juvenile";
+    if (/\b(subadult|immature|first.?year|second.?year|yearling)\b/.test(blob)) return "subadult";
+    if (/\b(chick|fledgling|hatchling|nestling|duckling|gosling|owlet|tadpole|puppy|kitten|calf|foal|cub|fawn|kit|baby|seedling)\b/.test(blob)) return "young";
+    if (/\b(juvenile|young)\b/.test(blob)) return "juvenile";
     if (/\b(morph|phase|variant|dark morph|light morph|color morph|brindle|tabby)\b/.test(blob)) return "morph";
     const hasMale = /\bmale\b/.test(blob) && !/\bfemale\b/.test(blob);
     const hasFemale = /\bfemale\b/.test(blob) && !/\bnon-female\b/.test(blob);
@@ -5115,7 +5119,9 @@
 
     const stageReMap = {
       adult: /\badult\b/i,
-      juvenile: /\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|young|cub|pup|calf|kit)\b/i,
+      subadult: /\b(subadult|immature|first.?year|second.?year|yearling)\b/i,
+      juvenile: /\b(juvenile|young)\b/i,
+      young: /\b(chick|fledgling|hatchling|nestling|duckling|gosling|owlet|tadpole|cub|pup|calf|kit|fawn|baby|seedling)\b/i,
       larva: /\b(larva|larvae|caterpillar|grub|instar)\b/i,
       pupa: /\b(pupa|chrysalis|cocoon)\b/i,
       nymph: /\bnymph\b/i,
@@ -5375,6 +5381,34 @@
         if (obs.length < 3 && tabMeta.inatQ) {
           const needsKw = await fetchInatObs(null, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ);
           obs = dedupeRefPhotos([...obs, ...needsKw]);
+        }
+        return obs;
+      }
+      if (filterKey === "subadult" || filterKey === "young") {
+        const kwList = filterKey === "young"
+          ? ["chick", "fledgling", "hatchling", "duckling", "fawn", "cub", "pup", "tadpole", "young", "baby"]
+          : ["subadult", "immature", "yearling"];
+        const primary = await fetchInatObs(null, `${labelShort} · iNat`, "research", kwList[0]);
+        let list = primary;
+        if (list.length < 4) {
+          const extras = await Promise.all(kwList.slice(1, 5).map((k) => fetchInatObs(null, `${labelShort} · iNat`, "research", k)));
+          list = dedupeRefPhotos([...list, ...extras.flat()]);
+        }
+        if (list.length < 4 && filterKey === "young") {
+          const juvObs = await fetchInatObs([1, 8], "Juvenile · iNat", "research");
+          list = dedupeRefPhotos([...list, ...juvObs]);
+        }
+        return list;
+      }
+      if (filterKey === "male" || filterKey === "female") {
+        let obs = await fetchInatObs(tabMeta.term, `${labelShort} · iNat`, "research");
+        if (obs.length < 4) {
+          const byKw = await fetchInatObs(null, `${labelShort} · iNat`, "research", tabMeta.inatQ);
+          obs = dedupeRefPhotos([...obs, ...byKw]);
+        }
+        if (obs.length < 4) {
+          const needs = await fetchInatObs(tabMeta.term, `${labelShort} · Needs ID`, "needs_id");
+          obs = dedupeRefPhotos([...obs, ...needs]);
         }
         return obs;
       }
@@ -9735,6 +9769,253 @@
     };
   }
 
+  function buildOfflineAgeAndSexGuide(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+    const isInsectMeta = /butterfly|moth|beetle|bee|wasp|ant|fly|mosquito|ladybug|monarch|swallowtail/.test(txt);
+    const isNymphInsect = /dragonfly|damselfly|grasshopper|cricket|katydid|mantis|stink bug|assassin bug|cicada|roach|termite/.test(txt);
+
+    // Exact species-specific favorites first!
+    if (/osprey|pandion/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Yes — look at the chest! Adult female Ospreys almost always wear a dark speckled brown 'necklace' across the upper breast, and are noticeably larger.",
+        maleTraits: ["Pure bright white chest (no or very faint brown streaking)", "Slightly smaller & sleeker body"],
+        femaleTraits: ["Distinctive dark brown speckled 'necklace' band across the chest", "Up to ~20% heavier than males"],
+        ageStages: [
+          { stage: "Young / Chick", key: "young", looksLike: "Buff-cream down at hatch, soon dark brown feathers tipped in crisp pale buff." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Orange-red eyes (not yellow!), pale scaly edging across dark back feathers." },
+          { stage: "Adult", key: "adult", looksLike: "Bright golden-yellow eyes, solid dark brown back, gleaming white belly." }
+        ]
+      };
+    }
+    if (/red-shouldered|buteo lineatus/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Plumage looks nearly identical — size and pair behavior are the main clues (females are ~15–20% larger).",
+        maleTraits: ["Smaller, sleeker frame; does most aerial courtship displays", "Nearly identical rufous-barred plumage"],
+        femaleTraits: ["Noticeably larger & broader; spends more time incubating on the nest", "Identical plumage pattern"],
+        ageStages: [
+          { stage: "Young / Chick", key: "young", looksLike: "Fuzzy white-gray downy nestlings with dark bills." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Brown streaked breast (NO orange barring yet!), pale eyes, and thinner brown tail bands." },
+          { stage: "Adult", key: "adult", looksLike: "Warm rusty-orange barred chest, rufous shoulder patch, bold crisp black-and-white tail stripes." }
+        ]
+      };
+    }
+    if (/northern cardinal|cardinalis cardinalis/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Extremely easy to tell apart — brilliant crimson males vs. warm tan-brown females!",
+        maleTraits: ["Brilliant scarlet-red body with a bold black face mask", "Red-orange heavy cone bill & pointed red crest"],
+        femaleTraits: ["Warm pale brown/buff body tinged with red on wings, tail & crest", "Grayer mask (not stark black) & bright orange-red bill"],
+        ageStages: [
+          { stage: "Juvenile", key: "juvenile", looksLike: "Brownish-olive body with a DARK BLACKISH/BROWN bill (turns orange-red in fall!)." },
+          { stage: "Adult", key: "adult", looksLike: "Bright orange-red conical bill and crisp adult male red or female buff coloration." }
+        ]
+      };
+    }
+    if (/mallard|anas platyrhynchos/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Super distinct in breeding season — watch out for summer 'eclipse' males that temporarily resemble females!",
+        maleTraits: ["Iridescent emerald-green head, crisp white neck ring & bright yellow bill", "Curled black tail feather ('drake curl') — summer eclipse males still keep the solid yellow bill!"],
+        femaleTraits: ["Mottled brown camouflage plumage all year for nest concealment", "Orange-and-black blotched bill (dark saddle across bill)"],
+        ageStages: [
+          { stage: "Young / Duckling", key: "young", looksLike: "Fuzzy yellow-and-brown down with a dark eye-stripe." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Mottled brown resembling female until drakes molt green feathers in fall." },
+          { stage: "Adult", key: "adult", looksLike: "Full breeding drake green head (or mottled brown hen)." }
+        ]
+      };
+    }
+    if (/monarch|danaus plexippus/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Easy to tell with a quick look at the hindwings!",
+        maleTraits: ["Two small BLACK scent-pouch dots on the hindwing veins", "Thinner black wing veins overall"],
+        femaleTraits: ["NO black dots on hindwing veins", "Noticeably thicker, bolder black wing veins"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Tiny ribbed cream cone glued singly underneath milkweed leaves." },
+          { stage: "Larva / Caterpillar", key: "larva", looksLike: "Bold yellow, black & white striped caterpillar with two front & rear black filaments." },
+          { stage: "Pupa / Chrysalis", key: "pupa", looksLike: "Jade-green pod circled with metallic gold dots (turns clear right before hatching!)." },
+          { stage: "Adult", key: "adult", looksLike: "Brilliant orange wings veined in black with white-spotted black borders." }
+        ]
+      };
+    }
+    if (/box turtle|terrapene/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Classic reptile clues — look at eye color, belly shape & tail length!",
+        maleTraits: ["Often bright RED or bright orange eyes (~90% of males)", "Slightly concave (inward-curving) bottom shell (plastron) & thicker longer tail"],
+        femaleTraits: ["Usually warm BROWN or dull yellow-brown eyes", "Flatter bottom shell & shorter, thinner tail"],
+        ageStages: [
+          { stage: "Young / Hatchling", key: "young", looksLike: "Coin-sized, flatter shell, duller olive/tan colors before bright patterns appear." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Developing domed shell & growing yellow/orange patterns." },
+          { stage: "Adult", key: "adult", looksLike: "Full hinged dome shell allowing complete closure inside." }
+        ]
+      };
+    }
+    if (/gopher tortoise|gopherus/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Look at the bottom shell (plastron) and gular horn length on adults!",
+        maleTraits: ["Deeply concave (dished-in) bottom shell to fit over female during mating", "Longer projecting chin/gular horn under the throat"],
+        femaleTraits: ["Flat bottom shell (plastron)", "Shorter gular horn and slightly larger adult shell"],
+        ageStages: [
+          { stage: "Young / Hatchling", key: "young", looksLike: "Soft tan-yellow shells only ~1.7 inches across — very vulnerable to predators!" },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Bright yellow-centered scutes darkening gradually toward charcoal-brown." },
+          { stage: "Adult", key: "adult", looksLike: "Heavy dark brown/gray domed shell (~9–11 in) with stout shovel-like front legs." }
+        ]
+      };
+    }
+    // General accurate taxon guides
+    if (/hawk|eagle|owl|falcon|vulture/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Most raptors show 'reversed sexual dimorphism' — females are often 15–35% LARGER than males, while colors look similar.",
+        maleTraits: ["Noticeably smaller & nimbler in flight", "Often does more food deliveries & agile aerial displays"],
+        femaleTraits: ["Larger, heavier frame & thicker legs/feet", "Primary incubator on the nest"],
+        ageStages: [
+          { stage: "Young / Chick", key: "young", looksLike: "Fuzzy white/cream downy chicks in the nest." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Usually heavily streaked/mottled brown camouflage plumage with pale or dark eyes." },
+          { stage: "Subadult", key: "subadult", looksLike: "Patchy transition between brown juvenile feathers & crisp adult pattern (takes 1–5 yrs in eagles!)." },
+          { stage: "Adult", key: "adult", looksLike: "Clean full mature plumage and bright adult eye/bill color." }
+        ]
+      };
+    }
+    if (/bird|aves|duck|heron|egret|gull|crow|raven|woodpecker|cardinal|jay|sparrow|warbler/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Many songbirds & ducks have brighter males vs camouflaged females; woodpeckers often differ by a tiny red head patch; gulls/crows/herons look identical (size/behavior clues only).",
+        maleTraits: ["Often brighter breeding colors, bold crests/patches, or louder territorial song", "Larger in waterfowl & corvids"],
+        femaleTraits: ["Often softer brown/olive camouflage to stay hidden on the nest", "Usually develops a bare 'brood patch' while incubating"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Species-specific speckled, white, or blue shell inside the nest." },
+          { stage: "Young / Chick", key: "young", looksLike: "Downy hatchlings or stubby-tailed fledglings with bright soft gape edges." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Fresh duller or streakier first feathers before first molt." },
+          { stage: "Adult", key: "adult", looksLike: "Full species plumage (compare Seasonal / Breeding tab for winter vs summer shifts!)." }
+        ]
+      };
+    }
+    if (isInsectMeta) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Check antennae (feathery in male moths!), wing spots/colors, abdomen thickness, or bee/wasp face markings & stinger presence.",
+        maleTraits: ["Often slimmer abdomen, brighter colors, or feathery antennae (moths)", "Male bees/wasps have NO stinger (often yellow/white face dot in carpenter bees!)"],
+        femaleTraits: ["Plumper abdomen for carrying eggs; may have an ovipositor or stinger (bees/wasps)", "Often slightly larger or differently patterned"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Tiny pearled eggs laid singly or in clusters on host plants." },
+          { stage: "Larva / Caterpillar", key: "larva", looksLike: "Worm-like eating stage (completely different look from the adult!)." },
+          { stage: "Pupa / Chrysalis", key: "pupa", looksLike: "Resting transformation pod (chrysalis or silk cocoon)." },
+          { stage: "Adult", key: "adult", looksLike: "Winged mature reproductive stage." }
+        ]
+      };
+    }
+    if (isNymphInsect) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Males are often slimmer, brighter, or carry singing structures/claspers; females have wider abdomens or sword-like egg-laying ovipositors.",
+        maleTraits: ["Slimmer abdomen, often brighter color or wing sound organs (cicadas/crickets/katydids)", "Tip of abdomen shows claspers"],
+        femaleTraits: ["Broader abdomen; often visible ovipositor tube/blade at rear", "Silent in singing insects like cicadas & crickets!"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Deposited in plant stems, soil, or water depending on species." },
+          { stage: "Nymph", key: "nymph", looksLike: "Mini wingless/short-winged version of the adult that molts repeatedly." },
+          { stage: "Adult", key: "adult", looksLike: "Full functional wings and mature coloring." }
+        ]
+      };
+    }
+    if (/frog|toad|salamander|amphib/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "During breeding season, males sing with inflated throat vocal sacs and grow dark thumb pads ('nuptial pads') to grip females — females are usually larger & plumper.",
+        maleTraits: ["Darker/inflatable vocal sac throat pouch; calls loudly at night", "Rough dark nuptial thumb pads during breeding season; smaller frame"],
+        femaleTraits: ["Noticeably larger & rounder belly full of eggs", "No vocal sac / usually silent"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Clear jelly clumps (frogs) or beaded gelatin strings (toads) in water." },
+          { stage: "Young / Tadpole", key: "young", looksLike: "Aquatic gilled larva with swimming tail." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Tiny thumbnail-sized froglet/toadlet just leaving the water." },
+          { stage: "Adult", key: "adult", looksLike: "Full terrestrial/aquatic mature body & adult pattern." }
+        ]
+      };
+    }
+    if (/turtle|tortoise|lizard|anole|skink|snake|alligator|reptil/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Most reptiles need close checks — males generally have longer thicker tails (past the vent), concave bottom shells (turtles), brighter throat dewlaps/colors (lizards), or larger body size (alligators).",
+        maleTraits: ["Longer, thicker tail base; concave plastron (many turtles)", "Brighter display colors/dewlap (anoles/lizards); larger adult size (alligators)"],
+        femaleTraits: ["Shorter, slimmer tail; flatter plastron (turtles)", "Often heavier/larger in snakes!"],
+        ageStages: [
+          { stage: "Egg", key: "egg", looksLike: "Leathery white oval eggs buried in warm sand, mulch, or mounds." },
+          { stage: "Young / Hatchling", key: "young", looksLike: "Miniature, often brighter or differently banded (e.g. bright yellow-striped baby alligators!)." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Growing colors & proportions before reaching adult size." },
+          { stage: "Adult", key: "adult", looksLike: "Full mature pattern, proportions & reproductive size." }
+        ]
+      };
+    }
+    if (/deer|bison|mammal|lion|squirrel|bear|fox|coyote|dog|cat|bat|raccoon/.test(txt)) {
+      return {
+        canTellExternally: true,
+        sexDiffSummary: "Males are often larger, heavier-necked, or carry antlers/manes/horns (deer, bison bulls); females have narrower builds and nurse young.",
+        maleTraits: ["Often broader shoulders/head/neck & heavier body weight", "Antlers (male deer in season) or thicker forehead wool (bison bulls)"],
+        femaleTraits: ["Slightly sleeker build; visible mammary/nursing signs when raising young", "Usually no antlers (except female caribou/reindeer!)"],
+        ageStages: [
+          { stage: "Young / Baby", key: "young", looksLike: "Newborn/nursing stage — often spotted or reddish camouflage (fawns, bison 'red dogs', cubs!)." },
+          { stage: "Juvenile", key: "juvenile", looksLike: "Weaned growing youngster transitioning to adult coat." },
+          { stage: "Subadult", key: "subadult", looksLike: "Nearly adult-sized teenager before peak horns/mane/weight." },
+          { stage: "Adult", key: "adult", looksLike: "Full mature coat, build & secondary traits." }
+        ]
+      };
+    }
+    if (/plant|tree|oak|pine|fern|flower|moss|palm/.test(txt)) {
+      return {
+        canTellExternally: false,
+        sexDiffSummary: "Most flowering plants have BOTH male (pollen-making stamens) and female (seed-making pistil) parts in the same flower — others produce separate male pollen cones/flowers vs female fruit/seed cones!",
+        maleTraits: ["Pollen-dusted stamens or smaller short-lived pollen cones/catkins"],
+        femaleTraits: ["Central swollen ovary/pistil that develops into fruit, berries, or woody seed cones"],
+        ageStages: [
+          { stage: "Young / Seedling", key: "young", looksLike: "First tiny tender leaves/cotyledons sprouting from seed." },
+          { stage: "Adult", key: "adult", looksLike: "Mature flowering, fruiting, or cone-bearing plant." }
+        ]
+      };
+    }
+    return {
+      canTellExternally: false,
+      sexDiffSummary: "Many invertebrates, fish, and marine species show subtle or internal sex differences — compare body width, colors, or fin/tail shape when visible.",
+      maleTraits: ["Often slightly slimmer or brighter during breeding periods"],
+      femaleTraits: ["Often fuller-bodied when carrying eggs"],
+      ageStages: [
+        { stage: "Young", key: "young", looksLike: "Early juvenile/hatchling stage." },
+        { stage: "Juvenile", key: "juvenile", looksLike: "Growing immature stage." },
+        { stage: "Adult", key: "adult", looksLike: "Full mature form." }
+      ]
+    };
+  }
+
+  async function hydrateEncycAgeSexPhotos(species, inatId, panelEl) {
+    if (!panelEl) return;
+    const slots = panelEl.querySelectorAll("[data-as-slot]");
+    if (!slots.length) return;
+    const cand = { commonName: species.commonName, scientificName: species.scientificName, inatId };
+    const token = encycActiveKey;
+
+    slots.forEach(async (card) => {
+      const filterKey = card.dataset.asSlot;
+      const imgWrap = card.querySelector("[data-as-imgwrap]");
+      if (!imgWrap || !filterKey) return;
+      try {
+        const res = await fetchCandidatePhotoGallery(cand, filterKey, { page: 1, sourceFilter: "all" });
+        if (encycActiveKey !== token) return;
+        const first = res?.photos?.[0];
+        if (first?.url) {
+          imgWrap.innerHTML = `<img src="${escapeHtml(first.url)}" alt="${escapeHtml(filterKey)} ${escapeHtml(species.commonName)}" loading="lazy" onerror="this.remove();" />`;
+        } else {
+          imgWrap.innerHTML = `<span style="font-size:0.64rem;color:var(--text-muted);padding:0.4rem;text-align:center;">No photo tagged yet — click to search all sources</span>`;
+        }
+      } catch {
+        // leave subtle fallback
+      }
+    });
+  }
+
   function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "", extraData = null) {
     const panel = $("encycDossierPanel");
     const cm = getConservationMeta(species.conservation || inatData?.taxonomy?.conservation || "DD");
@@ -9811,6 +10092,7 @@
     parts.push(`
       <div class="encyc-jump-bar" aria-label="Jump to encyclopedia section">
         <a class="encyc-jump-pill" href="#encycSecPhotos">&#128247; Photos</a>
+        <a class="encyc-jump-pill" href="#encycSecAgeSex">&#9892; Age &amp; Sex</a>
         <a class="encyc-jump-pill" href="#encycSecSounds">&#9834; Sounds</a>
         <a class="encyc-jump-pill" href="#encycSecRange">&#128506; Range Map</a>
         <a class="encyc-jump-pill" href="#encycSecSafety">&#9888; Safety &amp; First Aid</a>
@@ -9853,6 +10135,66 @@
           <span class="ref-source-badge">iNat • GBIF • Wiki • Commons • Openverse</span>
         </div>
         <div id="encycMultiPhotoGallery"></div>
+      </div>
+    `);
+
+    // Side-by-Side Age Stages & Male vs. Female ("How to Tell") Section!
+    const builtInAS = buildOfflineAgeAndSexGuide(species);
+    const activeAS = aiDossier?.ageAndSexGuide?.sexDiffSummary ? aiDossier.ageAndSexGuide : builtInAS;
+    const wikiDimorphSec = (fullWiki?.sections || []).find((s) => /sexual dimorphism|plumage|molt|moulting|growth|development|life stage|reproduction.*dimorph|age/i.test(s.heading));
+    const slotDefs = [
+      { key: "male", label: "&#9794; Male", cls: "is-male", sub: "Click to view all male photos" },
+      { key: "female", label: "&#9792; Female", cls: "is-female", sub: "Click to view all female photos" },
+      ...(builtInAS.ageStages || []).map((st) => ({
+        key: st.key || (/larva|caterpillar/i.test(st.stage) ? "larva" : /pupa|chrysalis/i.test(st.stage) ? "pupa" : /nymph/i.test(st.stage) ? "nymph" : /egg/i.test(st.stage) ? "egg" : /subadult|immature/i.test(st.stage) ? "subadult" : /young|chick|hatchling|baby|tadpole|seedling/i.test(st.stage) ? "young" : /juvenile/i.test(st.stage) ? "juvenile" : "adult"),
+        label: escapeHtml(st.stage),
+        cls: "",
+        sub: st.looksLike || "Click to browse photos"
+      }))
+    ];
+    // Deduplicate cards by key
+    const uniqueSlots = [];
+    const seenSlotK = new Set();
+    slotDefs.forEach((sl) => {
+      if (!seenSlotK.has(sl.key)) { seenSlotK.add(sl.key); uniqueSlots.push(sl); }
+    });
+
+    parts.push(`
+      <div id="encycSecAgeSex" class="encyc-section-card" style="border-color:rgba(56,189,248,0.32);background:rgba(14,165,233,0.04);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.35rem;">
+          <h3 style="margin:0;">&#9892; Age Stages &amp; Male vs. Female (How to Tell)</h3>
+          <span class="ref-source-badge">${activeAS.canTellExternally ? "Distinguishable in Field" : "Subtle / Check Close"}</span>
+        </div>
+        <p style="margin:0 0 0.45rem;font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(activeAS.sexDiffSummary || "")}</p>
+        ${wikiDimorphSec?.paragraphs?.length ? `
+          <div class="encyc-care-cell" style="margin-bottom:0.45rem;border-color:rgba(56,189,248,0.28);">
+            <div class="encyc-care-cell-label" style="color:#7dd3fc;">From Wikipedia: ${escapeHtml(wikiDimorphSec.heading)}</div>
+            <div class="encyc-care-cell-val" style="line-height:1.45;">${escapeHtml(wikiDimorphSec.paragraphs[0])}</div>
+          </div>
+        ` : ""}
+        <div class="age-sex-card-grid">
+          ${uniqueSlots.map((sl) => `
+            <button type="button" class="age-sex-photo-card ${sl.cls}" data-as-slot="${sl.key}" data-jump-sign-tab="${sl.key}" title="Click to browse all ${escapeHtml(sl.key)} photos">
+              <div class="age-sex-thumb-wrap" data-as-imgwrap>
+                <span style="font-size:0.64rem;color:var(--text-muted);">Loading...</span>
+              </div>
+              <div class="age-sex-card-body">
+                <span class="age-sex-label">${sl.label}</span>
+                <span class="age-sex-sub">${escapeHtml(sl.sub)}</span>
+              </div>
+            </button>
+          `).join("")}
+        </div>
+        <div class="sex-compare-grid">
+          <div class="sex-box is-male">
+            <div class="encyc-care-cell-label" style="color:#7dd3fc;margin-bottom:0.25rem;">&#9794; Male Clues</div>
+            <ul class="update-log-list">${(activeAS.maleTraits || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+          </div>
+          <div class="sex-box is-female">
+            <div class="encyc-care-cell-label" style="color:#f9a8d4;margin-bottom:0.25rem;">&#9792; Female Clues</div>
+            <ul class="update-log-list">${(activeAS.femaleTraits || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+          </div>
+        </div>
       </div>
     `);
 
@@ -10406,6 +10748,9 @@
         hintText: species.commonName || ""
       });
     }
+
+    // Hydrate side-by-side Age Stage & Male/Female comparison photo cards
+    hydrateEncycAgeSexPhotos(species, inatData?.id || null, panel);
 
     // Hydrate multi-source Wildlife Sounds Library (iNaturalist, GBIF/Xeno-canto, Wikipedia, Wikimedia)
     const encycSoundEl = $("encycSoundLibrary");
