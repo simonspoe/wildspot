@@ -6729,6 +6729,10 @@
               <div class="ai-trait-val">${escapeHtml(t.breedOrSubspecies || "Not specified")}</div>
             </div>
             <div class="ai-trait-cell">
+              <div class="ai-trait-label">Color / Pattern</div>
+              <div class="ai-trait-val">${escapeHtml(t.coatOrColorPattern || t.morphOrPhase || "Standard")}</div>
+            </div>
+            <div class="ai-trait-cell">
               <div class="ai-trait-label">Morph / Phase</div>
               <div class="ai-trait-val">${escapeHtml(t.morphOrPhase || "Standard")}</div>
             </div>
