@@ -1795,6 +1795,36 @@ select option:checked {
   font-weight: 700;
 }
 
+/* ==================== Same-Individual Anti-Farming Toggle (v110) ==================== */
+.same-indiv-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  margin-bottom: 0.65rem;
+}
+.same-indiv-toggle input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: #f59e0b;
+  flex-shrink: 0;
+}
+.same-indiv-toggle strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #f4f4f5;
+}
+.same-indiv-toggle small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
 /* ==========================================================================
    Starred Sightings Buttons, Tabs & Sub-filters
    ========================================================================== */
@@ -8851,4 +8881,34 @@ details[open] > .form-details-summary {
 .chat-read-receipt.is-read {
   color: #38bdf8;
   font-weight: 700;
+}
+
+/* ==================== Same-Individual Anti-Farming Toggle (v110) ==================== */
+.same-indiv-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  margin-bottom: 0.65rem;
+}
+.same-indiv-toggle input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: #f59e0b;
+  flex-shrink: 0;
+}
+.same-indiv-toggle strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #f4f4f5;
+}
+.same-indiv-toggle small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+  margin-top: 2px;
 }
