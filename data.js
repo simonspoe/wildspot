@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v60",
+      version: "v60",
+      date: "Dec 24, 2026",
+      title: "Real Wildlife Sound Examples & Call Guides for Every Species",
+      highlights: [
+        "Play real field recordings directly inside every Encyclopedia page, Smart AI ID card (auto-opened for Sound ID!), and Log Sighting modal from iNaturalist, GBIF / Xeno-canto, Wikipedia, and Wikimedia Commons.",
+        "Filter recordings by sound type (Song/Chorus, Call/Contact, Alarm/Warning, Mating/Display, Drumming/Mechanical, Juvenile/Begging) and source — plus automatic pause-others playback.",
+        "Added a 'What to Listen For (Every Known Sound)' guide in every Encyclopedia entry (works offline & enriched with full AI call repertoires!)."
+      ]
+    },
+    {
       id: "v59",
       version: "v59",
       date: "Dec 24, 2026",
