@@ -1780,6 +1780,21 @@ select option:checked {
   to { transform: rotate(360deg); }
 }
 
+/* ==================== Chat Read Receipts (v109) ==================== */
+.chat-read-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.chat-read-receipt.is-read {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
 /* ==========================================================================
    Starred Sightings Buttons, Tabs & Sub-filters
    ========================================================================== */
@@ -8821,4 +8836,19 @@ details[open] > .form-details-summary {
 }
 @keyframes wsSpin {
   to { transform: rotate(360deg); }
+}
+
+/* ==================== Chat Read Receipts (v109) ==================== */
+.chat-read-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.chat-read-receipt.is-read {
+  color: #38bdf8;
+  font-weight: 700;
 }
