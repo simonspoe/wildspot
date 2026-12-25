@@ -4713,10 +4713,22 @@
     { key: "egg", label: "Egg", term: [1, 7], altTerm: [22, 30] },
     { key: "male", label: "Male", term: [9, 11] },
     { key: "female", label: "Female", term: [9, 10] },
-    { key: "signs", label: "Signs / Sheds", term: [22, "23,25,26,27,28,29,30,31,32,35"] }
+    { key: "signs", label: "All Signs", isSign: true, term: [22, "23,25,26,27,28,29,30,31,32,35"], wmQ: "track scat nest burrow shed" },
+    { key: "tracks", label: "Tracks / Prints", isSign: true, term: [22, "26"], inatQ: "track", wmQ: "track footprint pawprint trail" },
+    { key: "scat", label: "Droppings / Scat", isSign: true, term: [22, "25"], inatQ: "scat", wmQ: "scat droppings pellet feces" },
+    { key: "den", label: "Dens / Burrows", isSign: true, term: [22, "35"], inatQ: "burrow", wmQ: "burrow den tunnel hole" },
+    { key: "nest", label: "Nests / Lodges", isSign: true, term: [22, "35"], inatQ: "nest", wmQ: "nest lodge dam drey" },
+    { key: "web", label: "Webs / Cocoons", isSign: true, term: [22, "35"], inatQ: "web", wmQ: "web cocoon hive mound" },
+    { key: "shed", label: "Sheds / Molts", isSign: true, term: [22, "28"], inatQ: "shed", wmQ: "shed skin molt exuvia exoskeleton" },
+    { key: "feather", label: "Feathers / Fur", isSign: true, term: [22, "23,31"], wmQ: "feather fur hair quill" },
+    { key: "bone", label: "Bones / Skulls", isSign: true, term: [22, "27"], wmQ: "skull bone skeleton antler shell" },
+    { key: "chew", label: "Chew / Rub Marks", isSign: true, inatQ: "chew", wmQ: "chew gnaw bark rub scratch mark" },
+    { key: "gall", label: "Galls / Leafmines", isSign: true, term: [22, "29,32"], wmQ: "gall leafmine" },
+    { key: "fossil", label: "Fossils", isSign: true, inatQ: "fossil", wmQ: "fossil petrified" }
   ];
 
   const MUTATION_KEYS = new Set(REF_VARIANT_TABS.filter((t) => t.isMutation).map((t) => t.key));
+  const SIGN_TAB_KEYS = new Set(REF_VARIANT_TABS.filter((t) => t.isSign).map((t) => t.key));
 
   const SIGN_CONDITION_TO_TERM = {
     feather: "23",
@@ -4842,8 +4854,19 @@
     if (/\b(caterpillar|larva|larvae|larval|grub|maggot|wriggler)\b/.test(blob)) return "larva";
     if (/\b(pupa|pupae|chrysalis|chrysalides|cocoon)\b/.test(blob)) return "pupa";
     if (/\bnymph\b/.test(blob)) return "nymph";
-    if (/\b(tracks?|footprints?|trails?|slides?|scats?|droppings?|pellets?|nests?|burrows?|dens?|tunnels?|webs?|cocoons?|hives?|mounds?|lodges?|dams?|dreys?|shed|molt|exoskeleton|feather|fur|remains|bone|skull|antler|horn|quill|chew|gnaw|rub|scratch|gall|leafmine|fossil|shell)\b/.test(blob)) return "signs";
-    if (/\b(eggs?|nest)\b/.test(blob)) return "egg";
+    if (/\b(tracks?|footprints?|pawprints?|trails?|slides?)\b/.test(blob)) return "tracks";
+    if (/\b(scats?|droppings?|pellets?|feces|dung|frass|guano)\b/.test(blob)) return "scat";
+    if (/\b(burrows?|dens?|tunnels?)\b/.test(blob)) return "den";
+    if (/\b(nests?|lodges?|dams?|dreys?)\b/.test(blob)) return "nest";
+    if (/\b(webs?|cocoons?|hives?|mounds?|silk case)\b/.test(blob)) return "web";
+    if (/\b(shed|sheds|shed skin|molt|molts|exuvia|exoskeleton)\b/.test(blob)) return "shed";
+    if (/\b(feathers?|furs?|hair|quills?|plumage shed)\b/.test(blob)) return "feather";
+    if (/\b(bones?|skulls?|skeletons?|antlers?|horns?|remains|shell)\b/.test(blob)) return "bone";
+    if (/\b(chew|gnaw|rub|scratch|browse|bite mark|scrape)\b/.test(blob)) return "chew";
+    if (/\b(galls?|leafmines?|leaf mines?)\b/.test(blob)) return "gall";
+    if (/\b(fossils?|petrified)\b/.test(blob)) return "fossil";
+    if (/\b(eggs?|egg case|clutch|eggshell)\b/.test(blob)) return "egg";
+    if (/\b(other.?sign|sign|evidence)\b/.test(blob)) return "signs";
     if (/\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|puppy|kitten|calf|foal|cub|young|seedling)\b/.test(blob)) return "juvenile";
     if (/\b(morph|phase|variant|dark morph|light morph|color morph|brindle|tabby)\b/.test(blob)) return "morph";
     const hasMale = /\bmale\b/.test(blob) && !/\bfemale\b/.test(blob);
@@ -5099,7 +5122,18 @@
       egg: /\b(egg|clutch|spawn)\b/i,
       male: /\bmale\b/i,
       female: /\bfemale\b/i,
-      signs: new RegExp(`\\b(nest|track|footprint|scat|dropping|pellet|feather|shed|molt|shell|skull|bone|burrow|web|hive|mound|lodge|fossil|antler|gall|damage|chew${conditionHint && conditionHint !== "alive" ? `|${conditionHint.replace(/[^a-z]/gi, "")}` : ""})\\b`, "i"),
+      signs: new RegExp(`\\b(nest|track|footprint|scat|dropping|pellet|feather|shed|molt|shell|skull|bone|burrow|den|web|hive|mound|lodge|fossil|antler|gall|damage|chew${conditionHint && conditionHint !== "alive" ? `|${conditionHint.replace(/[^a-z]/gi, "")}` : ""})\\b`, "i"),
+      tracks: /\b(track|tracks|footprint|pawprint|trail|slide|hoofprint)\b/i,
+      scat: /\b(scat|dropping|droppings|pellet|feces|dung|frass|guano)\b/i,
+      den: /\b(burrow|den|tunnel|hole|cavern)\b/i,
+      nest: /\b(nest|lodge|dam|drey|eyrie|roost)\b/i,
+      web: /\b(web|cocoon|hive|mound|comb)\b/i,
+      shed: /\b(shed|molt|exuvia|exoskeleton|slough)\b/i,
+      feather: /\b(feather|fur|hair|quill|plume)\b/i,
+      bone: /\b(bone|skull|skeleton|antler|horn|shell|carapace|remains)\b/i,
+      chew: /\b(chew|gnaw|rub|scratch|browse|damage|scrape)\b/i,
+      gall: /\b(gall|leafmine|leaf mine)\b/i,
+      fossil: /\b(fossil|petrified|prehistoric)\b/i,
       morph: /\b(morph|phase|variant|melanistic|leucistic|albino|piebald|erythristic|axanthic|xanthic|lutino|calico|chimera|gynandromorph|breed|subspecies|plumage|winter|breeding|color|colour|dark|light|rufous)\b/i,
       melanistic: /\b(melanistic|melanism|black morph|black phase|dark morph)\b/i,
       albino: /\b(albino|albinism)\b/i,
@@ -5321,9 +5355,28 @@
         }
         return mutObs;
       }
+    const isSignTab = SIGN_TAB_KEYS.has(filterKey);
       let termPair = tabMeta.term;
       if (filterKey === "signs" && conditionHint && SIGN_CONDITION_TO_TERM[conditionHint]) {
         termPair = [22, SIGN_CONDITION_TO_TERM[conditionHint]];
+      }
+      // For specific sign tabs with both annotation term AND keyword (e.g. den -> burrow, nest -> nest, web -> web), try both!
+      if (isSignTab && filterKey !== "signs") {
+        let obs = await fetchInatObs(termPair, `${labelShort} · iNat`, "research", tabMeta.inatQ || "");
+        if (obs.length < 3 && tabMeta.inatQ && termPair) {
+          // Broaden within iNat using keyword alone (many burrow/chew/fossil obs aren't tagged with term_id=22)
+          const byKw = await fetchInatObs(null, `${labelShort} · iNat`, "research", tabMeta.inatQ);
+          obs = dedupeRefPhotos([...obs, ...byKw]);
+        }
+        if (obs.length < 3 && termPair) {
+          const needs = await fetchInatObs(termPair, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ || "");
+          obs = dedupeRefPhotos([...obs, ...needs]);
+        }
+        if (obs.length < 3 && tabMeta.inatQ) {
+          const needsKw = await fetchInatObs(null, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ);
+          obs = dedupeRefPhotos([...obs, ...needsKw]);
+        }
+        return obs;
       }
       let obs = await fetchInatObs(termPair, `${labelShort} · iNat`, "research");
       if (!obs.length && tabMeta.altTerm) {
@@ -5439,7 +5492,7 @@
           ${REF_VARIANT_TABS.map((t) => {
             const isMatch = matchedFilter && t.key === matchedFilter && matchedFilter !== "all";
             const isAct = t.key === activeFilter;
-            return `<button type="button" class="ref-tab-btn ${t.isMutation ? "is-mutation" : ""} ${isMatch ? "matched" : ""} ${isAct ? "active" : ""}" data-ref-tab="${t.key}" title="${isMatch ? "Auto-matched to predicted/searched variant" : `Show ${t.label} photos`}">${isMatch ? "★ " : ""}${escapeHtml(t.label)}</button>`;
+            return `<button type="button" class="ref-tab-btn ${t.isMutation ? "is-mutation" : ""} ${t.isSign ? "is-sign" : ""} ${isMatch ? "matched" : ""} ${isAct ? "active" : ""}" data-ref-tab="${t.key}" title="${isMatch ? "Auto-matched to predicted/searched variant" : `Show ${t.label} photos`}">${isMatch ? "★ " : ""}${escapeHtml(t.label)}</button>`;
           }).join("")}
         </div>
         <div class="ref-source-bar" role="tablist" aria-label="Picture sources">
@@ -9997,13 +10050,20 @@
       if (aiDossier.fieldSigns) {
         const fs = aiDossier.fieldSigns;
         parts.push(`
-          <div class="encyc-section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
-            <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings &amp; Homes</h3>
+          <div id="encycSecSigns" class="encyc-section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
+            <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings, Dens &amp; More</h3>
             <div class="encyc-care-grid">
               ${fs.tracks ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Tracks / Prints</div><div class="encyc-care-cell-val">${escapeHtml(fs.tracks)}</div></div>` : ""}
               ${fs.droppings ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Droppings / Scat / Pellets</div><div class="encyc-care-cell-val">${escapeHtml(fs.droppings)}</div></div>` : ""}
-              ${fs.homes ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Nests / Burrows / Webs</div><div class="encyc-care-cell-val">${escapeHtml(fs.homes)}</div></div>` : ""}
+              ${fs.homes ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Dens / Burrows / Nests</div><div class="encyc-care-cell-val">${escapeHtml(fs.homes)}</div></div>` : ""}
               ${fs.otherSigns ? `<div class="encyc-care-cell"><div class="encyc-care-cell-label">Other Clues (Sheds, Marks, Calls)</div><div class="encyc-care-cell-val">${escapeHtml(fs.otherSigns)}</div></div>` : ""}
+            </div>
+            <div class="sign-jump-strip">
+              <span style="font-size:0.66rem;font-family:var(--font-mono);color:#fde68a;margin-right:0.15rem;">See Photos:</span>
+              ${["tracks", "scat", "den", "nest", "web", "shed", "feather", "bone", "chew", "egg", "gall", "fossil"].map((k) => {
+                const tm = REF_VARIANT_TABS.find((t) => t.key === k);
+                return `<button type="button" class="ref-tab-btn is-sign" data-jump-sign-tab="${k}">${escapeHtml(tm?.label || k)}</button>`;
+              }).join("")}
             </div>
           </div>
         `);
@@ -10205,12 +10265,19 @@
     if (!aiDossier?.fieldSigns && activeFieldSigns) {
       parts.push(`
         <div id="encycSecSigns" class="encyc-section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
-          <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings &amp; Homes</h3>
+          <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings, Dens &amp; More</h3>
           <div class="encyc-care-grid">
             <div class="encyc-care-cell"><div class="encyc-care-cell-label">Tracks / Prints</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.tracks)}</div></div>
             <div class="encyc-care-cell"><div class="encyc-care-cell-label">Droppings / Scat / Pellets</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.droppings)}</div></div>
-            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Nests / Burrows / Webs</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.homes)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Dens / Burrows / Nests</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.homes)}</div></div>
             <div class="encyc-care-cell"><div class="encyc-care-cell-label">Other Clues (Sheds, Marks, Calls)</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.otherSigns)}</div></div>
+          </div>
+          <div class="sign-jump-strip">
+            <span style="font-size:0.66rem;font-family:var(--font-mono);color:#fde68a;margin-right:0.15rem;">See Photos:</span>
+            ${["tracks", "scat", "den", "nest", "web", "shed", "feather", "bone", "chew", "egg", "gall", "fossil"].map((k) => {
+              const tm = REF_VARIANT_TABS.find((t) => t.key === k);
+              return `<button type="button" class="ref-tab-btn is-sign" data-jump-sign-tab="${k}">${escapeHtml(tm?.label || k)}</button>`;
+            }).join("")}
           </div>
         </div>
       `);
@@ -10311,6 +10378,20 @@
 
     // Hydrate embedded mini Range & Migration Map
     initEncycMiniMap(species, inatData?.id || null);
+
+    // Wire one-click "See Photos" buttons inside Encyclopedia Field Signs card
+    panel.querySelectorAll("[data-jump-sign-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tabKey = btn.dataset.jumpSignTab;
+        const photoSec = $("encycSecPhotos");
+        const targetTab = panel.querySelector(`#encycMultiPhotoGallery [data-ref-tab="${tabKey}"]`);
+        if (photoSec) photoSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (targetTab) {
+          targetTab.click();
+          targetTab.scrollIntoView({ behavior: "nearest", inline: "center" });
+        }
+      });
+    });
 
     // Hydrate multi-source Encyclopedia photo gallery (iNaturalist, GBIF, Wikipedia, Wikimedia & Openverse/Flickr)
     const encycGalleryEl = $("encycMultiPhotoGallery");
