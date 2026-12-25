@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v101",
+      version: "v101",
+      date: "Dec 25, 2026",
+      title: "Hall of Fame: Rarest Discovery Inside Every Taxonomic Rank!",
+      highlights: [
+        "Added a full 'Hall of Fame: Rarest by Taxonomic Rank' explorer right below the 4-card Community Spotlight covering ALL 7 ranks: Kingdom, Phylum, Class, Order, Group, Family & Genus!",
+        "Includes plain-English nicknames for 100+ taxa (like Psittaciformes → Parrots, Macaws & Cockatoos, Strigiformes → Owls, Accipitriformes → Hawks, Eagles & Osprey) so you can search by everyday name or Latin rank!",
+        "Supports Wild Living / Signs Only / Wild + Signs switching, rank tabs, Finder Name, Location & one-click Encyclopedia dossiers!"
+      ]
+    },
+    {
       id: "v100",
       version: "v100",
       date: "Dec 25, 2026",
