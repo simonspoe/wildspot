@@ -11,14 +11,14 @@ window.WILDSPOT_SOUNDSCAPE = (() => {
   const PREFS_KEY = "wildspot_soundscape_prefs_v2";
 
   const BIOMES = [
-    { id: "none", label: "None (Custom)", emoji: "🎚️", desc: "Weather & custom sliders only", creatures: "Generic subtle wildlife" },
-    { id: "forest", label: "Forest", emoji: "🌲", desc: "Woodland breeze & leaf rustle", creatures: "Songbirds, Barred Owl, woodpecker taps, evening crickets" },
-    { id: "rainforest", label: "Rainforest (Amazon)", emoji: "🌴", desc: "Lush humid canopy & leaf drips", creatures: "Coqui & túngara treefrogs, howler monkey, potoo, katydids" },
-    { id: "desert", label: "Desert", emoji: "🏜️", desc: "Warm dry canyon wind & stillness", creatures: "Distant coyote yip-howl, burrowing owl, dry desert cicadas" },
-    { id: "ocean", label: "Ocean", emoji: "🌊", desc: "Deep rolling swells & surf wash", creatures: "Distant humpback whale song, seabird cries, deep current" },
-    { id: "beach", label: "Beach", emoji: "🏖️", desc: "Gentle lapping waves & sea breeze", creatures: "Laughing gulls, sandpiper peeps, distant osprey whistles" },
-    { id: "swamp", label: "Wetland / Swamp", emoji: "🐸", desc: "Humid Florida marsh & ripples", creatures: "Spring peepers, bullfrogs, alligator rumble, barred owl, swamp chorus" },
-    { id: "mountain", label: "Mountain", emoji: "🏔️", desc: "Crisp high-altitude rushing wind", creatures: "Distant elk bugle, loon/hawk echoes, sparse alpine crickets" }
+    { id: "none", label: "None (Custom)", emoji: "🎚️", desc: "Weather & custom sliders only", creatures: "Generic subtle wildlife", creaturesDay: "Generic daytime ambience" },
+    { id: "forest", label: "Forest", emoji: "🌲", desc: "Woodland breeze & leaf rustle", creatures: "Barred Owl, night crickets, woodland wind", creaturesDay: "Songbirds, woodpecker taps, rustling leaves" },
+    { id: "rainforest", label: "Rainforest (Amazon)", emoji: "🌴", desc: "Lush humid canopy & leaf drips", creatures: "Coqui & túngara treefrogs, howler monkey, potoo, katydids", creaturesDay: "Tropical macaws & tanagers, buzzing cicadas, canopy drips" },
+    { id: "desert", label: "Desert", emoji: "🏜️", desc: "Warm dry canyon wind & stillness", creatures: "Distant coyote yip-howl, burrowing owl, dry desert cicadas", creaturesDay: "Canyon wren, hawk cries, dry wind & sparse cicadas" },
+    { id: "ocean", label: "Ocean", emoji: "🌊", desc: "Deep rolling swells & surf wash", creatures: "Distant humpback whale song, deep swells, night current", creaturesDay: "Distant humpback whales, seabird cries, rolling surf" },
+    { id: "beach", label: "Beach", emoji: "🏖️", desc: "Gentle lapping waves & sea breeze", creatures: "Gentle night surf, distant shorebird peeps, sea breeze", creaturesDay: "Laughing gulls, sandpiper peeps, distant osprey whistles" },
+    { id: "swamp", label: "Wetland / Swamp", emoji: "🐸", desc: "Humid Florida marsh & ripples", creatures: "Spring peepers, bullfrogs, alligator rumble, barred owl, swamp chorus", creaturesDay: "Marsh birds, buzzing dragonflies, lapping water & bullfrogs" },
+    { id: "mountain", label: "Mountain", emoji: "🏔️", desc: "Crisp high-altitude rushing wind", creatures: "Distant elk bugle, loon echoes, sparse alpine crickets", creaturesDay: "Alpine hawk echoes, pine wind, distant elk bugle" }
   ];
 
   const WEATHER_MODES = [
