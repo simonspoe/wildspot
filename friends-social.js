@@ -401,30 +401,159 @@ window.WILDSPOT_FRIENDS = (() => {
     return getSightingPointsBreakdown(sighting).total;
   }
 
+  function isSameIndividualMarked(sighting) {
+    if (!sighting) return false;
+    if (sighting.sameIndividual === true) return true;
+    const notes = String(sighting.notes || "");
+    return /\[same\s+individual\]/i.test(notes);
+  }
+
+  function approxDistanceKm(lat1, lng1, lat2, lng2) {
+    const toRad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * toRad;
+    const dLng = (lng2 - lng1) * toRad;
+    const a = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function hasValidCoordPair(lat, lng) {
+    if (lat === null || lat === undefined || lat === "" || lng === null || lng === undefined || lng === "") return false;
+    const a = Number(lat), b = Number(lng);
+    return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180;
+  }
+
+  // Prevents stacking/farming points off the exact same individual animal!
+  // Rules (applied chronologically oldest -> newest):
+  //   - Marked "[Same Individual]": 0 pts
+  //   - Same species + same variant within 24h & <250m (or same location text): 0 pts
+  //   - Same species + same variant within 7d  & <250m (or same location text): 25% pts
+  //   - Different color morph/variant OR >7d later OR >=250m away: 100% full pts
+  function evaluateSameIndividualCooldowns(sightings) {
+    const results = new Map();
+    const countable = (sightings || [])
+      .filter((s) => isCountableWildLiving(s))
+      .slice()
+      .sort((a, b) => {
+        const ta = new Date(a.datetime || a.created_at || 0).getTime();
+        const tb = new Date(b.datetime || b.created_at || 0).getTime();
+        return (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+      });
+
+    const historyByKey = new Map(); // "species::variant" -> array of prior sightings
+
+    countable.forEach((s) => {
+      const bd = getSightingPointsBreakdown(s);
+      const fullPts = bd.total;
+      const spKey = String(s.scientificName || s.scientific_name || s.commonName || s.common_name || "").trim().toLowerCase();
+      const varKey = String(bd.variant?.value || s.variant || "standard").trim().toLowerCase();
+      const bucketKey = `${spKey}::${varKey}`;
+      const ts = new Date(s.datetime || s.created_at || 0).getTime();
+      const locNorm = String(s.location || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const hasCoords = hasValidCoordPair(s.lat, s.lng);
+
+      if (isSameIndividualMarked(s)) {
+        results.set(String(s.id), {
+          multiplier: 0,
+          points: 0,
+          fullPoints: fullPts,
+          reason: "manual",
+          note: "Same individual (marked — 0 pts)"
+        });
+        return;
+      }
+
+      const priors = historyByKey.get(bucketKey) || [];
+      let matchedReason = "";
+      let minHours = Infinity;
+
+      if (Number.isFinite(ts) && priors.length) {
+        for (const prev of priors) {
+          const pts = new Date(prev.datetime || prev.created_at || 0).getTime();
+          if (!Number.isFinite(pts)) continue;
+          const diffHrs = Math.abs(ts - pts) / 3600000;
+          if (diffHrs > 24 * 7) continue;
+
+          let sameSpot = false;
+          const prevHasCoords = hasValidCoordPair(prev.lat, prev.lng);
+          if (hasCoords && prevHasCoords) {
+            sameSpot = approxDistanceKm(Number(s.lat), Number(s.lng), Number(prev.lat), Number(prev.lng)) < 0.25;
+          } else {
+            const prevLoc = String(prev.location || "").trim().toLowerCase().replace(/\s+/g, " ");
+            sameSpot = Boolean(locNorm && prevLoc && locNorm !== "unknown location" && locNorm === prevLoc);
+          }
+
+          if (sameSpot && diffHrs < minHours) {
+            minHours = diffHrs;
+            matchedReason = diffHrs <= 24 ? "cooldown_24h" : "cooldown_7d";
+          }
+        }
+      }
+
+      if (matchedReason === "cooldown_24h") {
+        results.set(String(s.id), {
+          multiplier: 0,
+          points: 0,
+          fullPoints: fullPts,
+          reason: "cooldown_24h",
+          note: "Same spot within 24h (0 pts)"
+        });
+      } else if (matchedReason === "cooldown_7d") {
+        const reduced = Math.round(fullPts * 0.25);
+        results.set(String(s.id), {
+          multiplier: 0.25,
+          points: reduced,
+          fullPoints: fullPts,
+          reason: "cooldown_7d",
+          note: "Repeat at same spot within 7d (25% pts)"
+        });
+      } else {
+        results.set(String(s.id), {
+          multiplier: 1,
+          points: fullPts,
+          fullPoints: fullPts,
+          reason: "full",
+          note: ""
+        });
+        priors.push(s);
+        historyByKey.set(bucketKey, priors);
+      }
+    });
+
+    return results;
+  }
+
   function computeUserScoreSummary(sightings) {
     let totalPoints = 0;
     let livingCount = 0;
     let scoredCount = 0;
     let mutationCount = 0;
+    let repeatZeroCount = 0;
+    let repeatReducedCount = 0;
     let bestFind = null;
     let bestPoints = 0;
+
+    const cooldownMap = evaluateSameIndividualCooldowns(sightings);
 
     (sightings || []).forEach((s) => {
       if (!isCountableWildLiving(s)) return;
       livingCount++;
       const bd = getSightingPointsBreakdown(s);
-      totalPoints += bd.total;
+      const adj = cooldownMap.get(String(s.id)) || { points: bd.total, multiplier: 1, reason: "full" };
+      totalPoints += adj.points;
+      if (adj.reason === "manual" || adj.reason === "cooldown_24h") repeatZeroCount++;
+      else if (adj.reason === "cooldown_7d") repeatReducedCount++;
       if (s.rarity && typeof s.rarity === "object") scoredCount++;
-      if (bd.variantBonus > 0) mutationCount++;
-      if (bd.total > bestPoints) {
-        bestPoints = bd.total;
+      if (bd.variantBonus > 0 && adj.points > 0) mutationCount++;
+      if (adj.points > bestPoints) {
+        bestPoints = adj.points;
         bestFind = {
           name: s.commonName || s.common_name || "Unknown",
           tier: s.rarity?.tier || "Unscored",
           score: Number(s.rarity?.score) || 0,
           variantLabel: bd.variantBonus > 0 ? bd.variant.label.split("(")[0].trim() : "",
           variantBonus: bd.variantBonus,
-          points: bd.total
+          points: adj.points
         };
       }
     });
@@ -434,6 +563,9 @@ window.WILDSPOT_FRIENDS = (() => {
       livingCount,
       scoredCount,
       mutationCount,
+      repeatZeroCount,
+      repeatReducedCount,
+      cooldownMap,
       avgPoints: livingCount > 0 ? Math.round((totalPoints / livingCount) * 10) / 10 : 0,
       bestFind
     };
@@ -1528,6 +1660,8 @@ window.WILDSPOT_FRIENDS = (() => {
     getVariantMeta,
     getSightingPointsBreakdown,
     getSightingPoints,
+    isSameIndividualMarked,
+    evaluateSameIndividualCooldowns,
     computeUserScoreSummary,
     fetchNotifications,
     markAllNotificationsRead,
