@@ -501,6 +501,8 @@
         <span id="geoRegionStatusPill" class="mono-pill" style="font-size:0.65rem;">Live iNaturalist Totals</span>
       </div>
 
+      <div id="geoRegionalBadgesWrap" class="geo-badges-strip hidden" aria-label="Earned regional badges"></div>
+
       <div class="pct-filter-bar" style="padding:0 1.1rem 0.55rem;">
         <select id="geoCatFilterSelect" class="toolbar-select pct-ctrl" aria-label="Filter regional categories">
           <option value="all">All Categories (17)</option>
@@ -1558,6 +1560,20 @@
           <button type="button" class="rank-tab" data-trophy-rank="kingdom">Kingdom</button>
         </div>
         <div id="trophyGrid" class="trophy-grid"></div>
+
+        <!-- Tiered Regional Badges (State/Territory & Country) -->
+        <div class="regional-trophies-section" id="regionalTrophiesSection">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin:1rem 0 0.5rem;">
+            <div>
+              <h4 style="margin:0;color:#fff;font-size:0.95rem;">Regional Badges — State / Territory &amp; Country</h4>
+              <p style="margin:0.15rem 0 0;font-size:0.72rem;color:var(--text-secondary);">
+                Easier tiered milestones from your Regional Completion % &bull; States/Territories: <strong>Bronze 10% &rarr; Silver 25% &rarr; Gold 50% &rarr; Diamond 100%</strong> &bull; Countries: <strong>5% / 15% / 35% / 100%</strong>
+              </p>
+            </div>
+            <span class="mono-pill" id="regionalTrophyCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">0 earned</span>
+          </div>
+          <div id="regionalTrophyGrid" class="trophy-grid"></div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-close-modal="trophyModal">Close</button>
