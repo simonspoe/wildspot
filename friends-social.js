@@ -1025,6 +1025,9 @@ window.WILDSPOT_FRIENDS = (() => {
     const user = currentUser();
     if (!client || !user) throw new Error("Sign in first to vote.");
     if (!nomineeOwnerId || !nomineeSightingId) throw new Error("Invalid nominee.");
+    if (String(nomineeOwnerId) === String(user.id)) {
+      throw new Error("You can't vote for your own find — pick another explorer's discovery!");
+    }
     const { error } = await client
       .from("community_find_votes")
       .upsert(
