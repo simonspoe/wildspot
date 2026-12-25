@@ -1145,6 +1145,38 @@
         <!-- Rarest Discovery in the Community Spotlight -->
         <div id="communityRarestCard" class="community-rarest-card hidden" role="region" aria-label="Rarest discovery in the community"></div>
 
+        <!-- Rarest by Every Taxonomic Rank (Kingdom → Phylum → Class → Order → Group → Family → Genus) -->
+        <div id="communityRankHallOfFame" class="community-records-section hidden" role="region" aria-label="Rarest discovery in each taxonomic rank">
+          <div class="comm-records-head">
+            <div>
+              <h3 class="collective-subpanel-title" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span>&#128081; Hall of Fame: Rarest by Taxonomic Rank</span>
+                <span class="mono-pill" id="rankHofCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.45);background:rgba(245,158,11,0.14);">0 ranks</span>
+              </h3>
+              <p class="collective-subpanel-sub">See the #1 rarest find inside <strong>every</strong> taxonomic rank — from Animalia &amp; Birds down to Parrots (Psittaciformes), Hawks, Owls, Families &amp; Genera!</p>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+              <input type="text" id="rankHofSearchInput" class="toolbar-input" style="max-width:210px;" placeholder="Search parrot, owl, snake, family..." aria-label="Search taxonomic rank hall of fame" />
+              <select id="rankHofModeSelect" class="toolbar-select" aria-label="Hall of fame sighting mode">
+                <option value="living">Wild Living</option>
+                <option value="signs">Signs Only</option>
+                <option value="all">Wild + Signs</option>
+              </select>
+            </div>
+          </div>
+          <div class="taxon-rank-tabs" id="rankHofTabs" role="tablist" aria-label="Filter hall of fame by taxonomic rank" style="margin-top:0.55rem;">
+            <button type="button" class="rank-tab active" data-hof-rank="all">All Ranks</button>
+            <button type="button" class="rank-tab" data-hof-rank="kingdom">Kingdom</button>
+            <button type="button" class="rank-tab" data-hof-rank="phylum">Phylum</button>
+            <button type="button" class="rank-tab" data-hof-rank="taxClass">Class</button>
+            <button type="button" class="rank-tab" data-hof-rank="order">Order</button>
+            <button type="button" class="rank-tab" data-hof-rank="group">Group</button>
+            <button type="button" class="rank-tab" data-hof-rank="family">Family</button>
+            <button type="button" class="rank-tab" data-hof-rank="genus">Genus</button>
+          </div>
+          <div id="rankHofContainer" class="rank-hof-container"></div>
+        </div>
+
         <!-- Community Recordholders (Computed strictly from all species found in the Community!) -->
         <div id="communityRecordsSection" class="community-records-section hidden" role="region" aria-label="Community recordholders">
           <div class="comm-records-head">
