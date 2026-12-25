@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v56",
+      version: "v56",
+      date: "Dec 24, 2026",
+      title: "Safety, First Aid, Home Remedies, Uses & Obvious Scrollbars",
+      highlights: [
+        "Made scrollbars clearly visible and high-contrast everywhere (including horizontal tab bars on phones) so nothing gets missed off-screen.",
+        "Every Encyclopedia entry (even offline without an AI key!) now shows Safety Tips, Emergency First Aid (e.g. snakebites, stings, ticks, poison ivy, rabies risk), What NOT to Do, and safe homemade soothing remedies for minor stings/bites.",
+        "Added a Uses & Cultural History section covering food/edibility warnings, medicine/science, materials/crafts, and ecological uses — plus full AI-powered details in generated dossiers."
+      ]
+    },
+    {
       id: "v55",
       version: "v55",
       date: "Dec 24, 2026",
