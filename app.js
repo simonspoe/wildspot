@@ -37,7 +37,7 @@
       enabled: true,
       mode: "in_app", // "off" | "in_app" (default) | "device"
       deviceEnabled: false, // STRICTLY OFF BY DEFAULT — user must opt in!
-      friendCats: { sighting: true, badge: true, message: true, social: true },
+      friendCats: { sighting: true, badge: true, star: true, wishlist: true, message: true, social: true },
       rankings: { CR: true, EN: true, VU: true, NT: true, LC: false, INV: true, DD: false }
     },
     alertFeed: [],
@@ -314,7 +314,7 @@
         }
         state.alertPrefs.deviceEnabled = Boolean(prefs.deviceEnabled === true && prefs.mode === "device");
         if (prefs.friendCats && typeof prefs.friendCats === "object") {
-          ["sighting", "badge", "message", "social"].forEach((k) => {
+          ["sighting", "badge", "star", "wishlist", "message", "social"].forEach((k) => {
             if (typeof prefs.friendCats[k] === "boolean") state.alertPrefs.friendCats[k] = prefs.friendCats[k];
           });
         }
@@ -2034,9 +2034,8 @@
     const pendingVideoFile = state.currentVideoFile || null;
     const pendingAudioBlob = state.currentAudioBlob || null;
 
-    const prevBadgeKeys = new Set(
-      computeFirstDiscoveryBadges().map((b) => `${b.rankKey}::${String(b.name || "").toLowerCase()}`)
-    );
+    const badgeNotifyKey = (b) => `${b.rankKey}::${String(b.name || "").toLowerCase()}::${b.medalTier || "100"}`;
+    const prevBadgeKeys = new Set(computeFirstDiscoveryBadges().map(badgeNotifyKey));
 
     const isNew = !editingId;
     if (isNew) {
@@ -2081,14 +2080,70 @@
     if (typeof updateActiveTripBanner === "function") updateActiveTripBanner();
     renderAll();
     const earnedNewBadges = computeFirstDiscoveryBadges().filter(
-      (b) => !prevBadgeKeys.has(`${b.rankKey}::${String(b.name || "").toLowerCase()}`)
+      (b) => !prevBadgeKeys.has(badgeNotifyKey(b))
     );
     earnedNewBadges.forEach((b) => {
-      showToast("🏆 Badge Earned!", `Completed 100% of ${b.name} (${b.rankLabel})!`, "success", { duration: 6500 });
+      const mIcon = b.medalIcon || "🏆";
+      const mTitle = b.medalLabel ? `${mIcon} ${b.medalLabel} Medal Earned!` : "🏆 Badge Earned!";
+      const mBody = b.detail ? `${b.name} (${b.rankLabel}) — ${b.detail}` : `Completed ${b.name} (${b.rankLabel})!`;
+      deliverAlertNotification({
+        title: mTitle,
+        body: mBody,
+        toastKind: "success",
+        category: "badge",
+        tag: `ws-badge-${badgeNotifyKey(b)}`,
+        duration: 6500
+      });
       if (FRIENDS && CLOUD?.getCurrentUser()) {
         FRIENDS.notifyFriendsOfBadge(b);
       }
     });
+
+    // Also notify on newly earned Regional Badges (or tier upgrades: Bronze -> Silver -> Gold -> Diamond)
+    if (typeof computeAllEarnedRegionalBadges === "function") {
+      try {
+        const REG_NOTIF_KEY = "wildspot_notified_reg_badges_v1";
+        const rawPrevReg = localStorage.getItem(REG_NOTIF_KEY);
+        const { earned: regEarned } = computeAllEarnedRegionalBadges();
+        const regKeyOf = (rb) => `${rb.mode}::${rb.region}::${rb.cat.key}::${rb.tier.key}`;
+        if (rawPrevReg === null) {
+          // Seed existing badges silently on first run so users aren't spammed with old badges
+          localStorage.setItem(REG_NOTIF_KEY, JSON.stringify(regEarned.map(regKeyOf)));
+        } else {
+          const prevRegSet = new Set(JSON.parse(rawPrevReg || "[]"));
+          const freshReg = regEarned.filter((rb) => !prevRegSet.has(regKeyOf(rb)));
+          if (freshReg.length) {
+            freshReg.forEach((rb) => {
+              prevRegSet.add(regKeyOf(rb));
+              const scopeLabel = rb.mode === "country" ? "Country Badge" : "State/Territory Badge";
+              const payload = {
+                rankKey: rb.mode === "country" ? "regional_country" : "regional_state",
+                rankLabel: `${scopeLabel} • ${rb.tier.icon} ${rb.tier.label}`,
+                medalTier: rb.tier.key,
+                medalLabel: rb.tier.label,
+                medalIcon: rb.tier.icon,
+                name: `${rb.cat.label} in ${rb.region}`,
+                detail: `${rb.pct.toFixed(1)}% (${rb.found}/${rb.total} species)`
+              };
+              deliverAlertNotification({
+                title: `${rb.tier.icon} Regional ${rb.tier.label} Badge!`,
+                body: `${payload.name} — ${payload.detail}`,
+                toastKind: "success",
+                category: "badge",
+                tag: `ws-reg-${regKeyOf(rb)}`,
+                duration: 7000
+              });
+              if (FRIENDS && CLOUD?.getCurrentUser()) {
+                FRIENDS.notifyFriendsOfBadge(payload);
+              }
+            });
+            localStorage.setItem(REG_NOTIF_KEY, JSON.stringify(Array.from(prevRegSet)));
+          }
+        }
+      } catch {
+        // non-fatal regional badge check
+      }
+    }
 
     if (isNew && countsAsWildLiving(record) && FRIENDS && CLOUD?.getCurrentUser()) {
       // Wait briefly for rarity scoring so the friend notification includes accurate tier & +pts!
@@ -3124,6 +3179,9 @@
           await FRIENDS.unstarSighting(cloudOwner, id);
         } else {
           await FRIENDS.starSighting(cloudOwner, id);
+          if (cloudOwner !== myId && typeof FRIENDS.notifyOwnerOfStar === "function") {
+            FRIENDS.notifyOwnerOfStar(cloudOwner, id, label).catch(() => {});
+          }
         }
       } catch (err) {
         showToast("Star Sync Issue", err?.message || "Saved locally; sign in & reconnect to sync.", "warn");
@@ -4602,6 +4660,8 @@
     const cats = state.alertPrefs.friendCats || {};
     if (type === "sighting") return cats.sighting !== false;
     if (type === "badge") return cats.badge !== false;
+    if (type === "star_received") return cats.star !== false;
+    if (type === "wishlist") return cats.wishlist !== false;
     if (type === "message") return cats.message !== false;
     return cats.social !== false; // friend_request, friend_accepted, challenge_invite, challenge_progress
   }
@@ -15479,16 +15539,32 @@
       $("friendNotifsCountPill").textContent = unread.length > 0 ? `${unread.length} new` : String(list.length);
     }
 
-    const renderRow = (n) => `
-      <div class="friend-notif-item ${n.is_read ? "" : "unread"}">
-        <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+    const renderRow = (n) => {
+      const wishHit = n.type === "sighting" && typeof findWishListMatchForNotif === "function"
+        ? findWishListMatchForNotif(n)
+        : null;
+      const typePill = wishHit
+        ? `<span class="badge" style="background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.45);color:#6ee7b7;">🎯 Wish List</span>`
+        : n.type === "star_received"
+          ? `<span class="badge" style="background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;">⭐ Starred</span>`
+          : n.type === "badge"
+            ? `<span class="badge" style="background:rgba(168,85,247,0.2);border:1px solid rgba(168,85,247,0.45);color:#d8b4fe;">🏆 Badge</span>`
+            : "";
+      return `
+      <div class="friend-notif-item ${n.is_read ? "" : "unread"}"${wishHit ? ` style="border-color:rgba(16,185,129,0.45);"` : n.type === "star_received" ? ` style="border-color:rgba(245,158,11,0.4);"` : ""}>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
           <strong style="font-size:0.82rem;color:#fff;">${escapeHtml(n.title)}</strong>
-          ${!n.is_read ? `<span class="badge badge-sign">New</span>` : ""}
+          <div style="display:flex;gap:0.3rem;flex-shrink:0;align-items:center;">
+            ${typePill}
+            ${!n.is_read ? `<span class="badge badge-sign">New</span>` : ""}
+          </div>
         </div>
+        ${wishHit ? `<div style="font-size:0.74rem;font-weight:700;color:#6ee7b7;">Matches your Wish List target: ${escapeHtml(wishHit.commonName)}</div>` : ""}
         ${n.body ? `<div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(n.body)}</div>` : ""}
         <div class="encyc-item-sci">${escapeHtml(formatDisplayDate(n.created_at))}</div>
       </div>
     `;
+    };
 
     if (!list.length) {
       el.innerHTML = `<div class="empty-state" style="padding:1rem;">No friend notifications yet. When friends log sightings or invite you to challenges, they appear here.</div>`;
@@ -16132,15 +16208,30 @@
         }
         // Avoid double toast for chat messages (chat subscription already notifies)
         if (notif.type !== "message") {
-          const toastKind = notif.type === "badge" ? "success" : "info";
-          deliverAlertNotification({
-            title: notif.title || "Friend Update",
-            body: notif.body || "",
-            toastKind,
-            category: notif.type,
-            tag: `ws-notif-${notif.id}`,
-            duration: 6000
-          });
+          const wishHit = notif.type === "sighting" && typeof findWishListMatchForNotif === "function"
+            ? findWishListMatchForNotif(notif)
+            : null;
+          if (wishHit) {
+            markWishListNotifAlerted(notif.id);
+            deliverAlertNotification({
+              title: `🎯 Wish List Spotted: ${wishHit.commonName}!`,
+              body: `${notif.title || "A friend spotted a species on your Wish List!"}${notif.body ? ` — ${notif.body}` : ""}`,
+              toastKind: "success",
+              category: "wishlist",
+              tag: `ws-wish-${notif.id}`,
+              duration: 8500
+            });
+          } else {
+            const toastKind = (notif.type === "badge" || notif.type === "star_received") ? "success" : "info";
+            deliverAlertNotification({
+              title: notif.title || "Friend Update",
+              body: notif.body || "",
+              toastKind,
+              category: notif.type,
+              tag: `ws-notif-${notif.id}`,
+              duration: 6500
+            });
+          }
         }
       });
     }
@@ -16216,6 +16307,11 @@
       if (myProfile) {
         $("myFriendCodeText").textContent = myProfile.friend_code;
         $("myUsernameText").textContent = `@${myProfile.username}`;
+      }
+
+      // Check unread friend sightings that arrived while offline against unfound Wish List targets
+      if (typeof checkUnreadNotificationsForWishList === "function") {
+        checkUnreadNotificationsForWishList(friendsCache.notifications);
       }
 
       // Populate friend filter dropdown
@@ -16725,6 +16821,61 @@
     const remaining = wishList.filter((w) => !w.found).length;
     if ($("wishListCountBadge")) $("wishListCountBadge").textContent = String(remaining);
   }
+  const WISHLIST_NOTIF_SEEN_KEY = "wildspot_wishlist_notified_ids_v1";
+  function getWishListNotifSeenSet() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(WISHLIST_NOTIF_SEEN_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+  function markWishListNotifAlerted(notifId) {
+    if (!notifId) return;
+    try {
+      const set = getWishListNotifSeenSet();
+      set.add(String(notifId));
+      const trimmed = Array.from(set).slice(-120);
+      localStorage.setItem(WISHLIST_NOTIF_SEEN_KEY, JSON.stringify(trimmed));
+    } catch {}
+  }
+  function findWishListMatchForNotif(notif) {
+    if (!notif || notif.type !== "sighting" || !Array.isArray(wishList) || !wishList.length) return null;
+    const cn = String(notif.payload?.commonName || "").toLowerCase().trim();
+    const sn = String(notif.payload?.scientificName || "").toLowerCase().trim();
+    const titleStr = String(notif.title || "").toLowerCase();
+    for (const w of wishList) {
+      if (w.found) continue;
+      const wc = String(w.commonName || "").toLowerCase().trim();
+      if (wc.length < 2) continue;
+      if ((cn && (cn.includes(wc) || wc.includes(cn))) || (sn && sn.includes(wc)) || (!cn && titleStr.includes(wc))) {
+        return w;
+      }
+    }
+    return null;
+  }
+  function checkUnreadNotificationsForWishList(notifs) {
+    if (!Array.isArray(notifs) || !notifs.length) return;
+    const seen = getWishListNotifSeenSet();
+    let hitCount = 0;
+    for (const n of notifs) {
+      if (!n || n.is_read || n.type !== "sighting" || seen.has(String(n.id))) continue;
+      const wishHit = findWishListMatchForNotif(n);
+      if (!wishHit) continue;
+      markWishListNotifAlerted(n.id);
+      if (hitCount < 3) {
+        deliverAlertNotification({
+          title: `🎯 Wish List Spotted: ${wishHit.commonName}!`,
+          body: `${n.title || "A friend spotted a species on your Wish List!"}${n.body ? ` — ${n.body}` : ""}`,
+          toastKind: "success",
+          category: "wishlist",
+          tag: `ws-wish-${n.id}`,
+          duration: 8500
+        });
+      }
+      hitCount++;
+    }
+  }
   function markWishListFoundIfMatched(sighting) {
     const cn = String(sighting?.commonName || "").toLowerCase().trim();
     const sn = String(sighting?.scientificName || "").toLowerCase().trim();
@@ -16740,7 +16891,14 @@
     });
     if (hit) {
       saveWishList();
-      showToast("🎯 Wish List Check-Off!", `You finally found "${hit.commonName}"!`, "success", { duration: 6500 });
+      deliverAlertNotification({
+        title: "🎯 Wish List Check-Off!",
+        body: `You finally found "${hit.commonName}"!`,
+        toastKind: "success",
+        category: "wishlist",
+        tag: `ws-wish-self-${hit.commonName}`,
+        duration: 6500
+      });
     }
   }
   function renderWishListModal() {
