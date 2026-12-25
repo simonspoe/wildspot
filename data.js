@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v80",
+      version: "v80",
+      date: "Dec 24, 2026",
+      title: "Complete Searchable Quick Guide with One-Click Jump Links!",
+      highlights: [
+        "Rebuilt the '?' Quick Guide to explain every feature in WildSpot (Camera ID, Sound ID, Year Recap, Food Web, Soundscapes, Wish List, Field Trips, Instant Encyclopedia, Offline Queue, CSV Export, Taxonomy Cleanup & more).",
+        "Added a live guide search bar, 19 quick-jump pills, and direct action buttons on every card that take you straight to that tab, modal, or tool!"
+      ]
+    },
+    {
       id: "v78",
       version: "v78",
       date: "Dec 24, 2026",
