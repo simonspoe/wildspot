@@ -466,45 +466,49 @@
       </div>
     </section>
 
-    <!-- Geographic Coverage: States / Territories & Countries Progress -->
-    <section class="panel geo-coverage-panel" id="geoCoveragePanel" aria-label="State, territory, and country completion percentages">
+    <!-- Geographic Coverage: % of Each Life Category in a State / Territory or Country -->
+    <section class="panel geo-coverage-panel" id="geoCoveragePanel" aria-label="Regional species completion percentages by state, territory, or country">
       <div class="panel-header" style="padding-bottom:0.55rem;">
         <div class="panel-title-group">
-          <h2 class="panel-title">Geographic Coverage</h2>
-          <span class="mono-pill" id="geoCoverageSummaryPill">0 States &bull; 0 Countries</span>
+          <h2 class="panel-title">Regional Species Completion</h2>
+          <span class="mono-pill" id="geoCoverageSummaryPill">Select a state, territory, or country</span>
         </div>
         <div class="view-toggle" role="group" aria-label="Coverage scope">
           <button type="button" id="geoScopeMineBtn" class="toggle-btn active">You</button>
           <button type="button" id="geoScopeAllBtn" class="toggle-btn">You + Friends</button>
         </div>
       </div>
-      <div class="geo-coverage-grid">
-        <div class="geo-cov-card">
-          <div class="geo-cov-head">
-            <div>
-              <div class="geo-cov-label">US States &amp; Territories</div>
-              <div class="geo-cov-sub" id="geoStatesSub">0 of 56 visited</div>
-            </div>
-            <div class="geo-cov-pct" id="geoStatesPct">0%</div>
-          </div>
-          <div class="taxon-bar-track" style="height:8px;margin:0.45rem 0 0.5rem;">
-            <div class="taxon-bar-fill" id="geoStatesBar" style="width:0%;background:linear-gradient(90deg,#10b981,#38bdf8);"></div>
-          </div>
-          <div class="geo-cov-chips" id="geoStatesChips"></div>
+
+      <div class="geo-region-controls">
+        <div class="geo-region-type-tabs" role="tablist" aria-label="Region level">
+          <button type="button" id="geoModeStateBtn" class="geo-mode-pill active" data-geo-mode="state">State / Territory</button>
+          <button type="button" id="geoModeCountryBtn" class="geo-mode-pill" data-geo-mode="country">Country</button>
         </div>
-        <div class="geo-cov-card">
-          <div class="geo-cov-head">
-            <div>
-              <div class="geo-cov-label">Countries Worldwide</div>
-              <div class="geo-cov-sub" id="geoCountriesSub">0 of 195 visited</div>
-            </div>
-            <div class="geo-cov-pct" id="geoCountriesPct" style="color:#fcd34d;">0%</div>
-          </div>
-          <div class="taxon-bar-track" style="height:8px;margin:0.45rem 0 0.5rem;">
-            <div class="taxon-bar-fill" id="geoCountriesBar" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ef4444);"></div>
-          </div>
-          <div class="geo-cov-chips" id="geoCountriesChips"></div>
+
+        <form id="geoRegionLookupForm" class="geo-region-search">
+          <input type="text" id="geoRegionInput" placeholder="Any state, territory, or country (e.g. Florida, Puerto Rico, Canada)..." autocomplete="off" />
+          <button type="submit" id="geoRegionLoadBtn" class="btn-primary btn-sm">Load %</button>
+        </form>
+      </div>
+
+      <div class="geo-region-chips-row" id="geoQuickRegionChips"></div>
+
+      <div id="geoActiveRegionBanner" class="geo-active-region-banner hidden">
+        <div>
+          <strong id="geoActiveRegionTitle">Florida</strong>
+          <span id="geoActiveRegionMeta" class="mono-inline" style="margin-left:0.5rem;font-size:0.7rem;color:var(--text-secondary);"></span>
         </div>
+        <span id="geoRegionStatusPill" class="mono-pill" style="font-size:0.65rem;">Live iNaturalist Totals</span>
+      </div>
+
+      <div id="geoCategoryGrid" class="geo-cat-grid"></div>
+
+      <!-- Compact visited summary strip -->
+      <div class="geo-visited-footer">
+        <span class="geo-visited-label">Visited:</span>
+        <span id="geoStatesSub" class="geo-visited-stat">0/56 US States &amp; Territories</span>
+        <span class="footer-sep">&bull;</span>
+        <span id="geoCountriesSub" class="geo-visited-stat">0/195 Countries</span>
       </div>
     </section>
 
