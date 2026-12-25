@@ -9570,6 +9570,9 @@
       const wildLiving = countsAsWildLiving(s);
       const score = Number.isFinite(Number(s?.rarity?.score)) ? Number(s.rarity.score) : null;
       const existing = mapByKey.get(key);
+      const myNameLocal = getMyPhotoAuthorName();
+      const wildSign = !isDomesticSighting(s) && !wildLiving;
+      const safeLoc = /^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(String(s.location || "").trim()) ? "" : (s.location || "");
       if (!existing) {
         mapByKey.set(key, {
           species_key: key,
@@ -9594,7 +9597,12 @@
           best_rarity_tier: wildLiving && s.rarity?.tier ? s.rarity.tier : "",
           best_rarity_score: wildLiving ? score : null,
           sample_photo: s.photo || "",
-          best_location: /^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(String(s.location || "").trim()) ? "" : (s.location || "")
+          best_location: safeLoc,
+          best_finder_name: myNameLocal,
+          best_sign_rarity_tier: wildSign && s.rarity?.tier ? s.rarity.tier : "",
+          best_sign_rarity_score: wildSign ? score : null,
+          best_sign_location: wildSign ? safeLoc : "",
+          best_sign_finder_name: wildSign ? myNameLocal : ""
         });
       } else {
         existing.sighting_count++;
@@ -9605,9 +9613,14 @@
         if (wildLiving && score !== null && (existing.best_rarity_score === null || score > existing.best_rarity_score)) {
           existing.best_rarity_score = score;
           existing.best_rarity_tier = s.rarity?.tier || existing.best_rarity_tier;
-          if (s.location && !/^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(String(s.location).trim())) {
-            existing.best_location = s.location;
-          }
+          if (safeLoc) existing.best_location = safeLoc;
+          existing.best_finder_name = myNameLocal;
+        }
+        if (wildSign && score !== null && (existing.best_sign_rarity_score === null || score > existing.best_sign_rarity_score)) {
+          existing.best_sign_rarity_score = score;
+          existing.best_sign_rarity_tier = s.rarity?.tier || existing.best_sign_rarity_tier;
+          if (safeLoc) existing.best_sign_location = safeLoc;
+          existing.best_sign_finder_name = myNameLocal;
         }
       }
     });
@@ -9692,60 +9705,90 @@
 
     renderCollectiveProgressAndBadges(allRows);
 
-    // v91: Rarest Discovery in the Community Spotlight
+    // v98: 4-Card Community Rarest Hall of Fame (Animal, Plant, Fungus & Sign — with Finder Name & Location!)
     const rarestEl = $("communityRarestCard");
     if (rarestEl) {
       const consRank = { CR: 7, EN: 6, VU: 5, NT: 4, INV: 3, LC: 2, DD: 1 };
-      const wildRows = allRows.filter((r) => (Number(r.living_count) || 0) > 0 && r.origin !== "domestic");
-      const rarestRow = wildRows.slice().sort((a, b) => {
-        const sa = Number(a.best_rarity_score ?? -1);
-        const sb = Number(b.best_rarity_score ?? -1);
+      const pickTop = (list, isSign = false) => list.slice().sort((a, b) => {
+        const sa = Number((isSign ? a.best_sign_rarity_score : a.best_rarity_score) ?? -1);
+        const sb = Number((isSign ? b.best_sign_rarity_score : b.best_rarity_score) ?? -1);
         if (sb !== sa) return sb - sa;
         return (consRank[b.conservation] || 0) - (consRank[a.conservation] || 0);
       })[0] || null;
 
-      if (!rarestRow) {
+      const wildRows = allRows.filter((r) => (Number(r.living_count) || 0) > 0 && r.origin !== "domestic");
+      const rarestAnimal = pickTop(wildRows.filter((r) => {
+        const k = String(r.kingdom || "").toLowerCase();
+        return k === "animalia" || (k !== "plantae" && k !== "fungi");
+      }), false);
+      const rarestPlant = pickTop(wildRows.filter((r) => String(r.kingdom || "").toLowerCase() === "plantae"), false);
+      const rarestFungus = pickTop(wildRows.filter((r) => String(r.kingdom || "").toLowerCase() === "fungi"), false);
+      const rarestSign = pickTop(allRows.filter((r) => (Number(r.sign_count) || 0) > 0 && r.origin !== "domestic"), true);
+
+      const slots = [
+        { cls: "is-animal", kicker: "👑 Rarest Animal in Community", row: rarestAnimal, isSign: false, empty: "No wild animals logged yet." },
+        { cls: "is-plant",  kicker: "🌿 Rarest Plant in Community",  row: rarestPlant,  isSign: false, empty: "No wild plants logged yet." },
+        { cls: "is-fungus", kicker: "🍄 Rarest Fungus in Community", row: rarestFungus, isSign: false, empty: "No wild fungi logged yet." },
+        { cls: "is-sign",   kicker: "🐾 Rarest Sign in Community",   row: rarestSign,   isSign: true,  empty: "No wildlife signs logged yet." }
+      ].filter((s) => Boolean(s.row));
+
+      if (!slots.length) {
         rarestEl.classList.add("hidden");
       } else {
-        const rcm = getConservationMeta(rarestRow.conservation);
-        const rIcon = getGroupIcon(rarestRow.tax_group, rarestRow.tax_class);
-        const rScore = rarestRow.best_rarity_score !== null && rarestRow.best_rarity_score !== undefined ? Number(rarestRow.best_rarity_score) : null;
-        const rTier = rarestRow.best_rarity_tier || rcm.label;
-        const rObs = Number(rarestRow.observer_count) || 1;
-        rarestEl.innerHTML = `
-          <img class="community-rarest-thumb" src="${escapeHtml(rarestRow.sample_photo || rIcon)}" alt="${escapeHtml(rarestRow.common_name)}" />
-          <div style="min-width:0;flex:1;">
-            <div class="community-rarest-kicker">&#128081; Rarest Discovery in the Community</div>
-            <div class="community-rarest-title">${escapeHtml(rarestRow.common_name)}</div>
-            <div class="community-rarest-sci">${escapeHtml(rarestRow.scientific_name || "")}</div>
-            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.35rem;align-items:center;">
-              <span class="badge ${rcm.badgeClass}">${rcm.code}</span>
-              ${rarestRow.best_location ? `<span class="mono-pill" style="font-size:0.65rem;color:#fde68a;border-color:rgba(251,191,36,0.45);">&#128205; Found in ${escapeHtml(rarestRow.best_location)}</span>` : ""}
-              <span class="mono-pill" style="font-size:0.64rem;">${rObs} explorer${rObs === 1 ? "" : "s"}</span>
-              ${rarestRow.first_sighted_at ? `<span class="mono-pill" style="font-size:0.64rem;">First found ${escapeHtml(formatDisplayDate(rarestRow.first_sighted_at))}</span>` : ""}
+        rarestEl.className = "community-rarest-grid";
+        rarestEl.onclick = null;
+        rarestEl.innerHTML = slots.map((slot, sIdx) => {
+          const r = slot.row;
+          const rcm = getConservationMeta(r.conservation);
+          const rIcon = getGroupIcon(r.tax_group, r.tax_class);
+          const rScore = slot.isSign
+            ? (r.best_sign_rarity_score !== null && r.best_sign_rarity_score !== undefined ? Number(r.best_sign_rarity_score) : null)
+            : (r.best_rarity_score !== null && r.best_rarity_score !== undefined ? Number(r.best_rarity_score) : null);
+          const rTier = (slot.isSign ? r.best_sign_rarity_tier : r.best_rarity_tier) || rcm.label;
+          const rLoc = (slot.isSign ? r.best_sign_location : r.best_location) || "";
+          const rFinder = (slot.isSign ? r.best_sign_finder_name : r.best_finder_name) || "WildSpot Explorer";
+          return `
+            <div class="community-rarest-card ${slot.cls}" data-rarest-slot="${sIdx}" title="Click to open Encyclopedia dossier">
+              <img class="community-rarest-thumb" src="${escapeHtml(r.sample_photo || rIcon)}" alt="${escapeHtml(r.common_name)}" />
+              <div style="min-width:0;flex:1;">
+                <div class="community-rarest-kicker">${slot.kicker}</div>
+                <div class="community-rarest-title">${escapeHtml(r.common_name)}</div>
+                <div class="community-rarest-sci">${escapeHtml(r.scientific_name || "")}</div>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.32rem;align-items:center;">
+                  <span class="badge ${rcm.badgeClass}">${rcm.code}</span>
+                  <span class="mono-pill" style="font-size:0.63rem;color:#7dd3fc;border-color:rgba(56,189,248,0.45);">&#128100; Found by ${escapeHtml(rFinder)}</span>
+                  ${rLoc ? `<span class="mono-pill" style="font-size:0.63rem;color:#fde68a;border-color:rgba(251,191,36,0.4);">&#128205; ${escapeHtml(rLoc)}</span>` : ""}
+                </div>
+              </div>
+              <div class="community-rarest-score">
+                <strong>${rScore !== null ? rScore : rcm.code}</strong>
+                <span>${escapeHtml(rTier)}</span>
+              </div>
             </div>
-          </div>
-          <div class="community-rarest-score">
-            <strong>${rScore !== null ? rScore : rcm.code}</strong>
-            <span>${escapeHtml(rTier)}</span>
-          </div>
-        `;
+          `;
+        }).join("");
         rarestEl.classList.remove("hidden");
-        rarestEl.onclick = () => openEncyclopediaForSpeciesObject({
-          commonName: rarestRow.common_name,
-          scientificName: rarestRow.scientific_name || "",
-          kingdom: rarestRow.kingdom || "",
-          phylum: rarestRow.phylum || "",
-          taxClass: rarestRow.tax_class || "",
-          order: rarestRow.tax_order || "",
-          group: rarestRow.tax_group || "",
-          family: rarestRow.family || "",
-          genus: rarestRow.genus || "",
-          conservation: rarestRow.conservation || "DD",
-          status: rarestRow.status || "native",
-          origin: rarestRow.origin || "wild",
-          photo: rarestRow.sample_photo || "",
-          datetime: rarestRow.last_sighted_at || rarestRow.first_sighted_at || ""
+        rarestEl.querySelectorAll("[data-rarest-slot]").forEach((card) => {
+          card.addEventListener("click", () => {
+            const r = slots[Number(card.dataset.rarestSlot)]?.row;
+            if (!r) return;
+            openEncyclopediaForSpeciesObject({
+              commonName: r.common_name,
+              scientificName: r.scientific_name || "",
+              kingdom: r.kingdom || "",
+              phylum: r.phylum || "",
+              taxClass: r.tax_class || "",
+              order: r.tax_order || "",
+              group: r.tax_group || "",
+              family: r.family || "",
+              genus: r.genus || "",
+              conservation: r.conservation || "DD",
+              status: r.status || "native",
+              origin: r.origin || "wild",
+              photo: r.sample_photo || "",
+              datetime: r.last_sighted_at || r.first_sighted_at || ""
+            });
+          });
         });
       }
     }
