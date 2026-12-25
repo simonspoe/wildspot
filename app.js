@@ -9837,27 +9837,6 @@
         <div id="encycSoundLibrary"></div>
       </div>
     `);
-      <div class="encyc-section-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
-          <h3 style="margin:0;">&#9834; Sounds &amp; Calls Library (What to Listen For)</h3>
-          <span class="ref-source-badge">iNat • GBIF / Xeno-canto • Wiki • Commons</span>
-        </div>
-        ${!aiDossier?.soundRepertoire?.length ? `<div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:0.45rem;">Showing group sound guide below — click <strong>Generate Complete Dossier (AI)</strong> for every exact call this species makes.</div>` : ""}
-        <div class="sound-guide-grid">
-          ${soundGuide.map((sg) => `
-            <div class="sound-guide-card">
-              <div class="sound-guide-name">
-                <span>${escapeHtml(sg.name)}</span>
-                <span class="sound-type-pill ${escapeHtml(String(sg.type || "other").toLowerCase())}">${escapeHtml(soundTypeDisplayLabel(String(sg.type || "other").toLowerCase()))}</span>
-              </div>
-              <div class="sound-guide-desc">${escapeHtml(sg.whatItSoundsLike || "")}</div>
-              ${sg.whenHeard ? `<div class="sound-guide-when">When heard: ${escapeHtml(sg.whenHeard)}</div>` : ""}
-            </div>
-          `).join("")}
-        </div>
-        <div id="encycSoundLibrary"></div>
-      </div>
-    `);
 
     // Embedded Interactive Range Map & Seasonal Migration Path
     parts.push(`
