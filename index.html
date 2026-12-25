@@ -1153,6 +1153,30 @@
         <!-- Rarest Discovery in the Community Spotlight -->
         <div id="communityRarestCard" class="community-rarest-card hidden" role="region" aria-label="Rarest discovery in the community"></div>
 
+        <!-- Community Vote: Find of the Month, Season & Year -->
+        <div id="communityVotesSection" class="community-records-section comm-vote-section" role="region" aria-label="Community vote for find of the month, season, and year">
+          <div class="comm-records-head">
+            <div>
+              <h3 class="collective-subpanel-title" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span>&#128499;&#65039; Community Vote: Best Finds</span>
+                <span class="mono-pill" id="commVoteStatusPill" style="color:#6ee7b7;border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.14);">1 vote per period</span>
+              </h3>
+              <p class="collective-subpanel-sub">All signed-in users can vote for <strong>Find of the Month</strong>, <strong>Find of the Season</strong>, and <strong>Find of the Year</strong>! Click another nominee anytime to switch your vote.</p>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+              <select id="commVotePeriodSelect" class="toolbar-select" aria-label="Select voting period"></select>
+              <input type="text" id="commVoteSearchInput" class="toolbar-input" style="max-width:190px;" placeholder="Filter nominees..." aria-label="Filter voting nominees" />
+            </div>
+          </div>
+          <div class="taxon-rank-tabs" id="commVoteScopeTabs" role="tablist" aria-label="Voting timeframe" style="margin-top:0.55rem;">
+            <button type="button" class="rank-tab active" data-vote-scope="month">&#128197; Find of the Month</button>
+            <button type="button" class="rank-tab" data-vote-scope="season">&#127810; Find of the Season</button>
+            <button type="button" class="rank-tab" data-vote-scope="year">&#127942; Find of the Year</button>
+          </div>
+          <div id="commVoteLeaderBanner" class="comm-vote-leader hidden"></div>
+          <div id="commVoteGrid" class="comm-vote-grid"></div>
+        </div>
+
         <!-- Rarest by Every Taxonomic Rank (Kingdom → Phylum → Class → Order → Group → Family → Genus) -->
         <div id="communityRankHallOfFame" class="community-records-section hidden" role="region" aria-label="Rarest discovery in each taxonomic rank">
           <div class="comm-records-head">
