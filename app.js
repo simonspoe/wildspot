@@ -9385,6 +9385,224 @@
     return { safety, uses };
   }
 
+  function classifyTheoryStatus(raw) {
+    const s = String(raw || "").toLowerCase();
+    if (/debunk|no longer|disprov|outdated|myth|false|overturn|rejected/.test(s)) {
+      return { cls: "theory-debunked", cardCls: "is-debunked", label: "No Longer Believed" };
+    }
+    if (/less accepted|fringe|minor|weak|speculative|unlikely|rarely accepted/.test(s)) {
+      return { cls: "theory-fringe", cardCls: "is-fringe", label: "Less Accepted Theory" };
+    }
+    if (/debate|contested|uncertain|controvers|mystery|unsolved|working hypothesis|open/.test(s)) {
+      return { cls: "theory-debate", cardCls: "", label: "Active Debate / Theory" };
+    }
+    if (/proven|verified|confirmed|established fact|historical fact/.test(s)) {
+      return { cls: "theory-proven", cardCls: "", label: "Proven Fact" };
+    }
+    return { cls: "theory-widely", cardCls: "is-widely", label: "Widely Accepted Theory" };
+  }
+
+  function buildOfflineHistoryAndTheories(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+
+    if (/bison|buffalo/.test(txt)) {
+      return {
+        summary: "One of the most dramatic wildlife stories on Earth: Ice Age giant relatives crossed from Asia into North America, herds exploded to tens of millions shaping the entire Great Plains, nearly vanished in the late 1800s, and are now rebounding thanks to Indigenous nations and conservationists.",
+        milestones: [
+          { era: "~195,000–130,000 yrs ago", event: "Giant Steppe Bison (Bison priscus) crossed the Beringia land bridge from Siberia into North America.", certainty: "Widely Accepted Theory" },
+          { era: "~15,000–10,000 yrs ago", event: "End of the Ice Age: giant long-horned bison vanished while the smaller, faster modern American Bison (Bison bison) took over the Great Plains.", certainty: "Proven Fact" },
+          { era: "1400s–1700s", event: "Peak herd estimates reach 30–60 million bison — sustaining dozens of Indigenous Plains nations spiritually, culturally, and physically for millennia.", certainty: "Widely Accepted Theory" },
+          { era: "1870s–1889", event: "Industrial hunting, railroads, and deliberate US military/government disruption policies slashed herds from tens of millions down to fewer than 1,000 (just ~300–541 left wild!).", certainty: "Proven Fact" },
+          { era: "1902–Present", event: "Yellowstone protection, Bronx Zoo breeding herds, private ranchers, and Tribal Nations rebuilt bison to ~350,000+ (mostly conservation/ranch herds) and crowned it the US National Mammal in 2016.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Why did Ice Age giant bison go extinct? (Overkill vs. Climate)", status: "Active Debate", summary: "Some scientists argue rapid climate warming & vanishing mammoth-steppe grass starved giant bison; others argue early human hunting sped it up; many think BOTH hit together." },
+          { title: "The 'Post-Disease Bison Boom' Theory", status: "Widely Accepted Theory", summary: "Historians note European-era epidemics tragically devastated Indigenous populations before explorers reached deep Plains — possibly releasing bison from long-term human hunting pressure and fueling the huge 30–60 million herds seen in the 1700s." },
+          { title: "Do 'Pure' Wild Bison Really Exist Without Cattle DNA?", status: "Active Debate", summary: "During the 1880s rescue, several ranchers crossed bison with domestic cattle. Newer whole-genome studies find tiny traces of cattle DNA even in many famously 'pure' herds — researchers still debate how much changes ecology or conservation policy." },
+          { title: "Early Hypothesis: Bison Always Lived Only West of the Mississippi", status: "No Longer Believed (Debunked)", summary: "Older 19th-century books claimed bison never lived in eastern forests. Historical journals and bone beds prove bison once ranged all the way into Georgia, Florida panhandle edges, Pennsylvania, and New York before colonial hunting!" },
+          { title: "Outdated Myth: 'True American Buffalo'", status: "No Longer Believed (Debunked)", summary: "Early settlers called them 'buffalo,' but genetic taxonomy proves American and European Bison are distinct from true Old World Water Buffalo and African Cape Buffalo." },
+          { title: "Fringe Idea: Bison Herds Caused Ancient Dust-Bowl Deserts", status: "Less Accepted Hypothesis", summary: "A minority theory argued massive herds overgrazed soils into arid plains. Most grassland ecologists disagree — bison grazing, dung, hooves, and wallows actually build deep fertile prairie soils and frog ponds!" }
+        ]
+      };
+    }
+    if (/alligator|crocodil/.test(txt)) {
+      return {
+        summary: "Crocodilians have watched continents drift and survived the asteroid that wiped out non-avian dinosaurs 66 million years ago. The American Alligator nearly went extinct by the 1960s before staging one of conservation's biggest comebacks.",
+        milestones: [
+          { era: "~245 million yrs ago", event: "Early croc-line archosaurs emerged before the first true dinosaurs.", certainty: "Proven Fact" },
+          { era: "66 million yrs ago", event: "Somehow survived the K-Pg asteroid extinction that ended T. rex and Triceratops.", certainty: "Proven Fact" },
+          { era: "1950s–1967", event: "Unregulated leather hunting pushed American Alligators dangerously low; listed as Endangered in 1967.", certainty: "Proven Fact" },
+          { era: "1987", event: "Full federal recovery! Strict protection restored millions across the Southeast US — Florida alone now hosts ~1.3 million.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Why Crocodilians Survived the Asteroid (Cold-Blooded + River Food Webs)", status: "Widely Accepted Theory", summary: "Slow metabolism (fasting for months!), freshwater detritus food chains unaffected by sudden plant collapse, and burrowing/aquatic shelter likely helped them outlast nuclear-winter cold." },
+          { title: "Outdated Belief: 'Alligators Never Age and Grow Forever'", status: "No Longer Believed (Debunked)", summary: "Older textbooks claimed crocodilians had negligible senescence and grew nonstop until death. Bone-ring studies show growth slows sharply after maturity and they DO age and die naturally (typically 35–50 yrs wild)." },
+          { title: "Myth: 'Alligators Live & Breed in NYC Sewers'", status: "No Longer Believed (Debunked)", summary: "A 1930s newspaper story and flushed-pet rumors turned into an urban legend — cold winter sewer temperatures and lack of light/food make sustained sewer colonies biologically impossible." },
+          { title: "Older View: Alligators Are 'Closer to Dinosaurs Than Birds'", status: "No Longer Believed (Debunked)", summary: "DNA and fossil anatomy prove BIRDS are living theropod dinosaurs — crocodilians are their closest LIVING cousin group, splitting earlier in the Triassic." }
+        ]
+      };
+    }
+    if (/snake|cobra|naja|viper|rattlesnake|python|boa|colubr/.test(txt)) {
+      return {
+        summary: "Snakes lost their legs over 100 million years ago and radiated into nearly every habitat on Earth, sparking more folklore, fear, and fierce evolutionary debates than almost any other vertebrate.",
+        milestones: [
+          { era: "~128–100 million yrs ago", event: "Early snakes still retained tiny hind limbs (fossils like Pachyrhachis & Najash show functioning hip sockets!).", certainty: "Proven Fact" },
+          { era: "~60 million yrs ago", event: "After the dinosaur extinction, giant warm-climate snakes like Titanoboa reached ~42 feet long in South American swamps.", certainty: "Proven Fact" },
+          { era: "~2000s–Present", event: "Modern DNA sequencing reshaped snake family trees and revealed ancient venom evolution.", certainty: "Widely Accepted Theory" }
+        ],
+        theories: [
+          { title: "Why Snakes Lost Their Legs: Burrowing vs. Swimming Ancestors", status: "Active Debate", summary: "One camp argues early snakes evolved underground as burrowers (tiny fused eyelids/lost ear openings); the rival camp points to marine Cretaceous fossils arguing they lost legs to swim like eels!" },
+          { title: "The 'Toxicofera' Single-Origin Venom Theory", status: "Active Debate", summary: "Many herpetologists argue venom glands evolved ONCE in an ancestor of snakes, monitor lizards, and iguanas (~170M yrs ago). Critics argue many 'venoms' are actually harmless saliva enzymes evolved separately." },
+          { title: "Old Myth: 'Hoop Snakes Bite Their Tail and Roll Downhill'", status: "No Longer Believed (Debunked)", summary: "A classic pioneer campfire tale (especially around mud/rainbow snakes) — physically impossible for any snake spine to wheel along at speed." },
+          { title: "Myth: 'Snake Charmers Hypnotize Cobras With Flute Music'", status: "No Longer Believed (Debunked)", summary: "Cobras lack external ears and cannot hear high flute melodies well — they rise defensively and track the hypnotic SWAYING movement of the flute and seated charmer!" },
+          { title: "Myth: 'Cottonmouths Chase People Down Aggressively'", status: "No Longer Believed (Debunked)", summary: "Field experiments prove cottonmouths prefer to flee or bluff-gape their white mouth; when they move 'toward' a person, they are almost always just bolting straight toward their water escape route." }
+        ]
+      };
+    }
+    if (/bird|aves|hawk|eagle|owl|osprey|cardinal|jay|duck|heron|egret|gull|crow|raven|woodpecker/.test(txt)) {
+      return {
+        summary: "Living birds are surviving theropod dinosaurs! Over 150 million years they conquered the skies, inspired human flight, survived DDT chemical crashes in the 1970s, and continue to amaze scientists with quantum navigation mysteries.",
+        milestones: [
+          { era: "~150 million yrs ago", event: "Feathered dinosaur-birds like Archaeopteryx lived alongside stegosaurs and sauropods.", certainty: "Proven Fact" },
+          { era: "66 million yrs ago", event: "Only toothless, ground-dwelling bird lineages survived the asteroid — branching into 11,000+ modern species.", certainty: "Widely Accepted Theory" },
+          { era: "1940s–1972", event: "DDT pesticide thinned eggshells of Osprey, Bald Eagles & Peregrines, crashing populations until the 1972 US ban sparked huge comebacks!", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "How Birds Navigate Thousands of Miles: Quantum Magnetoreception", status: "Active Debate", summary: "Leading research suggests cryptochrome proteins in bird eyes literally let them 'see' Earth's magnetic field lines via quantum entanglement — though scientists still debate how it pairs with sun/star maps and smell." },
+          { title: "How Flight Evolved: 'Trees-Down' Gliding vs. 'Ground-Up' Running", status: "Active Debate", summary: "Did feathered dinosaurs glide downward from branches, or flap upward while running fast up steep slopes ('wing-assisted incline running')? Still actively researched!" },
+          { title: "Historical Belief: 'Birds Hibernate Underwater in Mud All Winter'", status: "No Longer Believed (Debunked)", summary: "Proposed by Aristotle and repeated for 2,000 years (even written in 1700s European papers!), because nobody realized swallows actually migrated to Africa. One 1822 stork found with an African spear proved migration!" },
+          { title: "Myth: 'Touching a Baby Bird Makes Mom Reject It'", status: "No Longer Believed (Debunked)", summary: "Most birds have a weak sense of smell and will NOT abandon a healthy chick placed gently back in its nest — though leaving healthy fledglings alone is still best." }
+        ]
+      };
+    }
+    if (/fire ant|solenopsis|ant|bee|wasp|hornet|butterfly|monarch|moth|beetle|dragonfly|cicada|insect/.test(txt)) {
+      return {
+        summary: "Insects ruled Earth's skies 150 million years before birds or bats, shaped flowering plants through co-evolution, and reshaped modern continents through both native pollination and accidental global shipping.",
+        milestones: [
+          { era: "~400 million yrs ago", event: "First insects appear alongside early land plants, long before dinosaurs.", certainty: "Proven Fact" },
+          { era: "~300 million yrs ago", event: "Giant Carboniferous insects like Meganeura (2.5-ft wingspan!) hunted swamps.", certainty: "Proven Fact" },
+          { era: "1930s (Fire Ants)", event: "Red Imported Fire Ants accidentally hitched aboard cargo ships from South America into Mobile, Alabama — spreading across the entire US South!", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Why Prehistoric Insects Were Giant (High-Oxygen Theory)", status: "Widely Accepted Theory", summary: "Carboniferous air hit ~30–35% oxygen (vs. 21% today), letting insect breathing tubes supply huge bodies — though some scientists also credit lack of bird/bat predators." },
+          { title: "How Monarchs Find Mexico Without Ever Visiting Before", status: "Widely Accepted Theory", summary: "Uses a genetic time-compensated sun compass in antennae plus a magnetic backup — exact neural wiring is still actively studied." },
+          { title: "Historical Theory: 'Spontaneous Generation' (Maggots Born From Rotting Meat)", status: "No Longer Believed (Debunked)", summary: "Widely taught until Francesco Redi (1668) covered meat jars with gauze and proved maggots only hatch from fly eggs!" },
+          { title: "Urban Myth: 'Scientists Proved Bumblebees Can't Fly'", status: "No Longer Believed (Debunked)", summary: "That viral 1930s bar-napkin math assumed stiff airplane wings — real bee wings rotate flexibly to create spinning lift vortices!" }
+        ]
+      };
+    }
+    if (/frog|toad|salamander|amphib/.test(txt)) {
+      return {
+        summary: "Amphibians pioneered the leap from water to dry land ~370 million years ago. Today they serve as 'canaries in the coal mine' because their permeable skin reflects environmental health first.",
+        milestones: [
+          { era: "~370 million yrs ago", event: "Lobe-finned fish like Tiktaalik bridged fins to early amphibian legs.", certainty: "Proven Fact" },
+          { era: "1935", event: "102 Cane Toads released in Australia to stop cane beetles turned into one of history's most famous invasive biocontrol disasters.", certainty: "Proven Fact" },
+          { era: "1980s–Present", event: "Global amphibian declines tracked alongside habitat loss and the chytrid fungus (Bd).", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Where Did Global Chytrid Fungus Originate?", status: "Widely Accepted Theory", summary: "DNA tracking points to East Asia as the ancestral source, spread worldwide by the global pet/bait/lab frog trade in the 20th century." },
+          { title: "Why Amphibians Came Onto Land (Drying Pools vs. New Food)", status: "Active Debate", summary: "Did fish-like ancestors crawl between shrinking drought pools (Romer's hypothesis), or venture out to feast on early land insects?" },
+          { title: "Old Folk Myth: 'Touching Toads Gives You Warts'", status: "No Longer Believed (Debunked)", summary: "Human warts are caused strictly by human papillomavirus (HPV) — bumpy toad skin glands only make defensive mild toxins, never warts!" }
+        ]
+      };
+    }
+    if (/turtle|tortoise|gopherus|terrapene/.test(txt)) {
+      return {
+        summary: "Turtles solved survival with a living armored shell fused directly to their spine and ribs over 220 million years ago — and keystone species like Florida's Gopher Tortoise shelter 350+ other wildlife species inside their burrows.",
+        milestones: [
+          { era: "~220 million yrs ago", event: "Odontochelys (half-shelled Triassic turtle with teeth!) had a full belly shell before a complete top carapace.", certainty: "Proven Fact" },
+          { era: "1970s–Present", event: "Protections saved marine sea turtles & Gopher Tortoises from severe harvesting and habitat loss.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Why Turtle Shells First Evolved: Digging vs. Armor!", status: "Active Debate", summary: "Most people assume shells evolved for predator armor — yet fossil Eunotosaurus broadened ribs first as a bracing anchor for DIGGING underground burrows, possibly repurposing armor second!" },
+          { title: "Cartoon Myth: 'Turtles Can Crawl Out of Their Shells'", status: "No Longer Believed (Debunked)", summary: "A turtle's shell IS its fused ribcage, backbone, and breastbone — completely inseparable!" }
+        ]
+      };
+    }
+    if (/spider|arachnid|widow|recluse/.test(txt)) {
+      return {
+        summary: "Spiders spun silk forests nearly 400 million years ago — predating dinosaurs by over 150 million years — and still produce materials tougher by weight than high-grade steel.",
+        milestones: [
+          { era: "~380 million yrs ago", event: "Earliest spider relatives appear in Devonian fossils with silk spigots.", certainty: "Proven Fact" },
+          { era: "1980s–Present", event: "Materials labs engineer synthetic spider silk for sutures, armor, and biodegradable cables.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "How Spiders 'Balloon' Hundreds of Miles Over Oceans", status: "Widely Accepted Theory", summary: "Once thought to ride wind alone — newer physics experiments show spiders literally sense Earth's atmospheric ELECTRIC field and launch upward using static repulsion!" },
+          { title: "Internet Myth: 'You Swallow 8 Spiders a Year While Sleeping'", status: "No Longer Believed (Debunked)", summary: "Completely false! Warm breathing/heartbeat vibrations repel spiders, and no scientific study ever found this." },
+          { title: "Myth: 'Daddy Longlegs Is the World's Most Venomous Spider'", status: "No Longer Believed (Debunked)", summary: "Harvestmen aren't even true spiders (no venom glands or fangs!), and cellar spiders' mild venom is harmless to humans." }
+        ]
+      };
+    }
+    if (/wolf|coyote|dog|canis|cat|feline|felid|bear|raccoon|opossum|deer|squirrel|bat|mammal/.test(txt)) {
+      return {
+        summary: "Mammals lived quietly beneath dinosaur feet for over 160 million years before exploding in size and diversity after the asteroid impact — shaping wild ecosystems and, for dogs and cats, walking beside humans for millennia.",
+        milestones: [
+          { era: "~200 million yrs ago", event: "First tiny nocturnal insect-eating mammals evolved hair and warm blood.", certainty: "Proven Fact" },
+          { era: "66 million yrs ago", event: "Rapid adaptive radiation filled open ecosystems after non-avian dinosaurs vanished.", certainty: "Proven Fact" },
+          { era: "1900s–Present", event: "White-tailed deer, coyotes, and black bears rebounded sharply across North America after earlier overhunting.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "How Wolves Became Dogs: Self-Domestication vs. Puppy Adoption", status: "Active Debate", summary: "One leading theory says bolder wolves scavenged Ice Age campfires and self-tamed over generations; another argues humans actively raised wolf pups. Even the exact place & date (15,000–40,000 yrs ago) is debated!" },
+          { title: "Old Theory: 'Alpha Wolf Dominance Packs'", status: "No Longer Believed (Debunked)", summary: "Based on stressed unrelated zoo wolves! Wild wolf packs are actually loving nuclear families led by Mom & Dad — even researcher L. David Mech retracted his own famous 'alpha' book!" },
+          { title: "Myth: 'Opossums Play Dead on Purpose / Hang by Their Tails'", status: "No Longer Believed (Debunked)", summary: "'Playing dead' (thanatosis) is an involuntary fainting reflex when terrified, NOT acting — and adult opossums are too heavy to sleep hanging upside down by their tails!" }
+        ]
+      };
+    }
+    if (/shark|ray|stingray|fish|mullet|catfish|bass|trout/.test(txt)) {
+      return {
+        summary: "Fishes and sharks are Earth's original vertebrate pioneers — sharks actually swam the oceans ~400 million years ago, older than trees, dinosaurs, and even Saturn's rings!",
+        milestones: [
+          { era: "~420–400 million yrs ago", event: "Early sharks & jawed fishes diversified in Devonian seas — well before the first forests (~385M yrs ago).", certainty: "Proven Fact" },
+          { era: "1970s–Present", event: "Modern marine fisheries tracking highlights both overfishing risks and major reef/coastal recoveries.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Why Giant Megalodon Went Extinct (Great White Competition vs. Cooling)", status: "Active Debate", summary: "Scientists debate whether cooling oceans shrinking whale prey, rising competition from Great White Sharks, or both ended the 50-foot giant ~3.6 million years ago." },
+          { title: "Myth: 'Sharks Never Get Cancer'", status: "No Longer Believed (Debunked)", summary: "Spread by a 1990s supplement book — marine biologists have documented dozens of real tumors and cancers in sharks, and shark-cartilage pills do NOT cure cancer." },
+          { title: "Fringe Claim: 'Megalodon Still Hides Deep in the Mariana Trench'", status: "No Longer Believed (Debunked)", summary: "Zero fossil, tooth, whale-scar, or sonar evidence exists in the last 3 million years — Megalodon hunted warm shallow coastal waters, not icy dark trenches." }
+        ]
+      };
+    }
+    if (/plant|tree|oak|pine|fern|flower|grass|moss|palm/.test(txt)) {
+      return {
+        summary: "Plants quietly engineered Earth's breathable atmosphere, built the coal forests that powered civilization, and sparked one of biology's most famous unsolved mysteries: the sudden explosion of flowering plants.",
+        milestones: [
+          { era: "~470 million yrs ago", event: "First tiny land plants crept ashore, slowly transforming barren rock into soil.", certainty: "Proven Fact" },
+          { era: "~125 million yrs ago", event: "Flowering plants (angiosperms) exploded globally alongside pollinating bees & butterflies.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "Darwin's 'Abominable Mystery': How Flowers Took Over So Fast", status: "Active Debate", summary: "Darwin was baffled by how suddenly diverse flowering plants appeared in fossils — newer theories credit fast pollinator co-evolution, genome duplications, and faster growth cycles." },
+          { title: "The 'Wood-Wide Web' Altruistic Trees Theory", status: "Active Debate", summary: "Popular books claimed mother trees lovingly send sugar to weak seedlings through fungal networks. Recent 2023+ reviews argue the real evidence is mixed and fungi may trade largely for their OWN benefit!" },
+          { title: "Outdated View: 'Plants Don't Sense or Communicate'", status: "No Longer Believed (Debunked)", summary: "Plants release airborne chemical alarm scents when chewed by caterpillars, detect light/gravity/touch, and adjust root growth — without brains or feelings." }
+        ]
+      };
+    }
+    if (/fung|mushroom|amanita|agaric|bolet/.test(txt)) {
+      return {
+        summary: "Fungi are closer genetically to ANIMALS than to plants! They colonized early Earth alongside lichens, survived every mass extinction, and gave modern medicine penicillin and statins.",
+        milestones: [
+          { era: "~420–370 million yrs ago", event: "Towering 26-foot Prototaxites spires rose across treeless landscapes long before redwoods.", certainty: "Proven Fact" },
+          { era: "1928", event: "Alexander Fleming accidentally discovered penicillin from mold, saving hundreds of millions of lives.", certainty: "Proven Fact" }
+        ],
+        theories: [
+          { title: "What Were Prehistoric 26-Foot Prototaxites Spires?", status: "Active Debate", summary: "Long labeled a giant ancient fungus — a 2025 chemical study reignited debate suggesting it could be an entirely extinct branch of multicellular life!" },
+          { title: "Folklore: 'Fairy Rings Are Created by Elves, Witches or Lightning'", status: "No Longer Believed (Debunked)", summary: "Actually caused by an underground fungal mycelium spreading evenly outward like ripples in a pond, exhausting nutrients in the center." }
+        ]
+      };
+    }
+    return {
+      summary: "Every living lineage carries millions of years of evolutionary history, changing climates, human encounters, and evolving scientific understanding.",
+      milestones: [
+        { era: "Deep Time", event: "Evolved specialized adaptations shaped by ancient climates, predators, and changing habitats.", certainty: "Widely Accepted Theory" },
+        { era: "Modern Era", event: "Citizen scientists and global DNA databases like GBIF & iNaturalist keep uncovering new range shifts and subspecies details.", certainty: "Proven Fact" }
+      ],
+      theories: [
+        { title: "Species Boundaries Keep Updating With DNA", status: "Widely Accepted Theory", summary: "Many organisms once lumped as a single species based on looks alone turn out to be separate 'cryptic species' once sequenced — or subspecies that once split and rejoined." },
+        { title: "Older View: 'Species Are Fixed & Never Change'", status: "No Longer Believed (Debunked)", summary: "Overturned by centuries of fossils, genetics, and direct observations of rapid natural selection." }
+      ]
+    };
+  }
+
   function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "", extraData = null) {
     const panel = $("encycDossierPanel");
     const cm = getConservationMeta(species.conservation || inatData?.taxonomy?.conservation || "DD");
@@ -9464,6 +9682,7 @@
         <a class="encyc-jump-pill" href="#encycSecSounds">&#9834; Sounds</a>
         <a class="encyc-jump-pill" href="#encycSecRange">&#128506; Range Map</a>
         <a class="encyc-jump-pill" href="#encycSecSafety">&#9888; Safety &amp; First Aid</a>
+        <a class="encyc-jump-pill" href="#encycSecHistory">&#128220; History &amp; Theories</a>
         <a class="encyc-jump-pill" href="#encycSecSigns">&#128062; Field Signs</a>
         <a class="encyc-jump-pill" href="#encycSecLegal">&#9878; Pest &amp; Legality</a>
         ${activeCare ? `<a class="encyc-jump-pill" href="#encycSecCare">&#127968; Care Guide</a>` : ""}
@@ -9777,7 +9996,8 @@
         });
       }
 
-      if (aiDossier.theoriesAndMysteries?.length) {
+      if (aiDossier.theoriesAndMysteries?.length && false) {
+        // Rendered inside the unified #encycSecHistory Species History & Theories card above!
         parts.push(`
           <div class="encyc-section-card">
             <h3>Scientific Theories, Debates &amp; Open Mysteries</h3>
@@ -9816,6 +10036,77 @@
 
       parts.push(`<div class="ai-health-disclaimer">Extra AI deep-dive (${escapeHtml(aiDossier.model || "")}) cached locally. Scientific theories represent active research discussions and may evolve.</div>`);
     }
+
+    // ALWAYS render rich Species History Timeline & Color-Coded Theory Archive!
+    const builtInHistory = buildOfflineHistoryAndTheories(species);
+    const activeHistory = aiDossier?.speciesHistory?.milestones?.length ? aiDossier.speciesHistory : builtInHistory;
+    const wikiHistorySec = (fullWiki?.sections || []).find((s) => /history|evolution|fossil|phylogen|origin|extinction|reintroduc|domestica|mytholog|folklore|culture|etymolog|conservation history/i.test(s.heading));
+
+    // Combine AI theories + offline debunked/debate myths without duplicates
+    const combinedTheories = [];
+    const seenTheoryTitles = new Set();
+    const pushTheory = (th) => {
+      if (!th || !th.title) return;
+      const k = String(th.title).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 28);
+      if (k && !seenTheoryTitles.has(k)) {
+        seenTheoryTitles.add(k);
+        combinedTheories.push(th);
+      }
+    };
+    (aiDossier?.theoriesAndMysteries || []).forEach(pushTheory);
+    (builtInHistory?.theories || []).forEach(pushTheory);
+
+    parts.push(`
+      <div id="encycSecHistory" class="encyc-section-card">
+        <h3 style="margin:0 0 0.35rem;">&#128220; Species History, Origins &amp; Theories</h3>
+        ${activeHistory?.summary ? `<p style="margin:0 0 0.55rem;color:var(--text-secondary);font-size:0.85rem;">${escapeHtml(activeHistory.summary)}</p>` : ""}
+        ${wikiHistorySec?.paragraphs?.length ? `
+          <div class="encyc-care-cell" style="margin-bottom:0.65rem;border-color:rgba(165,28,48,0.32);background:rgba(165,28,48,0.06);">
+            <div class="encyc-care-cell-label" style="color:#fca5a5;">From Wikipedia: ${escapeHtml(wikiHistorySec.heading)}</div>
+            <div class="encyc-care-cell-val" style="line-height:1.5;">${wikiHistorySec.paragraphs.slice(0, 2).map((p) => escapeHtml(p)).join("<br><br>")}</div>
+          </div>
+        ` : ""}
+        ${activeHistory?.milestones?.length ? `
+          <div class="history-timeline">
+            ${activeHistory.milestones.map((m) => {
+              const st = classifyTheoryStatus(m.certainty || "Widely Accepted Theory");
+              return `
+                <div class="history-step">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap;">
+                    <span class="history-era">${escapeHtml(m.era)}</span>
+                    <span class="theory-badge ${st.cls}">${escapeHtml(st.label)}</span>
+                  </div>
+                  <div class="history-event">${escapeHtml(m.event)}</div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : ""}
+        <div class="theory-legend-row" aria-label="Evidence certainty legend">
+          <span style="font-size:0.66rem;color:var(--text-muted);font-family:var(--font-mono);margin-right:0.15rem;">Key:</span>
+          <span class="theory-badge theory-proven">&#10003; Proven Fact</span>
+          <span class="theory-badge theory-widely">Widely Accepted Theory</span>
+          <span class="theory-badge theory-debate">Active Debate</span>
+          <span class="theory-badge theory-fringe">Less Accepted</span>
+          <span class="theory-badge theory-debunked">No Longer Believed</span>
+        </div>
+        <div class="encyc-theory-grid">
+          ${combinedTheories.map((th) => {
+            const st = classifyTheoryStatus(th.status || "Widely Accepted Theory");
+            return `
+              <div class="encyc-theory-card ${st.cardCls}">
+                <div class="encyc-theory-top">
+                  <div class="encyc-theory-title">${escapeHtml(th.title)}</div>
+                  <span class="theory-badge ${st.cls}">${escapeHtml(th.status || st.label)}</span>
+                </div>
+                <p>${escapeHtml(th.summary)}</p>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        <div class="ai-health-disclaimer" style="margin-top:0.5rem;">Anything not proven fact is explicitly labeled as a theory, active debate, less-accepted hypothesis, or overturned belief — scientific understanding keeps evolving as new fossils &amp; DNA studies arrive!</div>
+      </div>
+    `);
 
     // ALWAYS render instant Pest Status, Legality/Permits, Field Signs & Captive Care even WITHOUT AI!
     if (!aiDossier?.pestStatus && activePest) {
