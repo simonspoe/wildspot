@@ -5482,6 +5482,542 @@
     return res.photos?.[0] || null;
   }
 
+  // ---------- Multi-Source Wildlife Sound Examples Engine ----------
+  const refSoundCache = new Map();
+
+  const SOUND_TYPE_TABS = [
+    { key: "all", label: "All Sounds" },
+    { key: "song", label: "Song / Chorus" },
+    { key: "call", label: "Call / Contact" },
+    { key: "alarm", label: "Alarm / Warning" },
+    { key: "mating", label: "Mating / Display" },
+    { key: "mechanical", label: "Drumming / Mech." },
+    { key: "juvenile", label: "Juvenile / Begging" },
+    { key: "other", label: "Other" }
+  ];
+
+  const SOUND_SOURCE_TABS = [
+    { key: "all", label: "All Sources" },
+    { key: "inat", label: "iNaturalist" },
+    { key: "gbif", label: "GBIF / Xeno-canto" },
+    { key: "wikipedia", label: "Wikipedia" },
+    { key: "wikimedia", label: "Wikimedia" }
+  ];
+
+  function classifyWildlifeSound(text) {
+    const t = String(text || "").toLowerCase();
+    if (/\b(alarm|warning|distress|mobbing|scold|hiss|rattle|growl|snarl|defense|defensive|threat|panic|aggression)\b/.test(t)) return "alarm";
+    if (/\b(juvenile|chick|begging|fledgling|nestling|pup|kit|calf|young|infant|hatchling|baby)\b/.test(t)) return "juvenile";
+    if (/\b(drum|drumming|wing|tail|snap|bill.?clap|clack|thump|flutter|winnow|buzz.*wing|stridulat.*mech|rasp)\b/.test(t)) return "mechanical";
+    if (/\b(mating|courtship|breeding|display|duet|booming|lek|advertisement|nuptial|spawn)\b/.test(t)) return "mating";
+    if (/\b(song|sing|singing|chorus|trill|dawn|serenade|warble|melody)\b/.test(t)) return "song";
+    if (/\b(call|calling|contact|flight|chirp|whistle|hoot|bark|peep|squawk|quack|croak|ribbit|buzz|squeak|cry|scream|yelp|howl|mew|purr|grunt|snort|click)\b/.test(t)) return "call";
+    return "other";
+  }
+
+  function soundTypeDisplayLabel(typeKey) {
+    const found = SOUND_TYPE_TABS.find((t) => t.key === typeKey);
+    return found ? found.label.split("/")[0].trim() : "Sound";
+  }
+
+  function cleanAudioTitle(raw, fallback) {
+    return String(raw || fallback || "Field Recording")
+      .replace(/^File:/i, "")
+      .replace(/\.(ogg|oga|mp3|wav|m4a|flac|webm|opus)$/i, "")
+      .replace(/[_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 110);
+  }
+
+  function dedupeRefSounds(list) {
+    const seen = new Set();
+    const out = [];
+    (list || []).forEach((s) => {
+      if (!s || !s.url) return;
+      const k = s.dedupeKey || s.url.split("?")[0].toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(s);
+      }
+    });
+    return out;
+  }
+
+  async function fetchInatSounds(taxonId, page = 1) {
+    if (!taxonId) return [];
+    const fetchGrade = async (grade) => {
+      const url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxonId)}&sounds=true&quality_grade=${encodeURIComponent(grade)}&order_by=votes&per_page=12&page=${page}`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const json = await res.json();
+        const rows = [];
+        (json.results || []).forEach((obs) => {
+          const sounds = Array.isArray(obs.sounds) ? obs.sounds : [];
+          const desc = String(obs.description || "").replace(/\s+/g, " ").trim();
+          const place = obs.place_guess ? String(obs.place_guess).trim() : "";
+          const date = obs.observed_on || "";
+          const noteHint = [desc, obs.species_guess].filter(Boolean).join(" ");
+          sounds.forEach((snd) => {
+            const rawUrl = String(snd?.file_url || "").trim();
+            if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+            const cleanUrl = rawUrl.replace(/^http:\/\//i, "https://");
+            const soundType = classifyWildlifeSound(noteHint);
+            const titleBits = [];
+            if (desc) titleBits.push(desc.slice(0, 75));
+            else titleBits.push(obs.species_guess || "Wildlife Recording");
+            if (place) titleBits.push(place);
+            rows.push({
+              url: cleanUrl,
+              pageUrl: obs.uri || (obs.id ? `https://www.inaturalist.org/observations/${obs.id}` : ""),
+              title: titleBits.join(" — "),
+              meta: [grade === "needs_id" ? "Needs ID" : "Research Grade", date, obs.user?.login ? `by ${obs.user.login}` : ""].filter(Boolean).join(" • "),
+              soundType,
+              source: "iNaturalist",
+              sourceKey: "inat",
+              dedupeKey: snd.id ? `inat-snd-${snd.id}` : cleanUrl.split("?")[0].toLowerCase()
+            });
+          });
+        });
+        return rows;
+      } catch {
+        return [];
+      }
+    };
+
+    let list = await fetchGrade("research");
+    if (list.length < 4) {
+      const more = await fetchGrade("needs_id");
+      list = [...list, ...more];
+    }
+    return list;
+  }
+
+  async function fetchGbifSounds(sciName, commonName, page = 1) {
+    const target = String(sciName || commonName || "").trim();
+    if (!target || target.length < 2) return [];
+    const limit = 16;
+    const offset = Math.max(0, (page - 1) * limit);
+    const params = new URLSearchParams({
+      mediaType: "Sound",
+      limit: String(limit),
+      offset: String(offset)
+    });
+    if (sciName && sciName.trim().includes(" ")) params.set("scientificName", sciName.trim());
+    else params.set("q", target);
+
+    try {
+      const res = await fetch(`https://api.gbif.org/v1/occurrence/search?${params.toString()}`);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const results = Array.isArray(json?.results) ? json.results : [];
+      const out = [];
+      results.forEach((rec) => {
+        const media = Array.isArray(rec?.media) ? rec.media : [];
+        const place = [rec.stateProvince, rec.countryCode].filter(Boolean).join(", ");
+        const remarks = String(rec.occurrenceRemarks || rec.eventRemarks || rec.dynamicProperties || "").trim();
+        const isXeno = /xeno-canto/i.test(JSON.stringify(media) + String(rec.publisher || "") + String(rec.datasetName || ""));
+
+        media.forEach((m) => {
+          if (!m || (m.type && !/sound|audio/i.test(m.type))) return;
+          const rawUrl = String(m.identifier || "").trim();
+          if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+          if (/idigbio\.org/i.test(rawUrl)) return;
+          const cleanUrl = rawUrl.replace(/^http:\/\//i, "https://");
+          const xcMatch = cleanUrl.match(/xeno-canto\.org\/(\d+)/i);
+          const desc = [m.title, m.description, remarks].filter(Boolean).join(" ").trim();
+          const soundType = classifyWildlifeSound(desc);
+          const srcName = isXeno || xcMatch ? "Xeno-canto · GBIF" : "GBIF";
+          out.push({
+            url: cleanUrl,
+            pageUrl: String(m.references || (xcMatch ? `https://www.xeno-canto.org/${xcMatch[1]}` : (rec.key ? `https://www.gbif.org/occurrence/${rec.key}` : ""))),
+            title: cleanAudioTitle(m.title || remarks || `${commonName || sciName}${place ? ` — ${place}` : ""}`),
+            meta: [place, m.creator || rec.recordedBy || "", rec.year || ""].filter(Boolean).join(" • "),
+            soundType,
+            source: srcName,
+            sourceKey: "gbif",
+            dedupeKey: xcMatch ? `xc-${xcMatch[1]}` : cleanUrl.split("?")[0].toLowerCase()
+          });
+        });
+      });
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchWikipediaArticleSounds(wikiUrl, sciName, commonName) {
+    const candidates = [];
+    if (wikiUrl && wikiUrl.includes("/wiki/")) {
+      candidates.push(decodeURIComponent(wikiUrl.split("/wiki/")[1].split("#")[0]));
+    }
+    if (sciName) {
+      candidates.push(sciName.trim());
+      const parts = sciName.trim().split(/\s+/);
+      if (parts.length >= 3) candidates.push(`${parts[0]} ${parts[1]}`);
+    }
+    if (commonName) candidates.push(commonName.trim());
+
+    const seenT = new Set();
+    const titles = [];
+    candidates.forEach((t) => {
+      const k = t.toLowerCase().replace(/_/g, " ").trim();
+      if (k && !seenT.has(k)) {
+        seenT.add(k);
+        titles.push(t.replace(/\s+/g, "_"));
+      }
+    });
+
+    for (const title of titles.slice(0, 3)) {
+      try {
+        const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title)}`);
+        if (!res.ok) continue;
+        const json = await res.json();
+        const items = Array.isArray(json?.items) ? json.items : [];
+        const out = [];
+        items.forEach((it) => {
+          if (!it || it.type !== "audio") return;
+          const fileTitle = String(it.title || "");
+          const cap = String(it.caption?.text || "").replace(/\s+/g, " ").trim();
+          const srcs = Array.isArray(it.original) ? it.original : (it.original ? [it.original] : []);
+          let audioUrl = srcs[0]?.source || (it.srcset?.[0]?.src) || "";
+          if (!audioUrl && fileTitle) {
+            // Fallback to Wikimedia redirect URL for File:...
+            audioUrl = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(fileTitle.replace(/^File:/i, ""))}`;
+          }
+          if (audioUrl.startsWith("//")) audioUrl = `https:${audioUrl}`;
+          if (!audioUrl) return;
+          const soundType = classifyWildlifeSound(`${fileTitle} ${cap}`);
+          out.push({
+            url: audioUrl,
+            pageUrl: fileTitle ? `https://commons.wikimedia.org/wiki/${encodeURIComponent(fileTitle.replace(/\s+/g, "_"))}` : "",
+            title: cleanAudioTitle(fileTitle, cap || "Wikipedia Audio"),
+            meta: cap ? cap.slice(0, 120) : "From species Wikipedia page",
+            soundType,
+            source: "Wikipedia",
+            sourceKey: "wikipedia",
+            dedupeKey: `wmaud-${fileTitle.replace(/^File:/i, "").replace(/\s+/g, "_").toLowerCase()}`
+          });
+        });
+        if (out.length) return out;
+      } catch {
+        // continue
+      }
+    }
+    return [];
+  }
+
+  async function fetchWikimediaSounds(query, page = 1) {
+    const clean = String(query || "").trim();
+    if (!clean || clean.length < 2) return [];
+    const offset = Math.max(0, (page - 1) * 10);
+    const search = `${clean} filetype:audio`;
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsroffset=${offset}&gsrsearch=${encodeURIComponent(search)}&prop=imageinfo&iiprop=url|mime|size|extmetadata&format=json&origin=*`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const pages = Object.values(json?.query?.pages || {});
+      return pages
+        .map((pg) => {
+          const ii = pg?.imageinfo?.[0];
+          if (!ii || !/^audio\/|application\/ogg/i.test(ii.mime || "")) return null;
+          const title = String(pg.title || "");
+          if (/pronunciation|en-us-|en-uk-|de-|fr-|es-|nl-|wikipedia_spoken/i.test(title)) return null;
+          const descRaw = String(ii.extmetadata?.ImageDescription?.value || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          const soundType = classifyWildlifeSound(`${title} ${descRaw}`);
+          return {
+            url: ii.url,
+            pageUrl: ii.descriptionurl || (title ? `https://commons.wikimedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, "_"))}` : ""),
+            title: cleanAudioTitle(title, "Wikimedia Recording"),
+            meta: descRaw ? descRaw.slice(0, 120) : "Wikimedia Commons Audio",
+            soundType,
+            source: "Wikimedia",
+            sourceKey: "wikimedia",
+            dedupeKey: `wmaud-${title.replace(/^File:/i, "").replace(/\s+/g, "_").toLowerCase()}`
+          };
+        })
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchCandidateSoundLibrary(candidate, { sourceFilter = "all", page = 1 } = {}) {
+    const srcKey = sourceFilter || "all";
+    const key = `${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${srcKey}|${page}`;
+    if (refSoundCache.has(key)) return refSoundCache.get(key);
+
+    const taxMeta = await resolveInatTaxonPhotos(candidate);
+    const baseName = stripStageWordsFromQuery(String(candidate.commonName || "").replace(/\([^)]*\)/g, "")) || taxMeta.sciName || candidate.scientificName;
+    const sciName = taxMeta.sciName || candidate.scientificName || "";
+    const wmQuery = sciName || baseName;
+
+    let sounds = [];
+    if (srcKey === "inat") {
+      sounds = await fetchInatSounds(taxMeta.inatId, page);
+    } else if (srcKey === "gbif") {
+      sounds = await fetchGbifSounds(sciName, baseName, page);
+    } else if (srcKey === "wikipedia") {
+      sounds = page === 1 ? await fetchWikipediaArticleSounds(taxMeta.wikiUrl, sciName, baseName) : [];
+    } else if (srcKey === "wikimedia") {
+      sounds = await fetchWikimediaSounds(wmQuery, page);
+      if (sounds.length < 3 && baseName && baseName.toLowerCase() !== wmQuery.toLowerCase()) {
+        const more = await fetchWikimediaSounds(baseName, page);
+        sounds = [...sounds, ...more];
+      }
+    } else {
+      const [inatRes, gbifRes, wikiRes, wmRes] = await Promise.all([
+        fetchInatSounds(taxMeta.inatId, page),
+        fetchGbifSounds(sciName, baseName, page),
+        page === 1 ? fetchWikipediaArticleSounds(taxMeta.wikiUrl, sciName, baseName) : Promise.resolve([]),
+        fetchWikimediaSounds(wmQuery, page)
+      ]);
+      // Interleave sources so users hear variety immediately
+      sounds = [
+        ...wikiRes.slice(0, 4),
+        ...inatRes.slice(0, 6),
+        ...gbifRes.slice(0, 6),
+        ...wmRes.slice(0, 6),
+        ...wikiRes.slice(4),
+        ...inatRes.slice(6),
+        ...gbifRes.slice(6),
+        ...wmRes.slice(6)
+      ];
+      if (sounds.length < 3 && baseName && baseName.toLowerCase() !== wmQuery.toLowerCase()) {
+        const wmExtra = await fetchWikimediaSounds(baseName, page);
+        sounds = [...sounds, ...wmExtra];
+      }
+    }
+
+    const deduped = dedupeRefSounds(sounds);
+    const result = {
+      sounds: deduped,
+      hasMore: page < 3 && srcKey !== "wikipedia" && deduped.length >= 4
+    };
+    refSoundCache.set(key, result);
+    return result;
+  }
+
+  function buildOfflineSoundGuide(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+
+    if (/owl|strigi|bubo|strix|megascops|tyto/.test(txt)) {
+      return [
+        { name: "Territorial Hoot / Song", type: "song", whatItSoundsLike: "Deep rhythmic hoots, trills, or rhythmic phrases carrying far at night (varies by species — e.g. Barred Owl 'who cooks for you', Great Horned low 4–5 hoots, Screech Owl trembling whinny).", whenHeard: "Dusk through dawn, strongest fall–late winter." },
+        { name: "Alarm / Bark / Shriek", type: "alarm", whatItSoundsLike: "Sharp barks, raspy screams, or eerie shrieks when defending a nest or territory.", whenHeard: "When disturbed near roosts or nests." },
+        { name: "Juvenile Begging Call", type: "juvenile", whatItSoundsLike: "High, raspy, repeated hissing-shriek every few seconds from branches.", whenHeard: "Spring–summer nights after fledging." },
+        { name: "Bill-Clacking / Hissing", type: "mechanical", whatItSoundsLike: "Loud rapid jaw-snaps paired with puffed feathers and cat-like hissing.", whenHeard: "Close-range defensive warning." }
+      ];
+    }
+    if (/hawk|eagle|osprey|pandion|buteo|accipiter|falcon|vulture|aves|bird/.test(txt)) {
+      if (/hawk|eagle|osprey|pandion|buteo|accipiter|falcon/.test(txt)) {
+        return [
+          { name: "Territorial / Soaring Scream", type: "call", whatItSoundsLike: "Sharp high whistles or raspy piercing screams (e.g. Red-shouldered 'kee-aah', Osprey whistled 'cheep-cheep-cheep').", whenHeard: "Warm mornings and breeding season while soaring or perched." },
+          { name: "Alarm / Nest Defense", type: "alarm", whatItSoundsLike: "Rapid, insistent series of loud piercing cries aimed at intruders or other raptors.", whenHeard: "Near active nests or fledglings." },
+          { name: "Begging / Mate Solicitation", type: "juvenile", whatItSoundsLike: "Whiny, drawn-out repeated high whistles asking a parent or mate for food.", whenHeard: "Spring–summer near nests." }
+        ];
+      }
+      if (/woodpecker|picid|flicker|sapsucker/.test(txt)) {
+        return [
+          { name: "Territory Drumming", type: "mechanical", whatItSoundsLike: "Rapid machine-gun hammering on hollow trees, metal flashing, or gutters (distinct speed/rhythm per species).", whenHeard: "Late winter–spring mornings." },
+          { name: "Contact & Alarm Calls", type: "call", whatItSoundsLike: "Sharp 'pik!', rattling laughs, or rolling trills while foraging or flying between trunks.", whenHeard: "Year-round daylight hours." }
+        ];
+      }
+      if (/duck|goose|swan|mallard|shoveler|teal|heron|egret|gull|tern|pelican|ibis|stork|crane/.test(txt)) {
+        return [
+          { name: "Contact / Flight Calls", type: "call", whatItSoundsLike: "Quacks, honks, guttural croaks, raspy squawks, or sharp piping notes — often easiest to hear at dawn/dusk flyovers.", whenHeard: "Year-round near water and wetlands." },
+          { name: "Courtship / Mating Displays", type: "mating", whatItSoundsLike: "Whistles, soft purrs, chuckles, bill-clattering, or rhythmic grunts during spring displays.", whenHeard: "Late winter–spring." },
+          { name: "Alarm / Flush Call", type: "alarm", whatItSoundsLike: "Sudden loud raspy bark or frantic repeated quack/squawk right before taking flight.", whenHeard: "When startled or defending young." }
+        ];
+      }
+      return [
+        { name: "Territorial Song", type: "song", whatItSoundsLike: "Full musical phrase or rhythmic trill used to claim territory and attract mates (strongest in the first 2 hours after sunrise).", whenHeard: "Dawn chorus, mostly spring–summer." },
+        { name: "Contact / Flight Call", type: "call", whatItSoundsLike: "Short, crisp chips, whistles, or soft 'seep' notes keeping pairs or flocks together.", whenHeard: "Year-round while foraging or migrating." },
+        { name: "Alarm / Mobbing Call", type: "alarm", whatItSoundsLike: "Urgent rapid scolding chips, harsh buzzes, or high thin whistles warning of hawks, snakes, or cats.", whenHeard: "Whenever predators are nearby." },
+        { name: "Juvenile Begging Call", type: "juvenile", whatItSoundsLike: "High, insistent, rapid 'tsee-tsee-tsee' paired with wing fluttering.", whenHeard: "Spring–summer." }
+      ];
+    }
+    if (/frog|toad|hyla|lithobates|bufo|anaxyrus|acris|amphib/.test(txt)) {
+      return [
+        { name: "Breeding / Advertisement Chorus", type: "mating", whatItSoundsLike: "Species-specific repetitive calls (snores, peeps, bells, trills, barks, or 'rain calls') — often deafening in wetland choruses.", whenHeard: "Warm humid evenings, especially right after rain." },
+        { name: "Release Call", type: "call", whatItSoundsLike: "Short rapid chirps or soft vibrating grunts when grabbed by another frog.", whenHeard: "Breeding ponds." },
+        { name: "Distress Scream", type: "alarm", whatItSoundsLike: "Surprisingly loud, high-pitched open-mouth scream if seized by a predator.", whenHeard: "Rare — extreme danger only." }
+      ];
+    }
+    if (/cricket|katydid|cicada|grasshopper|locust|gryll|orthoptera|bee|wasp|hornet|bumble|insect/.test(txt)) {
+      if (/bee|wasp|hornet|bumble|apidae|vesp/.test(txt)) {
+        return [
+          { name: "Flight / Foraging Buzz", type: "mechanical", whatItSoundsLike: "Steady low-to-mid pitched wing-beat hum (deeper for bumblebees & carpenter bees, higher/sharper for yellowjackets & hoverflies).", whenHeard: "Warm sunny days near flowers or wood." },
+          { name: "Buzz Pollination / Alarm", type: "alarm", whatItSoundsLike: "Higher-pitched pulsed buzz when shaking pollen loose or agitated near a nest/hive.", whenHeard: "Near blossoms or if nest is disturbed." }
+        ];
+      }
+      if (/cicada|cricket|katydid|grasshopper|orthoptera/.test(txt)) {
+        return [
+          { name: "Calling Song / Stridulation", type: "song", whatItSoundsLike: "Rhythmic chirps, buzzes, raspy 'ka-ty-did' phrases, or rising/falling metallic trills — tempo speeds up in warmer temperatures!", whenHeard: "Cicadas: hot afternoons. Crickets/katydids: dusk & night." },
+          { name: "Courtship & Rival Buzzes", type: "mating", whatItSoundsLike: "Softer, faster pulse sequences or short aggressive clicks when rival males approach.", whenHeard: "Warm peak season." }
+        ];
+      }
+      return [
+        { name: "Mostly Silent (Wing / Leg Buzzes Only)", type: "other", whatItSoundsLike: "Most beetles, butterflies, moths, and dragonflies make no vocal calls — listen for soft wing rustles, clicking, or faint defensive buzzing if startled.", whenHeard: "Close range during active flight or handling." }
+      ];
+    }
+    if (/snake|viper|cobra|alligator|crocod|turtle|tortoise|lizard|gecko|reptil/.test(txt)) {
+      if (/alligator|crocod/.test(txt)) {
+        return [
+          { name: "Mating Bellow / Water Dance", type: "mating", whatItSoundsLike: "Deep, chest-shaking sub-audible rumble and roaring bellow that vibrates the water surface.", whenHeard: "Spring mornings & dusk." },
+          { name: "Defensive Hiss", type: "alarm", whatItSoundsLike: "Loud forced exhale warning humans or rivals to back away.", whenHeard: "Whenever cornered or near a nest." },
+          { name: "Juvenile Grunt / Distress Call", type: "juvenile", whatItSoundsLike: "Laser-like rhythmic 'pew/umph' chirps that summon the mother immediately.", whenHeard: "Hatchling season (late summer–fall)." }
+        ];
+      }
+      if (/rattle|crotalus|sistrurus/.test(txt)) {
+        return [
+          { name: "Tail Rattle (Warning)", type: "alarm", whatItSoundsLike: "Sharp, dry, continuous buzzing rattle (like shaken seeds or sizzling water).", whenHeard: "Defensive warning when startled or approached too closely." },
+          { name: "Defensive Hiss", type: "alarm", whatItSoundsLike: "Low forced air hiss exhaled while coiled.", whenHeard: "Close-range threat." }
+        ];
+      }
+      return [
+        { name: "Defensive Hiss / Tail Vibrate", type: "alarm", whatItSoundsLike: "Most reptiles are silent day-to-day; listen for sharp forced hissing or dry tail-buzzing against dead leaves (some snakes mimic rattlesnakes this way).", whenHeard: "Only when threatened or cornered." }
+      ];
+    }
+    if (/mammal|deer|fox|coyote|wolf|raccoon|squirrel|opossum|rabbit|bear|bat|dolphin|cat|dog|felid|canid/.test(txt)) {
+      return [
+        { name: "Territorial / Long-Distance Call", type: "call", whatItSoundsLike: "Barks, howls, yips, screams, chattering, or snorts carrying across woods and neighborhoods.", whenHeard: "Often dusk, night, or breeding season." },
+        { name: "Alarm / Warning Sound", type: "alarm", whatItSoundsLike: "Sharp warning barks, snorts, foot-thumps, growls, or shrill chattering aimed at predators.", whenHeard: "When spotting threats or protecting young." },
+        { name: "Social / Juvenile Vocalizations", type: "juvenile", whatItSoundsLike: "Soft purrs, chirps, whines, chitters, or trills used between mothers and young.", whenHeard: "Near dens, burrows, or nesting trees." }
+      ];
+    }
+    return [
+      { name: "Silent / Environmental Sounds", type: "other", whatItSoundsLike: "Plants, fungi, corals, mollusks, and most fish do not make vocal calls you can hear in air (though fish/invertebrates may make faint clicks, splashes, or surface pops).", whenHeard: "Generate a full AI Encyclopedia Dossier if you want species-specific acoustic notes." }
+    ];
+  }
+
+  function mountSoundLibrary(containerEl, candidate, { autoLoad = true } = {}) {
+    if (!containerEl || !candidate) return;
+    let activeType = "all";
+    let activeSource = "all";
+    let currentPage = 1;
+    let loadedSounds = [];
+    let reqSeq = 0;
+
+    const queryName = `${candidate.commonName || candidate.scientificName || ""}`.trim();
+    const sciQuery = `${candidate.scientificName || candidate.commonName || ""}`.trim();
+    const xcSearchUrl = `https://xeno-canto.org/explore?query=${encodeURIComponent(sciQuery)}`;
+    const macaulayUrl = `https://search.macaulaylibrary.org/catalog?q=${encodeURIComponent(queryName)}&mediaType=audio`;
+
+    containerEl.innerHTML = `
+      <div class="sound-lib-box">
+        <div class="ref-gallery-tabs" role="tablist" aria-label="Sound types">
+          ${SOUND_TYPE_TABS.map((t) => `<button type="button" class="ref-tab-btn ${t.key === activeType ? "active" : ""}" data-snd-type="${t.key}">${escapeHtml(t.label)}</button>`).join("")}
+        </div>
+        <div class="ref-source-bar" role="tablist" aria-label="Sound recording sources">
+          <span class="ref-source-label">Audio:</span>
+          ${SOUND_SOURCE_TABS.map((s) => `<button type="button" class="ref-source-btn ${s.key === activeSource ? "active" : ""}" data-snd-src="${s.key}">${escapeHtml(s.label)}</button>`).join("")}
+          <a href="${escapeHtml(xcSearchUrl)}" target="_blank" rel="noopener noreferrer" class="sound-ext-link" style="margin-left:auto;white-space:nowrap;">Xeno-canto &nearr;</a>
+          <a href="${escapeHtml(macaulayUrl)}" target="_blank" rel="noopener noreferrer" class="sound-ext-link" style="white-space:nowrap;">Macaulay &nearr;</a>
+        </div>
+        <div class="ref-gallery-status" data-snd-status>Loading real wildlife sound recordings...</div>
+        <div class="sound-lib-list" data-snd-list></div>
+      </div>
+    `;
+
+    const statusEl = containerEl.querySelector("[data-snd-status]");
+    const listEl = containerEl.querySelector("[data-snd-list]");
+
+    const renderList = (hasMore) => {
+      const filtered = activeType === "all"
+        ? loadedSounds
+        : loadedSounds.filter((s) => s.soundType === activeType);
+
+      if (!loadedSounds.length) {
+        statusEl.textContent = "No free embedded audio found yet for this species/source — try Xeno-canto or Macaulay above!";
+        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-muted);padding:0.4rem;">Try switching to <strong>All Sources</strong> or <strong>GBIF / Xeno-canto</strong>, or click <strong>Xeno-canto &nearr;</strong> / <strong>Macaulay &nearr;</strong> above.</div>`;
+        return;
+      }
+
+      if (!filtered.length) {
+        const typeLabel = SOUND_TYPE_TABS.find((t) => t.key === activeType)?.label || activeType;
+        statusEl.textContent = `No recordings tagged "${typeLabel}" in loaded set (${loadedSounds.length} total available in All Sounds).`;
+        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-muted);padding:0.4rem;">Switch back to <strong>All Sounds</strong> or click <strong>+ Load More</strong> below.</div>`;
+      } else {
+        const sources = Array.from(new Set(filtered.map((s) => s.source).filter(Boolean)));
+        statusEl.textContent = `${filtered.length} playable recording${filtered.length === 1 ? "" : "s"}${sources.length ? ` • ${sources.slice(0, 4).join(", ")}` : ""} — press play on any sound`;
+        listEl.innerHTML = filtered.map((s, i) => `
+          <div class="sound-rec-card" data-snd-card="${i}">
+            <div class="sound-rec-head">
+              <div class="sound-rec-badges">
+                <span class="sound-type-pill ${escapeHtml(s.soundType || "other")}">${escapeHtml(soundTypeDisplayLabel(s.soundType))}</span>
+                <span class="sound-rec-src">${escapeHtml(s.source || "Audio")}</span>
+              </div>
+              ${s.pageUrl ? `<a href="${escapeHtml(s.pageUrl)}" target="_blank" rel="noopener noreferrer" class="sound-ext-link">Source &nearr;</a>` : ""}
+            </div>
+            <div class="sound-rec-title">${escapeHtml(s.title || "Wildlife Recording")}</div>
+            ${s.meta ? `<div class="sound-rec-src">${escapeHtml(s.meta)}</div>` : ""}
+            <audio class="sound-rec-audio" controls preload="none" src="${escapeHtml(s.url)}"></audio>
+            <div class="sound-rec-links hidden" data-snd-err="${i}">
+              <span style="font-size:0.68rem;color:#fda4af;">Stream unavailable inline in this browser — open directly:</span>
+              <a href="${escapeHtml(s.pageUrl || s.url)}" target="_blank" rel="noopener noreferrer" class="sound-ext-link">Open Audio &nearr;</a>
+            </div>
+          </div>
+        `).join("") + (hasMore ? `<button type="button" class="btn-secondary btn-sm" data-snd-more style="align-self:flex-start;">+ Load More Recordings</button>` : "");
+
+        // Pause any other audio element when one starts playing
+        listEl.querySelectorAll("audio").forEach((aud, i) => {
+          aud.addEventListener("play", () => {
+            document.querySelectorAll("audio").forEach((other) => {
+              if (other !== aud && !other.paused) {
+                try { other.pause(); } catch {}
+              }
+            });
+          });
+          aud.addEventListener("error", () => {
+            const errRow = listEl.querySelector(`[data-snd-err="${i}"]`);
+            if (errRow) errRow.classList.remove("hidden");
+            aud.classList.add("hidden");
+          });
+        });
+
+        listEl.querySelector("[data-snd-more]")?.addEventListener("click", () => {
+          load(activeSource, currentPage + 1, true);
+        });
+      }
+    };
+
+    const load = async (sourceKey, page, append) => {
+      const seq = ++reqSeq;
+      activeSource = sourceKey;
+      currentPage = page;
+      containerEl.querySelectorAll("[data-snd-src]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.sndSrc === activeSource);
+      });
+      statusEl.textContent = append ? "Loading more recordings..." : `Searching ${SOUND_SOURCE_TABS.find((s) => s.key === activeSource)?.label || "All Sources"} for sounds...`;
+      if (!append) listEl.innerHTML = "";
+
+      const res = await fetchCandidateSoundLibrary(candidate, { sourceFilter: sourceKey, page });
+      if (seq !== reqSeq) return;
+      loadedSounds = append ? dedupeRefSounds([...loadedSounds, ...res.sounds]) : res.sounds;
+      renderList(res.hasMore);
+    };
+
+    containerEl.querySelectorAll("[data-snd-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeType = btn.dataset.sndType;
+        containerEl.querySelectorAll("[data-snd-type]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.sndType === activeType);
+        });
+        renderList(currentPage < 3 && activeSource !== "wikipedia" && loadedSounds.length >= 4);
+      });
+    });
+
+    containerEl.querySelectorAll("[data-snd-src]").forEach((btn) => {
+      btn.addEventListener("click", () => load(btn.dataset.sndSrc, 1, false));
+    });
+
+    if (autoLoad) load(activeSource, 1, false);
+  }
+
   function enrichAiCandidatePhotos(candidates, token) {
     // Hydrate top cards with their full multi-photo variant galleries immediately;
     // remaining cards also load smoothly in parallel so every species shows many photos!
@@ -5698,6 +6234,7 @@
           ${c.reasoning ? `<div class="ai-cand-reason">${escapeHtml(c.reasoning)}</div>` : ""}
 
           <div data-ref-gallery-idx="${idx}"></div>
+          <div data-sound-gallery-idx="${idx}" class="hidden"></div>
 
           <div class="ai-cand-footer">
             <div class="ai-cand-badges">
@@ -5705,6 +6242,7 @@
               <span class="badge badge-sign">${escapeHtml(categoryTag)}</span>
               <span class="badge badge-${escapeHtml(c.status || "native")}">${escapeHtml(c.status || "native")}</span>
               <span class="badge badge-domestic">${escapeHtml(c.origin || "wild")}</span>
+              <button type="button" class="ai-cand-sound-toggle" data-toggle-sound-idx="${idx}" title="Play real recordings of this species">&#9834; Hear Sounds</button>
             </div>
             <button type="button" class="btn-primary btn-sm" data-use-ai-idx="${idx}">Use This ID</button>
           </div>
@@ -5736,6 +6274,34 @@
 
     wrap.querySelectorAll("[data-use-ai-idx]").forEach((btn) => {
       btn.addEventListener("click", () => applyAiCandidate(Number(btn.dataset.useAiIdx)));
+    });
+
+    const isSoundIdMode = Boolean(result?.isSoundId || activeAiMode === "sound");
+    wrap.querySelectorAll("[data-toggle-sound-idx]").forEach((btn) => {
+      const idx = Number(btn.dataset.toggleSoundIdx);
+      const cand = aiContext.lastCandidates[idx];
+      const box = wrap.querySelector(`[data-sound-gallery-idx="${idx}"]`);
+      if (!box || !cand) return;
+      let mounted = false;
+      const openBox = () => {
+        box.classList.remove("hidden");
+        btn.classList.add("active");
+        btn.innerHTML = "&#9834; Hide Sounds";
+        if (!mounted) {
+          mounted = true;
+          mountSoundLibrary(box, cand, { autoLoad: true });
+        }
+      };
+      btn.addEventListener("click", () => {
+        if (box.classList.contains("hidden")) openBox();
+        else {
+          box.classList.add("hidden");
+          btn.classList.remove("active");
+          btn.innerHTML = "&#9834; Hear Sounds";
+        }
+      });
+      // Automatically open real sound examples for top 2 matches during Sound / Call ID!
+      if (isSoundIdMode && idx < 2) openBox();
     });
 
     // Surface instant Safety, First Aid & Home Remedies banner right inside Smart AI ID for the top match!
@@ -8252,6 +8818,33 @@
       </div>
     `);
 
+    // Multi-source Wildlife Sounds Library & "What to Listen For" Repertoire Guide
+    const soundGuide = (aiDossier?.soundRepertoire?.length)
+      ? aiDossier.soundRepertoire
+      : buildOfflineSoundGuide(species);
+    parts.push(`
+      <div class="encyc-section-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+          <h3 style="margin:0;">&#9834; Sounds &amp; Calls Library (What to Listen For)</h3>
+          <span class="ref-source-badge">iNat • GBIF / Xeno-canto • Wiki • Commons</span>
+        </div>
+        ${!aiDossier?.soundRepertoire?.length ? `<div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:0.45rem;">Showing group sound guide below — click <strong>Generate Complete Dossier (AI)</strong> for every exact call this species makes.</div>` : ""}
+        <div class="sound-guide-grid">
+          ${soundGuide.map((sg) => `
+            <div class="sound-guide-card">
+              <div class="sound-guide-name">
+                <span>${escapeHtml(sg.name)}</span>
+                <span class="sound-type-pill ${escapeHtml(String(sg.type || "other").toLowerCase())}">${escapeHtml(soundTypeDisplayLabel(String(sg.type || "other").toLowerCase()))}</span>
+              </div>
+              <div class="sound-guide-desc">${escapeHtml(sg.whatItSoundsLike || "")}</div>
+              ${sg.whenHeard ? `<div class="sound-guide-when">When heard: ${escapeHtml(sg.whenHeard)}</div>` : ""}
+            </div>
+          `).join("")}
+        </div>
+        <div id="encycSoundLibrary"></div>
+      </div>
+    `);
+
     // Embedded Interactive Range Map & Seasonal Migration Path
     parts.push(`
       <div class="encyc-section-card">
@@ -8583,6 +9176,16 @@
         matchedFilter: "",
         hintText: species.commonName || ""
       });
+    }
+
+    // Hydrate multi-source Wildlife Sounds Library (iNaturalist, GBIF/Xeno-canto, Wikipedia, Wikimedia)
+    const encycSoundEl = $("encycSoundLibrary");
+    if (encycSoundEl) {
+      mountSoundLibrary(encycSoundEl, {
+        commonName: species.commonName,
+        scientificName: species.scientificName || inatData?.taxonomy?.scientificName || "",
+        inatId: inatData?.id || null
+      }, { autoLoad: true });
     }
   }
 
@@ -9405,6 +10008,24 @@
         hintText: commonName,
         conditionHint: cond
       });
+    });
+    $("toggleManualSoundBtn")?.addEventListener("click", () => {
+      const wrap = $("manualSoundGalleryWrap");
+      if (!wrap) return;
+      const opening = wrap.classList.contains("hidden");
+      if (!opening) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      const commonName = $("inputCommonName").value.trim();
+      const scientificName = $("inputScientificName").value.trim();
+      if (!commonName && !scientificName) {
+        showToast("Enter a Species First", "Type a common or scientific name (e.g. Barred Owl) to listen to real sound examples.", "warn");
+        $("inputCommonName").focus();
+        return;
+      }
+      wrap.classList.remove("hidden");
+      mountSoundLibrary(wrap, { commonName, scientificName }, { autoLoad: true });
     });
     $("toggleAiSettingsBtn").addEventListener("click", () => {
       const panel = $("aiSettingsPanel");
