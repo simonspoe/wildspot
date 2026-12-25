@@ -5544,68 +5544,121 @@
     return out;
   }
 
-  async function fetchInatSounds(taxonId, page = 1) {
+  const NON_ANIMAL_AUDIO_RE = /\b(pronunciations?|spoken(?:[_\s-]+wikipedia|[_\s-]+article)?|lingua[_\s-]*libre|audiobook|podcast|lecture|interview|symphony|sonata|concerto|orchestra|piano|guitar|violin|flute|trumpet|saxophone|drum[_\s-]?beat|remix|karaoke|soundtrack|anthem|choir|chorale|opera|speech|sermon|reading|chapter|episode|narrat(?:or|ed|ion)|ipa[_\s-]|phonetic|vowel|consonant|syllable|accent)\b|(?:^|\/)(?:ll-q\d+|en-(?:us|uk|au|ca|gb|nz|ie)|(?:de|fr|es|it|nl|pl|ru|pt|sv|no|da|fi|ja|zh|ko|ar|he|hi|cs|hu|ro|tr|el|uk)-[a-z]{2,})/i;
+
+  function getExpectedBinomial(sciName) {
+    const parts = String(sciName || "").trim().toLowerCase().replace(/[^a-z\s-]/g, " ").split(/\s+/).filter(Boolean);
+    return parts.length >= 2 ? `${parts[0]} ${parts[1]}` : "";
+  }
+
+  function isNonAnimalAudio(title, descOrCap = "", categories = "") {
+    const cleanTitle = String(title || "").replace(/^File:/i, "").trim();
+    const blob = `${cleanTitle} ${descOrCap || ""} ${categories || ""}`;
+    if (NON_ANIMAL_AUDIO_RE.test(cleanTitle)) return true;
+    if (/\b(spoken articles?|spoken wikipedia|pronunciation files?|english pronunciation|audio pronunciations?|music by|classical music|folk music|songs about|human speech)\b/i.test(blob)) return true;
+    if (/^(?:en|fr|de|es|it|nl|pt|ru|pl|sv|ja|zh)[_\s-]+.+\.(?:ogg|oga|mp3|wav)$/i.test(cleanTitle)) {
+      // Allow only if explicitly marked as a field recording / call / song of the species
+      if (!/\b(call|song|bird|frog|owl|toad|cricket|cicada|mammal|recording|xeno.?canto|macaulay|vocal)\b/i.test(blob)) return true;
+    }
+    return false;
+  }
+
+  function matchesSpeciesStrictly(candidateText, sciName, commonName) {
+    const norm = String(candidateText || "")
+      .replace(/^File:/i, "")
+      .replace(/[_.-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+    if (!norm) return false;
+
+    const binomial = getExpectedBinomial(sciName);
+    if (binomial) {
+      const reSci = new RegExp(`\\b${binomial.replace(/\s+/g, "\\s+")}\\b`, "i");
+      if (reSci.test(norm)) return true;
+    }
+
+    const commonClean = stripStageWordsFromQuery(String(commonName || "").replace(/\([^)]*\)/g, ""))
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    // Require a multi-word common name to avoid ambiguous single words (e.g. "cardinal", "bass", "robin", "mullet")
+    if (commonClean && commonClean.split(/\s+/).length >= 2) {
+      const escaped = commonClean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+      if (new RegExp(`\\b${escaped}\\b`, "i").test(norm)) return true;
+    }
+    return false;
+  }
+
+  function matchesRecordBinomial(recSciName, expectedSci) {
+    const expBin = getExpectedBinomial(expectedSci);
+    if (!expBin) return true; // no expected binomial to verify against
+    const recBin = getExpectedBinomial(recSciName);
+    return Boolean(recBin && recBin === expBin);
+  }
+
+  async function fetchInatSounds(taxonId, expectedSci = "", page = 1) {
     if (!taxonId) return [];
-    const fetchGrade = async (grade) => {
-      const url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxonId)}&sounds=true&quality_grade=${encodeURIComponent(grade)}&order_by=votes&per_page=12&page=${page}`;
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return [];
-        const json = await res.json();
-        const rows = [];
-        (json.results || []).forEach((obs) => {
-          const sounds = Array.isArray(obs.sounds) ? obs.sounds : [];
-          const desc = String(obs.description || "").replace(/\s+/g, " ").trim();
-          const place = obs.place_guess ? String(obs.place_guess).trim() : "";
-          const date = obs.observed_on || "";
-          const noteHint = [desc, obs.species_guess].filter(Boolean).join(" ");
-          sounds.forEach((snd) => {
-            const rawUrl = String(snd?.file_url || "").trim();
-            if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
-            const cleanUrl = rawUrl.replace(/^http:\/\//i, "https://");
-            const soundType = classifyWildlifeSound(noteHint);
-            const titleBits = [];
-            if (desc) titleBits.push(desc.slice(0, 75));
-            else titleBits.push(obs.species_guess || "Wildlife Recording");
-            if (place) titleBits.push(place);
-            rows.push({
-              url: cleanUrl,
-              pageUrl: obs.uri || (obs.id ? `https://www.inaturalist.org/observations/${obs.id}` : ""),
-              title: titleBits.join(" — "),
-              meta: [grade === "needs_id" ? "Needs ID" : "Research Grade", date, obs.user?.login ? `by ${obs.user.login}` : ""].filter(Boolean).join(" • "),
-              soundType,
-              source: "iNaturalist",
-              sourceKey: "inat",
-              dedupeKey: snd.id ? `inat-snd-${snd.id}` : cleanUrl.split("?")[0].toLowerCase()
-            });
+    const expBin = getExpectedBinomial(expectedSci);
+    // Strict Research-Grade ONLY so every clip is community-verified as this exact species!
+    const url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxonId)}&sounds=true&quality_grade=research&order_by=votes&per_page=18&page=${page}`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const rows = [];
+      (json.results || []).forEach((obs) => {
+        // Reject higher-taxon observations (genus/family) or mismatched species
+        const obsRank = String(obs.taxon?.rank || "").toLowerCase();
+        if (obsRank && !["species", "subspecies", "variety", "form", "hybrid"].includes(obsRank)) return;
+        if (expBin && !matchesRecordBinomial(obs.taxon?.name || "", expBin)) return;
+
+        const sounds = Array.isArray(obs.sounds) ? obs.sounds : [];
+        const desc = String(obs.description || "").replace(/\s+/g, " ").trim();
+        const place = obs.place_guess ? String(obs.place_guess).trim() : "";
+        const date = obs.observed_on || "";
+        const obsSpecies = obs.taxon?.preferred_common_name || obs.taxon?.name || obs.species_guess || "Wildlife Recording";
+        const noteHint = [desc, obsSpecies].filter(Boolean).join(" ");
+        sounds.forEach((snd) => {
+          const rawUrl = String(snd?.file_url || "").trim();
+          if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+          const cleanUrl = rawUrl.replace(/^http:\/\//i, "https://");
+          const soundType = classifyWildlifeSound(noteHint);
+          const titleBits = [];
+          if (desc) titleBits.push(`${obsSpecies}: ${desc.slice(0, 65)}`);
+          else titleBits.push(obsSpecies);
+          if (place) titleBits.push(place);
+          rows.push({
+            url: cleanUrl,
+            pageUrl: obs.uri || (obs.id ? `https://www.inaturalist.org/observations/${obs.id}` : ""),
+            title: titleBits.join(" — "),
+            meta: ["Verified Research Grade", date, obs.user?.login ? `by ${obs.user.login}` : ""].filter(Boolean).join(" • "),
+            soundType,
+            source: "iNaturalist",
+            sourceKey: "inat",
+            verified: true,
+            dedupeKey: snd.id ? `inat-snd-${snd.id}` : cleanUrl.split("?")[0].toLowerCase()
           });
         });
-        return rows;
-      } catch {
-        return [];
-      }
-    };
-
-    let list = await fetchGrade("research");
-    if (list.length < 4) {
-      const more = await fetchGrade("needs_id");
-      list = [...list, ...more];
+      });
+      return rows;
+    } catch {
+      return [];
     }
-    return list;
   }
 
   async function fetchGbifSounds(sciName, commonName, page = 1) {
-    const target = String(sciName || commonName || "").trim();
-    if (!target || target.length < 2) return [];
-    const limit = 16;
+    const expBin = getExpectedBinomial(sciName);
+    // Require a scientific binomial for strict GBIF sound matching (never loose q= text search!)
+    if (!expBin) return [];
+    const limit = 20;
     const offset = Math.max(0, (page - 1) * limit);
     const params = new URLSearchParams({
       mediaType: "Sound",
+      scientificName: sciName.trim(),
       limit: String(limit),
       offset: String(offset)
     });
-    if (sciName && sciName.trim().includes(" ")) params.set("scientificName", sciName.trim());
-    else params.set("q", target);
 
     try {
       const res = await fetch(`https://api.gbif.org/v1/occurrence/search?${params.toString()}`);
@@ -5614,6 +5667,12 @@
       const results = Array.isArray(json?.results) ? json.results : [];
       const out = [];
       results.forEach((rec) => {
+        // Strictly reject genus/family records or non-matching species
+        const rank = String(rec?.taxonRank || "").toUpperCase();
+        if (rank && !["SPECIES", "SUBSPECIES", "VARIETY", "FORM"].includes(rank)) return;
+        const recSci = rec?.species || rec?.scientificName || "";
+        if (!matchesRecordBinomial(recSci, expBin)) return;
+
         const media = Array.isArray(rec?.media) ? rec.media : [];
         const place = [rec.stateProvince, rec.countryCode].filter(Boolean).join(", ");
         const remarks = String(rec.occurrenceRemarks || rec.eventRemarks || rec.dynamicProperties || "").trim();
@@ -5623,20 +5682,23 @@
           if (!m || (m.type && !/sound|audio/i.test(m.type))) return;
           const rawUrl = String(m.identifier || "").trim();
           if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
-          if (/idigbio\.org/i.test(rawUrl)) return;
+          if (/idigbio\.org|\.(pdf|html?|jpe?g|png|webp|gif|svg)(\?|$)/i.test(rawUrl)) return;
           const cleanUrl = rawUrl.replace(/^http:\/\//i, "https://");
           const xcMatch = cleanUrl.match(/xeno-canto\.org\/(\d+)/i);
           const desc = [m.title, m.description, remarks].filter(Boolean).join(" ").trim();
+          if (isNonAnimalAudio(m.title || "", desc)) return;
+
           const soundType = classifyWildlifeSound(desc);
           const srcName = isXeno || xcMatch ? "Xeno-canto · GBIF" : "GBIF";
           out.push({
             url: cleanUrl,
             pageUrl: String(m.references || (xcMatch ? `https://www.xeno-canto.org/${xcMatch[1]}` : (rec.key ? `https://www.gbif.org/occurrence/${rec.key}` : ""))),
-            title: cleanAudioTitle(m.title || remarks || `${commonName || sciName}${place ? ` — ${place}` : ""}`),
-            meta: [place, m.creator || rec.recordedBy || "", rec.year || ""].filter(Boolean).join(" • "),
+            title: cleanAudioTitle(m.title || remarks || `${commonName || expBin}${place ? ` — ${place}` : ""}`),
+            meta: ["Verified Species Match", place, m.creator || rec.recordedBy || "", rec.year || ""].filter(Boolean).join(" • "),
             soundType,
             source: srcName,
             sourceKey: "gbif",
+            verified: true,
             dedupeKey: xcMatch ? `xc-${xcMatch[1]}` : cleanUrl.split("?")[0].toLowerCase()
           });
         });
@@ -5657,7 +5719,9 @@
       const parts = sciName.trim().split(/\s+/);
       if (parts.length >= 3) candidates.push(`${parts[0]} ${parts[1]}`);
     }
-    if (commonName) candidates.push(commonName.trim());
+    if (commonName && commonName.trim().split(/\s+/).length >= 2) {
+      candidates.push(commonName.trim());
+    }
 
     const seenT = new Set();
     const titles = [];
@@ -5680,10 +5744,11 @@
           if (!it || it.type !== "audio") return;
           const fileTitle = String(it.title || "");
           const cap = String(it.caption?.text || "").replace(/\s+/g, " ").trim();
+          // Strictly drop spoken Wikipedia articles, pronunciations & non-animal audio!
+          if (isNonAnimalAudio(fileTitle, cap)) return;
           const srcs = Array.isArray(it.original) ? it.original : (it.original ? [it.original] : []);
           let audioUrl = srcs[0]?.source || (it.srcset?.[0]?.src) || "";
           if (!audioUrl && fileTitle) {
-            // Fallback to Wikimedia redirect URL for File:...
             audioUrl = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(fileTitle.replace(/^File:/i, ""))}`;
           }
           if (audioUrl.startsWith("//")) audioUrl = `https:${audioUrl}`;
@@ -5693,10 +5758,11 @@
             url: audioUrl,
             pageUrl: fileTitle ? `https://commons.wikimedia.org/wiki/${encodeURIComponent(fileTitle.replace(/\s+/g, "_"))}` : "",
             title: cleanAudioTitle(fileTitle, cap || "Wikipedia Audio"),
-            meta: cap ? cap.slice(0, 120) : "From species Wikipedia page",
+            meta: ["Verified Page Audio", cap ? cap.slice(0, 100) : "From species Wikipedia article"].join(" • "),
             soundType,
             source: "Wikipedia",
             sourceKey: "wikipedia",
+            verified: true,
             dedupeKey: `wmaud-${fileTitle.replace(/^File:/i, "").replace(/\s+/g, "_").toLowerCase()}`
           });
         });
@@ -5708,12 +5774,16 @@
     return [];
   }
 
-  async function fetchWikimediaSounds(query, page = 1) {
-    const clean = String(query || "").trim();
-    if (!clean || clean.length < 2) return [];
-    const offset = Math.max(0, (page - 1) * 10);
-    const search = `${clean} filetype:audio`;
-    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsroffset=${offset}&gsrsearch=${encodeURIComponent(search)}&prop=imageinfo&iiprop=url|mime|size|extmetadata&format=json&origin=*`;
+  async function fetchWikimediaSounds(query, sciName = "", commonName = "", page = 1) {
+    const expBin = getExpectedBinomial(sciName);
+    const commonClean = stripStageWordsFromQuery(String(commonName || "").replace(/\([^)]*\)/g, ""));
+    // Never search Wikimedia Commons with a single ambiguous word (e.g. "Robin", "Bass", "Cardinal")
+    const effectiveQuery = expBin || (commonClean.split(/\s+/).length >= 2 ? commonClean : String(query || "").trim());
+    if (!effectiveQuery || (!expBin && effectiveQuery.split(/\s+/).length < 2)) return [];
+
+    const offset = Math.max(0, (page - 1) * 12);
+    const search = `"${effectiveQuery}" filetype:audio`;
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=14&gsroffset=${offset}&gsrsearch=${encodeURIComponent(search)}&prop=imageinfo&iiprop=url|mime|size|extmetadata&format=json&origin=*`;
     try {
       const res = await fetch(url);
       if (!res.ok) return [];
@@ -5724,17 +5794,23 @@
           const ii = pg?.imageinfo?.[0];
           if (!ii || !/^audio\/|application\/ogg/i.test(ii.mime || "")) return null;
           const title = String(pg.title || "");
-          if (/pronunciation|en-us-|en-uk-|de-|fr-|es-|nl-|wikipedia_spoken/i.test(title)) return null;
           const descRaw = String(ii.extmetadata?.ImageDescription?.value || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          const cats = String(ii.extmetadata?.Categories?.value || "").replace(/\|/g, " ");
+          // Strict rejection of spoken-word, pronunciations, lectures, and music
+          if (isNonAnimalAudio(title, descRaw, cats)) return null;
+          // Strict species match verification inside filename or description!
+          if (!matchesSpeciesStrictly(`${title} ${descRaw}`, sciName, commonName)) return null;
+
           const soundType = classifyWildlifeSound(`${title} ${descRaw}`);
           return {
             url: ii.url,
             pageUrl: ii.descriptionurl || (title ? `https://commons.wikimedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, "_"))}` : ""),
             title: cleanAudioTitle(title, "Wikimedia Recording"),
-            meta: descRaw ? descRaw.slice(0, 120) : "Wikimedia Commons Audio",
+            meta: ["Verified Species Match", descRaw ? descRaw.slice(0, 100) : "Wikimedia Commons Audio"].join(" • "),
             soundType,
             source: "Wikimedia",
             sourceKey: "wikimedia",
+            verified: true,
             dedupeKey: `wmaud-${title.replace(/^File:/i, "").replace(/\s+/g, "_").toLowerCase()}`
           };
         })
@@ -5746,33 +5822,32 @@
 
   async function fetchCandidateSoundLibrary(candidate, { sourceFilter = "all", page = 1 } = {}) {
     const srcKey = sourceFilter || "all";
-    const key = `${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${srcKey}|${page}`;
+    const key = `v2|${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${srcKey}|${page}`;
     if (refSoundCache.has(key)) return refSoundCache.get(key);
 
     const taxMeta = await resolveInatTaxonPhotos(candidate);
     const baseName = stripStageWordsFromQuery(String(candidate.commonName || "").replace(/\([^)]*\)/g, "")) || taxMeta.sciName || candidate.scientificName;
-    const sciName = taxMeta.sciName || candidate.scientificName || "";
-    const wmQuery = sciName || baseName;
+    const sciName = candidate.scientificName || taxMeta.sciName || "";
+    const expBin = getExpectedBinomial(sciName) || getExpectedBinomial(taxMeta.sciName);
+    // Only trust iNat taxonId if its scientific binomial matches the requested species (never pull a whole family!)
+    const safeInatId = (taxMeta.inatId && (!expBin || matchesRecordBinomial(taxMeta.sciName, expBin))) ? taxMeta.inatId : null;
+    const wmQuery = expBin || baseName;
 
     let sounds = [];
     if (srcKey === "inat") {
-      sounds = await fetchInatSounds(taxMeta.inatId, page);
+      sounds = await fetchInatSounds(safeInatId, expBin, page);
     } else if (srcKey === "gbif") {
-      sounds = await fetchGbifSounds(sciName, baseName, page);
+      sounds = await fetchGbifSounds(expBin || sciName, baseName, page);
     } else if (srcKey === "wikipedia") {
-      sounds = page === 1 ? await fetchWikipediaArticleSounds(taxMeta.wikiUrl, sciName, baseName) : [];
+      sounds = page === 1 ? await fetchWikipediaArticleSounds(taxMeta.wikiUrl, expBin || sciName, baseName) : [];
     } else if (srcKey === "wikimedia") {
-      sounds = await fetchWikimediaSounds(wmQuery, page);
-      if (sounds.length < 3 && baseName && baseName.toLowerCase() !== wmQuery.toLowerCase()) {
-        const more = await fetchWikimediaSounds(baseName, page);
-        sounds = [...sounds, ...more];
-      }
+      sounds = await fetchWikimediaSounds(wmQuery, expBin || sciName, baseName, page);
     } else {
       const [inatRes, gbifRes, wikiRes, wmRes] = await Promise.all([
-        fetchInatSounds(taxMeta.inatId, page),
-        fetchGbifSounds(sciName, baseName, page),
-        page === 1 ? fetchWikipediaArticleSounds(taxMeta.wikiUrl, sciName, baseName) : Promise.resolve([]),
-        fetchWikimediaSounds(wmQuery, page)
+        fetchInatSounds(safeInatId, expBin, page),
+        fetchGbifSounds(expBin || sciName, baseName, page),
+        page === 1 ? fetchWikipediaArticleSounds(taxMeta.wikiUrl, expBin || sciName, baseName) : Promise.resolve([]),
+        fetchWikimediaSounds(wmQuery, expBin || sciName, baseName, page)
       ]);
       // Interleave sources so users hear variety immediately
       sounds = [
@@ -5785,8 +5860,8 @@
         ...gbifRes.slice(6),
         ...wmRes.slice(6)
       ];
-      if (sounds.length < 3 && baseName && baseName.toLowerCase() !== wmQuery.toLowerCase()) {
-        const wmExtra = await fetchWikimediaSounds(baseName, page);
+      if (sounds.length < 3 && baseName && baseName.split(/\s+/).length >= 2 && baseName.toLowerCase() !== wmQuery.toLowerCase()) {
+        const wmExtra = await fetchWikimediaSounds(baseName, expBin || sciName, baseName, page);
         sounds = [...sounds, ...wmExtra];
       }
     }
@@ -5932,23 +6007,24 @@
         : loadedSounds.filter((s) => s.soundType === activeType);
 
       if (!loadedSounds.length) {
-        statusEl.textContent = "No free embedded audio found yet for this species/source — try Xeno-canto or Macaulay above!";
-        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-muted);padding:0.4rem;">Try switching to <strong>All Sources</strong> or <strong>GBIF / Xeno-canto</strong>, or click <strong>Xeno-canto &nearr;</strong> / <strong>Macaulay &nearr;</strong> above.</div>`;
+        statusEl.textContent = "No verified real recordings found for this exact species yet (unverified or non-animal audio is filtered out).";
+        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-muted);padding:0.4rem;">Try switching to <strong>All Sources</strong> or <strong>GBIF / Xeno-canto</strong>, or click <strong>Xeno-canto &nearr;</strong> / <strong>Macaulay &nearr;</strong> above. Silent species (e.g. butterflies, plants, fungi) may not have field recordings.</div>`;
         return;
       }
 
       if (!filtered.length) {
         const typeLabel = SOUND_TYPE_TABS.find((t) => t.key === activeType)?.label || activeType;
-        statusEl.textContent = `No recordings tagged "${typeLabel}" in loaded set (${loadedSounds.length} total available in All Sounds).`;
+        statusEl.textContent = `No recordings tagged "${typeLabel}" in loaded set (${loadedSounds.length} verified available in All Sounds).`;
         listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--text-muted);padding:0.4rem;">Switch back to <strong>All Sounds</strong> or click <strong>+ Load More</strong> below.</div>`;
       } else {
         const sources = Array.from(new Set(filtered.map((s) => s.source).filter(Boolean)));
-        statusEl.textContent = `${filtered.length} playable recording${filtered.length === 1 ? "" : "s"}${sources.length ? ` • ${sources.slice(0, 4).join(", ")}` : ""} — press play on any sound`;
+        statusEl.textContent = `${filtered.length} verified recording${filtered.length === 1 ? "" : "s"}${sources.length ? ` • ${sources.slice(0, 4).join(", ")}` : ""} — exact species match`;
         listEl.innerHTML = filtered.map((s, i) => `
           <div class="sound-rec-card" data-snd-card="${i}">
             <div class="sound-rec-head">
               <div class="sound-rec-badges">
                 <span class="sound-type-pill ${escapeHtml(s.soundType || "other")}">${escapeHtml(soundTypeDisplayLabel(s.soundType))}</span>
+                ${s.verified ? `<span class="ref-source-badge">&#10003; Verified</span>` : ""}
                 <span class="sound-rec-src">${escapeHtml(s.source || "Audio")}</span>
               </div>
               ${s.pageUrl ? `<a href="${escapeHtml(s.pageUrl)}" target="_blank" rel="noopener noreferrer" class="sound-ext-link">Source &nearr;</a>` : ""}
