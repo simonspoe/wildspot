@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v84",
+      version: "v84",
+      date: "Dec 24, 2026",
+      title: "Fixed Regional Place Matching (Florida, US vs. Florida, PR!)",
+      highlights: [
+        "Fixed a sneaky iNaturalist autocomplete bug where searching 'Florida' picked the tiny municipality 'Florida, PR' (3 snakes!) instead of the real state 'Florida, US' (65 verifiable snake species — 49 native + established exotics!).",
+        "Added exact canonical place IDs for major US states/territories & the United States, strictly prioritizes ', US' & largest bbox_area on ties, and cleared old cached totals automatically!"
+      ]
+    },
+    {
       id: "v83",
       version: "v83",
       date: "Dec 24, 2026",
