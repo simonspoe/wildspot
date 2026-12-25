@@ -11,6 +11,7 @@
   const CLOUD = window.WILDSPOT_CLOUD;
   const FRIENDS = window.WILDSPOT_FRIENDS;
   const SOUNDSCAPE = window.WILDSPOT_SOUNDSCAPE;
+  const RECORDS = window.WILDSPOT_RECORDS || null;
   const {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -2145,6 +2146,49 @@
       }
     }
 
+    // Also notify on newly earned Real-Life Recordholder Species Badges
+    if (RECORDS?.computeUserRecordBadges) {
+      try {
+        const REC_NOTIF_KEY = "wildspot_notified_record_badges_v1";
+        const rawPrevRec = localStorage.getItem(REC_NOTIF_KEY);
+        const { earned: recEarned } = RECORDS.computeUserRecordBadges(state.sightings);
+        if (rawPrevRec === null) {
+          localStorage.setItem(REC_NOTIF_KEY, JSON.stringify(recEarned.map((x) => x.id)));
+        } else {
+          const prevRecSet = new Set(JSON.parse(rawPrevRec || "[]"));
+          const freshRec = recEarned.filter((x) => !prevRecSet.has(x.id));
+          if (freshRec.length) {
+            freshRec.forEach((x) => {
+              prevRecSet.add(x.id);
+              const payload = {
+                rankKey: "recordholder",
+                rankLabel: `Recordholder • ${x.icon} ${RECORDS.SCOPE_META?.[x.scope]?.label || "Record"}`,
+                medalTier: "gold",
+                medalLabel: "Recordholder",
+                medalIcon: x.icon || "🏅",
+                name: x.title,
+                detail: `${x.foundName} (${x.stat})`
+              };
+              deliverAlertNotification({
+                title: `${x.icon || "🏅"} Recordholder Badge: ${x.title}!`,
+                body: `${x.foundName} — ${x.stat}`,
+                toastKind: "success",
+                category: "badge",
+                tag: `ws-rec-${x.id}`,
+                duration: 7500
+              });
+              if (FRIENDS && CLOUD?.getCurrentUser()) {
+                FRIENDS.notifyFriendsOfBadge(payload);
+              }
+            });
+            localStorage.setItem(REC_NOTIF_KEY, JSON.stringify(Array.from(prevRecSet)));
+          }
+        }
+      } catch {
+        // non-fatal recordholder badge check
+      }
+    }
+
     if (isNew && countsAsWildLiving(record) && FRIENDS && CLOUD?.getCurrentUser()) {
       // Wait briefly for rarity scoring so the friend notification includes accurate tier & +pts!
       refreshRarityForSighting(record.id, false).then(() => {
@@ -3730,6 +3774,8 @@
           </div>
           ${chPreviews}
         `;
+        renderRegionalTrophiesSection();
+        renderRecordTrophiesSection();
         return;
       }
 
@@ -3771,6 +3817,7 @@
       `;
       if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
       renderRegionalTrophiesSection();
+      renderRecordTrophiesSection();
       return;
     }
 
@@ -3807,6 +3854,204 @@
 
     if (hydrateTargets.length) hydrateBadgeTaxonPhotos(hydrateTargets, token);
     renderRegionalTrophiesSection();
+    renderRecordTrophiesSection();
+  }
+
+  let recordTrophyCat = "all";
+  let recordTrophyControlsBound = false;
+  function renderRecordTrophiesSection() {
+    const grid = $("recordTrophyGrid");
+    const pill = $("recordTrophyCountPill");
+    const tabsEl = $("recordTrophyCatTabs");
+    if (!grid || !RECORDS?.computeUserRecordBadges) return;
+
+    if (!recordTrophyControlsBound) {
+      recordTrophyControlsBound = true;
+      $("recordTrophySearchInput")?.addEventListener("input", () => renderRecordTrophiesSection());
+      $("recordTrophyEarnedOnly")?.addEventListener("change", () => renderRecordTrophiesSection());
+    }
+
+    if (tabsEl && !tabsEl.dataset.built) {
+      tabsEl.dataset.built = "1";
+      tabsEl.innerHTML = (RECORDS.RECORD_CATEGORIES || []).map((c) =>
+        `<button type="button" class="rank-tab${c.key === recordTrophyCat ? " active" : ""}" data-rec-cat="${escapeHtml(c.key)}">${escapeHtml(c.label)}</button>`
+      ).join("");
+      tabsEl.querySelectorAll("[data-rec-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          recordTrophyCat = btn.dataset.recCat || "all";
+          tabsEl.querySelectorAll("[data-rec-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderRecordTrophiesSection();
+        });
+      });
+    }
+
+    const { earned, locked, total } = RECORDS.computeUserRecordBadges(state.sightings);
+    if (pill) pill.textContent = `${earned.length} / ${total} earned`;
+
+    const query = String($("recordTrophySearchInput")?.value || "").trim().toLowerCase();
+    const earnedOnly = Boolean($("recordTrophyEarnedOnly")?.checked);
+    const pool = earnedOnly ? earned : [...earned, ...locked];
+    const filtered = pool.filter((r) => {
+      if (recordTrophyCat !== "all" && r.category !== recordTrophyCat) return false;
+      if (query) {
+        const hay = `${r.title} ${r.speciesName} ${r.scientificName} ${r.stat} ${r.fact}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">${earnedOnly ? "No recordholder badges earned in this filter yet — keep exploring!" : "No records match that search."}</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.slice(0, 120).map((r, idx) => {
+      const scMeta = RECORDS.SCOPE_META?.[r.scope] || { label: "Record", cls: "scope-world" };
+      const media = r.unlocked && r.sightingPhoto
+        ? `<img class="record-trophy-thumb" src="${escapeHtml(r.sightingPhoto)}" alt="${escapeHtml(r.foundName || r.speciesName)}" />`
+        : `<div class="record-trophy-icon">${r.icon || "🏅"}</div>`;
+      const onWish = !r.unlocked && wishList.some((w) => !w.found && String(w.commonName || "").toLowerCase() === r.speciesName.toLowerCase());
+      return `
+        <div class="record-trophy-card ${r.unlocked ? "is-unlocked" : "is-locked"}" data-rec-idx="${idx}" title="${escapeHtml(r.fact)}">
+          ${media}
+          <span class="record-scope-pill ${scMeta.cls}">${escapeHtml(scMeta.label)}</span>
+          <div class="trophy-name" style="font-size:0.8rem;">${escapeHtml(r.title)}</div>
+          <div style="font-size:0.74rem;font-weight:700;color:${r.unlocked ? "#fef08a" : "#e4e4e7"};">${escapeHtml(r.unlocked ? r.foundName : r.speciesName)}</div>
+          <div class="record-stat-pill">${escapeHtml(r.stat)}</div>
+          <div class="trophy-origin" style="font-size:0.64rem;line-height:1.3;">${escapeHtml(r.fact)}</div>
+          ${!r.unlocked ? `<button type="button" class="record-wish-btn" data-rec-wish="${idx}"${onWish ? " disabled style=\"opacity:0.6;\"" : ""}>${onWish ? "✓ On Wish List" : "+ Add to Wish List"}</button>` : `<div style="font-size:0.62rem;color:#6ee7b7;font-family:var(--font-mono);">✓ Discovered${r.foundDate ? ` • ${escapeHtml(formatDisplayDate(r.foundDate))}` : ""}</div>`}
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll("[data-rec-wish]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const r = filtered[Number(btn.dataset.recWish)];
+        if (!r) return;
+        const exists = wishList.some((w) => String(w.commonName || "").toLowerCase() === r.speciesName.toLowerCase());
+        if (!exists) {
+          wishList.unshift({ commonName: r.speciesName, season: `${r.title} (${r.stat})`, found: false, createdAt: new Date().toISOString() });
+          saveWishList();
+          showToast("🎯 Added to Wish List", `"${r.speciesName}" (${r.title}) saved to your Wish List!`, "success");
+          renderRecordTrophiesSection();
+        }
+      });
+    });
+
+    grid.querySelectorAll("[data-rec-idx]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const r = filtered[Number(card.dataset.recIdx)];
+        if (!r) return;
+        closeModal("trophyModal");
+        openEncyclopediaForSpeciesObject({
+          commonName: r.unlocked ? (r.foundName || r.speciesName) : r.speciesName,
+          scientificName: r.unlocked ? (r.foundSci || r.scientificName) : r.scientificName,
+          photo: r.unlocked ? (r.sightingPhoto || "") : ""
+        });
+      });
+    });
+  }
+
+  let commRecordsCat = "all";
+  let commRecordsControlsBound = false;
+  let lastCommunityRecordsRows = [];
+  function renderCommunityRecordsSection(allRows) {
+    const sec = $("communityRecordsSection");
+    const grid = $("communityRecordsGrid");
+    const pill = $("commRecordsCountPill");
+    const sub = $("commRecordsSubText");
+    const leadersEl = $("communityRecordLeaders");
+    if (!sec || !grid || !RECORDS?.computeCommunityRecords) return;
+
+    lastCommunityRecordsRows = Array.isArray(allRows) ? allRows : [];
+    if (!commRecordsControlsBound) {
+      commRecordsControlsBound = true;
+      $("commRecordsSearchInput")?.addEventListener("input", () => renderCommunityRecordsSection(lastCommunityRecordsRows));
+      $("commRecordsCatTabs")?.querySelectorAll("[data-comm-rec-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          commRecordsCat = btn.dataset.commRecCat || "all";
+          $("commRecordsCatTabs").querySelectorAll("[data-comm-rec-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderCommunityRecordsSection(lastCommunityRecordsRows);
+        });
+      });
+    }
+
+    const { slots, matchedCount, totalRows, leaders } = RECORDS.computeCommunityRecords(lastCommunityRecordsRows);
+    if (!slots.length) {
+      sec.classList.add("hidden");
+      return;
+    }
+    sec.classList.remove("hidden");
+    if (pill) pill.textContent = `${slots.length} active records`;
+    if (sub) {
+      sub.textContent = `Out of ${totalRows} community species (${matchedCount} matched to real-life trait estimates) — click any card for its full Encyclopedia dossier!`;
+    }
+
+    if (leadersEl) {
+      if (leaders.length) {
+        leadersEl.innerHTML = `<span style="font-weight:700;color:#fff;">&#127942; Most Community Records:</span>` +
+          leaders.map((l, i) => `<span class="comm-leader-chip">${i === 0 ? "👑 " : ""}${escapeHtml(l.name)}: ${l.count}</span>`).join("");
+        leadersEl.classList.remove("hidden");
+      } else {
+        leadersEl.classList.add("hidden");
+      }
+    }
+
+    const q = String($("commRecordsSearchInput")?.value || "").trim().toLowerCase();
+    const filtered = slots.filter((s) => {
+      if (commRecordsCat !== "all" && s.category !== commRecordsCat) return false;
+      if (q) {
+        const hay = `${s.title} ${s.statText} ${s.row.common_name || ""} ${s.row.scientific_name || ""} ${s.finderName || ""} ${s.location || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">No community records match that filter yet.</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map((s, idx) => {
+      const r = s.row;
+      const rIcon = getGroupIcon(r.tax_group, r.tax_class);
+      return `
+        <button type="button" class="comm-record-card" data-comm-rec-idx="${idx}" title="Click to open Encyclopedia dossier">
+          <img class="comm-record-thumb" src="${escapeHtml(r.sample_photo || rIcon)}" alt="${escapeHtml(r.common_name)}" />
+          <div style="min-width:0;flex:1;">
+            <div class="comm-record-kicker">${s.icon} ${escapeHtml(s.title)}</div>
+            <div class="comm-record-name">${escapeHtml(r.common_name)}</div>
+            <div class="comm-record-stat">${escapeHtml(s.statText)}</div>
+            <div class="comm-record-meta">
+              <span class="comm-record-pill finder">&#128100; ${escapeHtml(s.finderName)}</span>
+              ${s.location ? `<span class="comm-record-pill loc">&#128205; ${escapeHtml(s.location)}</span>` : ""}
+              <span class="comm-record-pill">${escapeHtml(s.sourceLabel)}</span>
+            </div>
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    grid.querySelectorAll("[data-comm-rec-idx]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const r = filtered[Number(card.dataset.commRecIdx)]?.row;
+        if (!r) return;
+        openEncyclopediaForSpeciesObject({
+          commonName: r.common_name,
+          scientificName: r.scientific_name || "",
+          kingdom: r.kingdom || "",
+          phylum: r.phylum || "",
+          taxClass: r.tax_class || "",
+          order: r.tax_order || "",
+          group: r.tax_group || "",
+          family: r.family || "",
+          genus: r.genus || "",
+          conservation: r.conservation || "LC",
+          photo: r.sample_photo || ""
+        });
+      });
+    });
   }
 
   // ---------- Live Global Map (Leaflet + CartoDB Dark + Nominatim) ----------
@@ -9764,6 +10009,7 @@
     if ($("collectiveKpiUnseenSub")) $("collectiveKpiUnseenSub").textContent = `${unseenCount.toLocaleString()} not seen by you`;
 
     renderCollectiveProgressAndBadges(allRows);
+    renderCommunityRecordsSection(allRows);
 
     // v98: 4-Card Community Rarest Hall of Fame (Animal, Plant, Fungus & Sign — with Finder Name & Location!)
     const rarestEl = $("communityRarestCard");
