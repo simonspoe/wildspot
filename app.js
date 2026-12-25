@@ -4624,9 +4624,18 @@
     el.className = `lookup-status ${variant}`;
   }
 
+  let aiRefineFeedback = [];
+  let aiExcludedSpecies = [];
+
+  function resetAiRefinementState() {
+    aiRefineFeedback = [];
+    aiExcludedSpecies = [];
+  }
+
   function resetAiResults() {
     aiContext.lastResult = null;
     aiContext.lastCandidates = [];
+    resetAiRefinementState();
     $("aiResultsContainer").innerHTML = "";
     $("aiResultsContainer").classList.add("hidden");
   }
@@ -5433,6 +5442,77 @@
       }
     }
 
+    // Surface interactive AI Refinement Helper box ("Not quite right? Tell the AI why!")
+    const isSoundRound = Boolean(result?.isSoundId || activeAiMode === "sound");
+    const quickChips = isSoundRound
+      ? ["Higher pitch", "Lower pitch", "Faster rhythm", "Slower rhythm", "More raspy / buzzy", "More melodic", "Different habitat"]
+      : ["Wrong color / pattern", "Different size", "Wrong beak / head shape", "Different tail / wings", "Juvenile / different stage", "Different habitat / region"];
+
+    const helperDiv = document.createElement("div");
+    helperDiv.className = "ai-helper-box";
+    helperDiv.innerHTML = `
+      <div class="ai-helper-head">
+        <div>
+          <strong style="font-size:0.9rem;color:#f4f4f5;">Not quite right? Tell the AI why!</strong>
+          <div style="font-size:0.74rem;color:var(--text-secondary);">Explain what doesn't match and it will rule out these guesses &amp; suggest fresh closer matches using your ${isSoundRound ? "audio" : "photo/video"}.</div>
+        </div>
+        ${(aiRefineFeedback.length || aiExcludedSpecies.length) ? `<button type="button" id="aiRefineResetBtn" class="btn-ghost btn-sm" style="color:#fda4af;">Reset Round</button>` : ""}
+      </div>
+      ${(aiRefineFeedback.length || aiExcludedSpecies.length) ? `
+        <div class="ai-helper-history">
+          ${aiExcludedSpecies.length ? `<div><strong>Ruled out (${aiExcludedSpecies.length}):</strong> ${escapeHtml(aiExcludedSpecies.join(", "))}</div>` : ""}
+          ${aiRefineFeedback.length ? `<div style="margin-top:0.2rem;"><strong>Your notes:</strong> ${aiRefineFeedback.map((n) => `&ldquo;${escapeHtml(n)}&rdquo;`).join(" &bull; ")}</div>` : ""}
+        </div>
+      ` : ""}
+      <div class="ai-helper-chips">
+        ${quickChips.map((c) => `<button type="button" class="ai-helper-chip" data-refine-chip="${escapeHtml(c)}">+ ${escapeHtml(c)}</button>`).join("")}
+      </div>
+      <div class="form-field" style="margin:0;">
+        <textarea id="aiRefineReasonInput" rows="2" placeholder="${isSoundRound
+          ? "e.g. None of these match — it was a slower, lower double-hoot echoing far away with no trill..."
+          : "e.g. None of these match — it had a bright white belly, smaller rounded bill, and no red on its head..."}" style="resize:vertical;"></textarea>
+      </div>
+      <div style="display:flex;gap:0.5rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" id="aiRefineSubmitBtn" class="btn-primary btn-sm">Refine &amp; Get New Suggestions</button>
+      </div>
+    `;
+    wrap.appendChild(helperDiv);
+
+    helperDiv.querySelectorAll("[data-refine-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const inp = $("aiRefineReasonInput");
+        if (!inp) return;
+        const val = chip.dataset.refineChip;
+        const cur = inp.value.trim();
+        inp.value = cur ? `${cur}; ${val}` : val;
+        inp.focus();
+      });
+    });
+
+    $("aiRefineResetBtn")?.addEventListener("click", () => {
+      resetAiRefinementState();
+      setAiStatus("Helper reset! Click Analyze again for a fresh first pass.", "info");
+      renderAiResults(aiContext.lastResult, isVisionAi);
+    });
+
+    $("aiRefineSubmitBtn")?.addEventListener("click", async () => {
+      const reason = ($("aiRefineReasonInput")?.value || "").trim();
+      if (!reason) {
+        setAiStatus("Tell the AI a quick reason why the previous matches didn't fit (or tap a chip above).", "warn");
+        $("aiRefineReasonInput")?.focus();
+        return;
+      }
+      // Remember every previously shown candidate to exclude in the next pass
+      (aiContext.lastCandidates || []).forEach((c) => {
+        const nm = String(c?.commonName || "").trim();
+        if (nm && !aiExcludedSpecies.some((x) => x.toLowerCase() === nm.toLowerCase())) {
+          aiExcludedSpecies.push(nm);
+        }
+      });
+      aiRefineFeedback.push(reason);
+      await runAiVisionAnalysis(true);
+    });
+
     // Fetch real online reference photos for every candidate in parallel
     enrichAiCandidatePhotos(aiContext.lastCandidates, token);
   }
@@ -5676,8 +5756,11 @@
     return null;
   }
 
-  async function runAiVisionAnalysis() {
+  async function runAiVisionAnalysis(isRefinement = false) {
     if (!AI) return;
+    if (!isRefinement) {
+      resetAiRefinementState();
+    }
     const key = AI.getApiKey();
     if (!key) {
       $("aiSettingsPanel").classList.remove("hidden");
@@ -5714,6 +5797,8 @@
           notes: aiContext.notes,
           hint: $("aiHintInput").value.trim(),
           focusTags: Array.from(aiContext.selectedTags),
+          excludedSpecies: isRefinement ? aiExcludedSpecies : [],
+          refinementFeedback: isRefinement ? aiRefineFeedback : [],
           signal: aiAbortController.signal,
           onProgress: (msg) => setAiStatus(msg, "info")
         });
@@ -5751,6 +5836,8 @@
         notes: aiContext.notes,
         hint: $("aiHintInput").value.trim(),
         traitTags: Array.from(aiContext.selectedTags),
+        excludedSpecies: isRefinement ? aiExcludedSpecies : [],
+        refinementFeedback: isRefinement ? aiRefineFeedback : [],
         apiKey: key,
         model: AI.getModel(),
         signal: aiAbortController.signal,
@@ -8988,7 +9075,7 @@
       if (AI) AI.saveModel(e.target.value);
     });
     $("aiPhotoFileInput").addEventListener("change", handleAiPhotoFileChange);
-    $("runAiVisionBtn").addEventListener("click", runAiVisionAnalysis);
+    $("runAiVisionBtn").addEventListener("click", () => runAiVisionAnalysis(false));
     $("runClueSearchBtn").addEventListener("click", runAiClueSearch);
     $("aiHintInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
