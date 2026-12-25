@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v88",
+      version: "v88",
+      date: "Dec 25, 2026",
+      title: "High-Precision Domestic Breed & Exact Color/Pattern AI ID",
+      highlights: [
+        "Upgraded Smart AI ID with specialist breed, coat, plumage & color-pattern rules for dogs (AKC/UKC colors & mixes), cats (CFA/TICA tabby/tortie/calico/point patterns), horses, livestock, poultry, pigeons, pet birds, rabbits, captive reptiles & fish!",
+        "Added a dedicated 'Color / Pattern' card in the AI Traits grid, puts exact breed + color right in candidate titles, checks nose/eye/pad/lacing clues against shadows, and logs Color/Pattern straight into Field Notes."
+      ]
+    },
+    {
       id: "v87",
       version: "v87",
       date: "Dec 25, 2026",
