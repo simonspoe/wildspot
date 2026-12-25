@@ -8458,3 +8458,88 @@ details[open] > .form-details-summary {
   border-color: rgba(251, 191, 36, 0.35);
   background: rgba(245, 158, 11, 0.09);
 }
+
+/* ==================== Hall of Fame by Taxonomic Rank (v101) ==================== */
+.rank-hof-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.65rem;
+}
+.rank-hof-details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+.rank-hof-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.78rem;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f4f4f5;
+  background: rgba(255, 255, 255, 0.025);
+  list-style: none;
+}
+.rank-hof-summary::-webkit-details-marker { display: none; }
+.rank-hof-summary:hover { background: rgba(251, 191, 36, 0.08); }
+.rank-hof-details[open] .rank-hof-summary { border-bottom: 1px solid var(--border); }
+.rank-hof-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 0.55rem;
+  padding: 0.65rem;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.rank-hof-card {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.58rem 0.68rem;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: rgba(16, 16, 23, 0.92);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.rank-hof-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+.rank-hof-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  flex-shrink: 0;
+}
+.rank-hof-score strong {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.05;
+  color: #fde68a;
+}
+.rank-hof-score span {
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+.rank-hof-taxon-nick {
+  font-weight: 500;
+  color: #a1a1aa;
+  text-transform: none;
+  letter-spacing: 0;
+}
