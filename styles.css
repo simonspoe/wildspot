@@ -8095,6 +8095,51 @@ details[open] > .form-details-summary {
   color: #fed7aa;
 }
 
+/* ==================== v98: 4-Card Community Rarest Hall of Fame ==================== */
+.community-rarest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 0.75rem 0 0.85rem;
+}
+@media (max-width: 820px) {
+  .community-rarest-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.community-rarest-grid .community-rarest-card {
+  margin: 0;
+  padding: 0.72rem 0.82rem;
+}
+.community-rarest-card.is-animal {
+  border-color: rgba(251, 191, 36, 0.58);
+  background: linear-gradient(125deg, rgba(120, 53, 15, 0.34), rgba(127, 29, 29, 0.28), rgba(15, 23, 42, 0.68));
+}
+.community-rarest-card.is-plant {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: linear-gradient(125deg, rgba(6, 78, 59, 0.42), rgba(20, 83, 45, 0.32), rgba(15, 23, 42, 0.68));
+}
+.community-rarest-card.is-plant .community-rarest-kicker,
+.community-rarest-card.is-plant .community-rarest-score strong {
+  color: #6ee7b7;
+}
+.community-rarest-card.is-fungus {
+  border-color: rgba(196, 181, 253, 0.55);
+  background: linear-gradient(125deg, rgba(76, 29, 149, 0.38), rgba(88, 28, 135, 0.28), rgba(15, 23, 42, 0.68));
+}
+.community-rarest-card.is-fungus .community-rarest-kicker,
+.community-rarest-card.is-fungus .community-rarest-score strong {
+  color: #d8b4fe;
+}
+.community-rarest-card.is-sign {
+  border-color: rgba(56, 189, 248, 0.52);
+  background: linear-gradient(125deg, rgba(12, 74, 110, 0.4), rgba(30, 58, 138, 0.26), rgba(15, 23, 42, 0.68));
+}
+.community-rarest-card.is-sign .community-rarest-kicker,
+.community-rarest-card.is-sign .community-rarest-score strong {
+  color: #7dd3fc;
+}
+
 /* ==================== v92: Percentage Filter & Sort Bars ==================== */
 .pct-filter-bar {
   display: flex;
