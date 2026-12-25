@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v65",
+      version: "v65",
+      date: "Dec 24, 2026",
+      title: "Known Color Mutations & Morph Photo Galleries",
+      highlights: [
+        "Expanded every photo gallery (Smart AI ID, Log Sighting & Encyclopedia) with dedicated tabs for Melanistic, Albino, Leucistic, Piebald / Pied, Erythristic / Red, Axanthic / Blue, Xanthic / Golden, Calico / Chimera / Gynandromorph, Seasonal / Breeding, Hybrid / Subspecies, and Morphs & Mutations!",
+        "Searches real tagged iNaturalist observations for each exact mutation alongside GBIF, Wikipedia, Wikimedia Commons & Flickr/Openverse — AND automatically highlights rare mutation photos inside the 'All' strip when known for that species."
+      ]
+    },
+    {
       id: "v64",
       version: "v64",
       date: "Dec 24, 2026",
