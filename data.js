@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v85",
+      version: "v85",
+      date: "Dec 25, 2026",
+      title: "Collapsible Saved Friend Notifications",
+      highlights: [
+        "Older/saved read Friend Notifications now fold neatly into a compact 'Earlier / Saved Notifications (X) — Show ▾' drawer (collapsed by default) so new unread alerts stay right at the top!",
+        "Added a 'Collapse / Expand' toggle button in the Friend Notifications header (remembered across reloads) to fold the whole card whenever you want extra room."
+      ]
+    },
+    {
       id: "v84",
       version: "v84",
       date: "Dec 24, 2026",
