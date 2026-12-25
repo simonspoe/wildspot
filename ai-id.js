@@ -488,6 +488,8 @@ window.WILDSPOT_AI = (() => {
     notes = "",
     hint = "",
     traitTags = [],
+    excludedSpecies = [],
+    refinementFeedback = [],
     apiKey = "",
     model = DEFAULT_MODEL,
     signal,
@@ -502,7 +504,18 @@ window.WILDSPOT_AI = (() => {
       throw new Error("Please upload or attach a sighting photo first.");
     }
 
-    const prompt = buildPrompt({ location, datetime, notes, hint, traitTags });
+    let prompt = buildPrompt({ location, datetime, notes, hint, traitTags });
+    if ((excludedSpecies && excludedSpecies.length) || (refinementFeedback && refinementFeedback.length)) {
+      prompt += `\n\n--- INTERACTIVE REFINEMENT ROUND ---\n`;
+      prompt += `The user reviewed your previous suggestions and said NONE of them matched cleanly.\n`;
+      if (excludedSpecies.length) {
+        prompt += `ALREADY RULED OUT (DO NOT suggest these again unless explaining a rare subspecies/morph difference): ${excludedSpecies.join(", ")}\n`;
+      }
+      if (refinementFeedback.length) {
+        prompt += `USER'S EXACT REASONS / OBSERVATIONS:\n${refinementFeedback.map((f, i) => `${i + 1}. "${f}"`).join("\n")}\n`;
+      }
+      prompt += `Re-examine the image very carefully prioritizing the user's observations above. Return 5 to 8 FRESH, better-matching candidate species/breeds/morphs/life stages, and briefly explain in "subjectSummary" how you adjusted based on their feedback!`;
+    }
     const { json, usedModel, usedFallback } = await callGeminiWithFallback({
       key,
       primaryModel: model || DEFAULT_MODEL,
@@ -740,6 +753,8 @@ window.WILDSPOT_AI = (() => {
     notes = "",
     hint = "",
     focusTags = [],
+    excludedSpecies = [],
+    refinementFeedback = [],
     signal,
     onProgress
   }) {
@@ -807,7 +822,7 @@ Return STRICT JSON ONLY (no markdown fences) matching this exact schema:
     }
   ]
 }
-Include up to 5 ranked candidate species ordered highest to lowest confidence.`;
+Include up to 5 ranked candidate species ordered highest to lowest confidence.${((excludedSpecies && excludedSpecies.length) || (refinementFeedback && refinementFeedback.length)) ? `\n\n--- INTERACTIVE REFINEMENT ROUND ---\nThe user listened and said your previous sound matches did NOT quite match.\n${excludedSpecies.length ? `ALREADY RULED OUT (DO NOT suggest these again): ${excludedSpecies.join(", ")}\n` : ""}${refinementFeedback.length ? `USER'S SOUND FEEDBACK:\n${refinementFeedback.map((f, i) => `${i + 1}. "${f}"`).join("\n")}\n` : ""}Re-listen closely prioritizing the user's pitch, rhythm, tone, or habitat clues above and return up to 5 FRESH ranked candidate species! Explain how you adjusted in "summary".` : ""}`;
 
     const { json, usedModel, usedFallback } = await callGeminiWithFallback({
       key,
