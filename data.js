@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v62",
+      version: "v62",
+      date: "Dec 24, 2026",
+      title: "Strict Species-Verified Real Animal Calls",
+      highlights: [
+        "Every audio source (iNaturalist, GBIF/Xeno-canto, Wikipedia & Wikimedia Commons) now enforces exact species matching — rejecting higher-taxon (genus/family) clips, unverified Needs-ID guesses, spoken Wikipedia articles, pronunciations, and music/non-animal files.",
+        "Added a '✓ Verified' badge on every matched recording and honest empty-state notes when a silent or rare species has no verified audio yet."
+      ]
+    },
+    {
       id: "v61",
       version: "v61",
       date: "Dec 24, 2026",
