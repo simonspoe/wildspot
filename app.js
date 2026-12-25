@@ -4403,9 +4403,9 @@
           </div>
           <div class="comm-vote-footer">
             <span class="comm-vote-tally">&#128499;&#65039; ${vCount} vote${vCount === 1 ? "" : "s"}</span>
-            <button type="button" class="comm-vote-btn ${n.voted_by_me ? "is-voted" : ""}" data-vote-cast="${idx}">
-              ${n.voted_by_me ? "&#10003; Voted" : "&#9650; Vote"}
-            </button>
+            ${isMine
+              ? `<span class="comm-record-pill" style="opacity:0.78;padding:4px 10px;" title="You can't vote for your own find!">Your Find</span>`
+              : `<button type="button" class="comm-vote-btn ${n.voted_by_me ? "is-voted" : ""}" data-vote-cast="${idx}">${n.voted_by_me ? "&#10003; Voted" : "&#9650; Vote"}</button>`}
           </div>
         </div>
       `;
@@ -16766,21 +16766,113 @@
     });
   }
 
+  let friendSightingsFiltersBound = false;
+
   function renderFriendsSightingsOnly() {
     const el = $("friendsSightingsContainer");
     const sel = $("filterFriendSelect");
     if (!el) return;
 
+    if (!friendSightingsFiltersBound) {
+      friendSightingsFiltersBound = true;
+      ["friendSightingsSearchInput", "friendSightingsTypeSelect", "friendSightingsGroupSelect", "friendSightingsStatusSelect", "friendSightingsMediaSelect", "friendSightingsSortSelect"].forEach((id) => {
+        const node = $(id);
+        if (!node) return;
+        node.addEventListener(id === "friendSightingsSearchInput" ? "input" : "change", () => renderFriendsSightingsOnly());
+      });
+      $("friendSightingsClearBtn")?.addEventListener("click", () => {
+        if ($("filterFriendSelect")) $("filterFriendSelect").value = "all";
+        if ($("friendSightingsSearchInput")) $("friendSightingsSearchInput").value = "";
+        if ($("friendSightingsTypeSelect")) $("friendSightingsTypeSelect").value = "all";
+        if ($("friendSightingsGroupSelect")) $("friendSightingsGroupSelect").value = "all";
+        if ($("friendSightingsStatusSelect")) $("friendSightingsStatusSelect").value = "all";
+        if ($("friendSightingsMediaSelect")) $("friendSightingsMediaSelect").value = "all";
+        if ($("friendSightingsSortSelect")) $("friendSightingsSortSelect").value = "newest";
+        showOnlyStarredFriends = false;
+        $("toggleStarredFriendsBtn")?.classList.remove("active");
+        renderFriendsSightingsOnly();
+      });
+    }
+
+    const allFriendRows = friendsCache.friendSightings || [];
+    const grpSel = $("friendSightingsGroupSelect");
+    if (grpSel) {
+      const curGrp = grpSel.value || "all";
+      const groups = Array.from(new Set(allFriendRows.map((s) => s.tax_group || s.tax_class || "").filter(Boolean))).sort();
+      grpSel.innerHTML = [`<option value="all">All Groups (${groups.length})</option>`]
+        .concat(groups.map((g) => `<option value="${escapeHtml(g)}"${g === curGrp ? " selected" : ""}>${escapeHtml(g)}</option>`))
+        .join("");
+    }
+
     const filterUid = sel?.value || "all";
-    const rows = (friendsCache.friendSightings || []).filter((s) => {
+    const q = String($("friendSightingsSearchInput")?.value || "").trim().toLowerCase();
+    const typeFilter = $("friendSightingsTypeSelect")?.value || "all";
+    const grpFilter = grpSel?.value || "all";
+    const statusFilter = $("friendSightingsStatusSelect")?.value || "all";
+    const mediaFilter = $("friendSightingsMediaSelect")?.value || "all";
+    const sortMode = $("friendSightingsSortSelect")?.value || "newest";
+
+    const hasActiveFilter = filterUid !== "all" || showOnlyStarredFriends || Boolean(q) || typeFilter !== "all" || grpFilter !== "all" || statusFilter !== "all" || mediaFilter !== "all";
+    $("friendSightingsClearBtn")?.classList.toggle("hidden", !hasActiveFilter);
+
+    const mySpeciesKeys = typeFilter === "unseen"
+      ? new Set(state.sightings.map(getSpeciesKeyFromSighting).filter(Boolean))
+      : null;
+
+    const rows = allFriendRows.filter((s) => {
       if (filterUid !== "all" && s.user_id !== filterUid) return false;
       if (showOnlyStarredFriends && !isSightingStarred(s.user_id, s.id)) return false;
+
+      const isDom = s.origin === "domestic" || String(s.tax_group || "").toLowerCase().includes("domestic");
+      const isLiving = !isDom && (s.condition || "alive") === "alive";
+      if (typeFilter === "living" && !isLiving) return false;
+      if (typeFilter === "signs" && (isDom || isLiving)) return false;
+      if (typeFilter === "domestic" && !isDom) return false;
+      if (typeFilter === "unseen") {
+        const spKey = String(s.scientific_name || s.common_name || "").trim().toLowerCase();
+        if (spKey && mySpeciesKeys.has(spKey)) return false;
+      }
+
+      if (grpFilter !== "all" && (s.tax_group || s.tax_class || "") !== grpFilter) return false;
+      if (statusFilter !== "all" && (s.conservation || "DD") !== statusFilter) return false;
+
+      if (mediaFilter === "photo" && !s.photo) return false;
+      if (mediaFilter === "video" && !s.video_path) return false;
+      if (mediaFilter === "audio" && !s.audio_path) return false;
+
+      if (q) {
+        const prof = friendsCache.profileMap?.[s.user_id];
+        const hay = [
+          s.common_name, s.scientific_name, s.location, s.notes, s.tax_group, s.tax_class, s.family, s.genus,
+          prof?.display_name, prof?.username
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-    $("friendsSightingsCountPill").textContent = String(rows.length);
+
+    rows.sort((a, b) => {
+      if (sortMode === "oldest") return String(a.datetime || "").localeCompare(String(b.datetime || ""));
+      if (sortMode === "alpha") return String(a.common_name || "").localeCompare(String(b.common_name || ""));
+      if (sortMode === "rarity") {
+        const ra = Number(a.rarity?.score ?? -1);
+        const rb = Number(b.rarity?.score ?? -1);
+        return rb - ra;
+      }
+      if (sortMode === "points") {
+        const pa = FRIENDS ? FRIENDS.getSightingPoints(a) : 0;
+        const pb = FRIENDS ? FRIENDS.getSightingPoints(b) : 0;
+        return pb - pa;
+      }
+      return String(b.datetime || "").localeCompare(String(a.datetime || ""));
+    });
+
+    $("friendsSightingsCountPill").textContent = hasActiveFilter
+      ? `${rows.length} / ${allFriendRows.length}`
+      : String(rows.length);
 
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">${showOnlyStarredFriends ? "No starred friend sightings yet. Tap the &#9734; star on any friend's sighting to favorite it!" : (friendsCache.friends.length ? "No sightings shared by your accepted friends yet." : "Accept a friend request to see family &amp; friends' sightings here. Only friends can view each other's sightings.")}</div>`;
+      el.innerHTML = `<div class="empty-state" style="padding:1.25rem;">${hasActiveFilter ? "No friends' sightings match these filters. Try clearing one!" : (friendsCache.friends.length ? "No sightings shared by your accepted friends yet." : "Accept a friend request to see family &amp; friends' sightings here. Only friends can view each other's sightings.")}</div>`;
       return;
     }
 
