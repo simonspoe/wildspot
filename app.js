@@ -13884,11 +13884,15 @@
       `;
     }).join("");
 
-    // Render earned regional badges strip right above the category grid
+    // Render earned regional badges strip right above the category grid (17 Categories + ALL 7 Taxonomic Ranks!)
     const bWrap = $("geoRegionalBadgesWrap");
     if (bWrap) {
       const earnedHere = [];
       let closest = null;
+      const tierRank = { diamond: 4, gold: 3, silver: 2, bronze: 1 };
+      const rankIcons = { kingdom: "🌐", phylum: "🦴", taxClass: "🧬", order: "🏷️", group: "🐾", family: "🌿", genus: "🔬" };
+
+      // 1. Broad regional categories (from live iNaturalist totals)
       REGIONAL_CATS.forEach((cat) => {
         const total = Number(totals[cat.key]) || 0;
         if (total <= 0) return;
@@ -13898,25 +13902,61 @@
         }).length;
         const pct = Math.min(100, (found / total) * 100);
         const bst = getRegionalBadgeStatus(pct, found, total, mode);
-        if (bst.earned) earnedHere.push({ cat, pct, tier: bst.earned });
+        if (bst.earned) earnedHere.push({ cat, rankLabel: "Category", found, total, pct, tier: bst.earned });
         else if (bst.next && found > 0) {
           const ratio = pct / bst.next.pct;
           if (!closest || ratio > closest.ratio) closest = { cat, needed: bst.needed, next: bst.next, ratio };
         }
       });
+
+      // 2. ALL 7 Taxonomic Ranks (wild native species inside this exact region!)
+      const nativeLocal = uniqueLocal.filter((s) => String(s.origin || "wild").toLowerCase() === "wild" && String(s.status || "native").toLowerCase() === "native");
+      const taxonBuckets = new Map();
+      nativeLocal.forEach((s) => {
+        TAXON_RANKS.forEach(({ key, label }) => {
+          const val = String(s[key] || "").trim();
+          if (!val) return;
+          const bKey = `${key}::${val.toLowerCase()}`;
+          if (!taxonBuckets.has(bKey)) taxonBuckets.set(bKey, { rankKey: key, rankLabel: label, name: val, count: 0 });
+          taxonBuckets.get(bKey).count++;
+        });
+      });
+      taxonBuckets.forEach((b) => {
+        const total = Math.max(b.count, Number(getApproxSpeciesTotal(b.rankKey, b.name)) || 1);
+        const pct = Math.min(100, (b.count / total) * 100);
+        const bst = getRegionalBadgeStatus(pct, b.count, total, mode);
+        const catObj = { key: `${b.rankKey}_${b.name.toLowerCase()}`, label: `${b.name} (${b.rankLabel})`, icon: rankIcons[b.rankKey] || "🏅" };
+        if (bst.earned) {
+          earnedHere.push({ cat: catObj, rankLabel: b.rankLabel, found: b.count, total, pct, tier: bst.earned });
+        } else if (bst.next && b.count > 0) {
+          const ratio = pct / bst.next.pct;
+          if (!closest || ratio > closest.ratio) closest = { cat: catObj, needed: bst.needed, next: bst.next, ratio };
+        }
+      });
+
+      earnedHere.sort((a, b) => (tierRank[b.tier.key] - tierRank[a.tier.key]) || b.pct - a.pct || a.cat.label.localeCompare(b.cat.label));
+
       const tiersInfo = mode === "country" ? "Bronze 5% • Silver 15% • Gold 35% • Diamond 100%" : "Bronze 10% • Silver 25% • Gold 50% • Diamond 100%";
       if (earnedHere.length || closest) {
         bWrap.classList.remove("hidden");
         bWrap.innerHTML = `
-          <div class="geo-badges-head">
+          <div class="geo-badges-head" style="flex-wrap:wrap;gap:0.4rem;">
             <span>${mode === "country" ? "🌍 Country Badges" : "📍 State / Territory Badges"} (${earnedHere.length} earned in ${escapeHtml(entry?.displayName || regionName)})</span>
-            <span class="mono-inline" style="font-size:0.62rem;color:var(--text-secondary);">${tiersInfo}</span>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <span class="mono-inline" style="font-size:0.62rem;color:var(--text-secondary);">${tiersInfo}</span>
+              <button type="button" class="btn-ghost btn-sm" id="geoOpenTrophyCaseBtn" style="font-size:0.66rem;padding:2px 8px;">All in Trophy Case &rarr;</button>
+            </div>
           </div>
-          <div class="geo-badges-row">
-            ${earnedHere.map((b) => `<span class="reg-badge-pill tier-${b.tier.key}">${b.tier.icon} ${b.cat.icon} ${escapeHtml(b.cat.label)} &bull; ${escapeHtml(b.tier.label)} (${b.pct.toFixed(0)}%)</span>`).join("")}
+          <div class="geo-badges-row" style="max-height:130px;overflow-y:auto;padding-right:4px;">
+            ${earnedHere.map((b) => `<span class="reg-badge-pill tier-${b.tier.key}" title="${b.found}/${b.total} species (${b.pct.toFixed(1)}%)">${b.tier.icon} ${b.cat.icon} ${escapeHtml(b.cat.label)} &bull; ${escapeHtml(b.tier.label)} (${b.found}/${b.total} &middot; ${b.pct.toFixed(0)}%)</span>`).join("")}
             ${closest ? `<span class="mono-pill" style="font-size:0.64rem;color:#93c5fd;">Closest: ${closest.needed} more ${escapeHtml(closest.cat.label)} for ${closest.next.icon} ${closest.next.label} (${closest.next.pct}%)</span>` : ""}
           </div>
         `;
+        $("geoOpenTrophyCaseBtn")?.addEventListener("click", () => {
+          renderTrophyCase();
+          openModal("trophyModal");
+          setTimeout(() => $("regionalTrophiesSection")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+        });
       } else {
         bWrap.classList.add("hidden");
       }
