@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v77",
+      version: "v77",
+      date: "Dec 24, 2026",
+      title: "In-App Snap & Instant Camera ID Mode!",
+      highlights: [
+        "Added a live camera button right in the header, Log Sighting form, and Smart AI ID modal — snap a photo inside WildSpot and instantly run AI species identification automatically!",
+        "Supports rear/front camera flip, hardware zoom & torch/flash when available, 'Instant AI ID' vs 'Photo Only' mode toggle, subtle framing reticle, flash feedback, and a built-in native phone camera fallback."
+      ]
+    },
+    {
       id: "v76",
       version: "v76",
       date: "Dec 24, 2026",
