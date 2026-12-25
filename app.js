@@ -3953,6 +3953,263 @@
     });
   }
 
+  let rankHofFilter = "all";
+  let rankHofBound = false;
+  let lastRankHofRows = [];
+  const TAXON_FRIENDLY_NAMES = {
+    animalia: "Animals", plantae: "Plants", fungi: "Fungi", chromista: "Algae & Kelp", protista: "Protists",
+    chordata: "Vertebrates & Kin", arthropoda: "Arthropods", mollusca: "Mollusks & Shells", cnidaria: "Jellies & Corals",
+    echinodermata: "Starfish & Urchins", annelida: "Segmented Worms", tracheophyta: "Vascular Plants",
+    bryophyta: "Mosses", basidiomycota: "Mushrooms & Shelf Fungi", ascomycota: "Sac Fungi & Morels",
+    aves: "Birds", mammalia: "Mammals", reptilia: "Reptiles", amphibia: "Amphibians",
+    actinopterygii: "Ray-finned Fishes", chondrichthyes: "Sharks & Rays", insecta: "Insects",
+    arachnida: "Spiders & Scorpions", malacostraca: "Crabs, Shrimp & Lobsters", merostomata: "Horseshoe Crabs",
+    bivalvia: "Clams, Oysters & Scallops", gastropoda: "Snails & Slugs", cephalopoda: "Octopuses & Squid",
+    magnoliopsida: "Flowering Plants", liliopsida: "Palms, Grasses & Orchids", pinopsida: "Conifers",
+    polypodiopsida: "Ferns", agaricomycetes: "Gilled & Shelf Mushrooms",
+    // Bird Orders
+    psittaciformes: "Parrots, Macaws & Cockatoos", accipitriformes: "Hawks, Eagles & Osprey",
+    falconiformes: "Falcons & Caracaras", strigiformes: "Owls", passeriformes: "Perching / Songbirds",
+    piciformes: "Woodpeckers & Toucans", anseriformes: "Ducks, Geese & Swans",
+    pelecaniformes: "Pelicans, Herons & Ibises", suliformes: "Cormorants, Anhingas & Boobies",
+    charadriiformes: "Gulls, Terns & Shorebirds", apodiformes: "Hummingbirds & Swifts",
+    columbiformes: "Pigeons & Doves", gruiformes: "Cranes, Rails & Coots",
+    galliformes: "Turkeys, Quail & Pheasants", cathartiformes: "New World Vultures",
+    caprimulgiformes: "Nighthawks & Whip-poor-wills", coraciiformes: "Kingfishers",
+    cuculiformes: "Cuckoos & Roadrunners", ciconiiformes: "Storks", podicipediformes: "Grebes",
+    gaviiformes: "Loons", procellariiformes: "Albatrosses & Shearwaters", sphenisciformes: "Penguins",
+    // Reptile & Amphibian Orders
+    squamata: "Snakes & Lizards", testudines: "Turtles & Tortoises", crocodilia: "Alligators & Crocodiles",
+    anura: "Frogs & Toads", urodela: "Salamanders & Newts", caudata: "Salamanders & Newts",
+    // Mammal Orders
+    carnivora: "Carnivores (Cats, Dogs, Bears)", cetacea: "Whales & Dolphins", artiodactyla: "Deer, Pigs, Cattle & Whales",
+    sirenia: "Manatees & Dugongs", rodentia: "Rodents (Squirrels, Mice, Beavers)", lagomorpha: "Rabbits & Hares",
+    chiroptera: "Bats", didelphimorphia: "Opossums", cingulata: "Armadillos", eulipotyphla: "Shrews & Moles",
+    primates: "Primates", perissodactyla: "Horses, Rhinos & Tapirs",
+    // Invertebrate Orders
+    lepidoptera: "Butterflies & Moths", hymenoptera: "Bees, Wasps & Ants", coleoptera: "Beetles",
+    odonata: "Dragonflies & Damselflies", hemiptera: "True Bugs & Cicadas", diptera: "Flies & Mosquitoes",
+    orthoptera: "Grasshoppers & Crickets", mantodea: "Mantises", blattodea: "Cockroaches & Termites",
+    neuroptera: "Lacewings & Antlions", araneae: "Spiders", scorpiones: "Scorpions",
+    decapoda: "Crabs, Lobsters & Shrimp", xiphosura: "Horseshoe Crabs",
+    // Popular Families
+    psittacidae: "True Parrots & Macaws", cacatuidae: "Cockatoos", psittaculidae: "Old World Parrots & Lorikeets",
+    accipitridae: "Hawks, Eagles & Kites", pandionidae: "Ospreys", strigidae: "True Owls", tytonidae: "Barn Owls",
+    trochilidae: "Hummingbirds", cardinalidae: "Cardinals, Grosbeaks & Buntings", corvidae: "Crows, Jays & Ravens",
+    ardeidae: "Herons & Egrets", pelecanidae: "Pelicans", threskiornithidae: "Ibises & Spoonbills",
+    picidae: "Woodpeckers", mimidae: "Mockingbirds & Thrashers", turdidae: "Thrushes & Bluebirds",
+    anatidae: "Ducks, Geese & Swans", laridae: "Gulls & Terns", columbidae: "Doves & Pigeons",
+    troglodytidae: "Wrens", parulidae: "New World Warblers", hirundinidae: "Swallows & Martins",
+    alligatoridae: "Alligators & Caimans", crocodylidae: "Crocodiles", colubridae: "Harmless / Colubrid Snakes",
+    viperidae: "Vipers & Rattlesnakes", elapidae: "Cobras & Coral Snakes", pythonidae: "Pythons", boidae: "Boas",
+    emydidae: "Pond & Box Turtles", testudinidae: "Tortoises", cheloniidae: "Hard-Shelled Sea Turtles",
+    dermochelyidae: "Leatherback Sea Turtles", chelydridae: "Snapping Turtles", trionychidae: "Softshell Turtles",
+    dactyloidae: "Anoles", scincidae: "Skinks", gekkonidae: "Geckos", iguanidae: "Iguanas",
+    hylidae: "Tree Frogs", ranidae: "True Frogs", bufonidae: "True Toads",
+    felidae: "Cats", canidae: "Dogs, Foxes & Coyotes", ursidae: "Bears", procyonidae: "Raccoons",
+    mustelidae: "Otters, Weasels & Badgers", mephitidae: "Skunks", cervidae: "Deer & Elk",
+    sciuridae: "Squirrels & Chipmunks", delphinidae: "Ocean Dolphins", trichechidae: "Manatees",
+    nymphalidae: "Brush-footed Butterflies", papilionidae: "Swallowtail Butterflies", saturniidae: "Giant Silk Moths",
+    apidae: "Honey & Bumble Bees", vespidae: "Wasps & Hornets", formicidae: "Ants",
+    araneidae: "Orb-weaver Spiders", theridiidae: "Cobweb & Widow Spiders", lycosidae: "Wolf Spiders",
+    salticidae: "Jumping Spiders", portunidae: "Swimming Crabs",
+    fagaceae: "Oaks & Beeches", pinaceae: "Pines, Spruces & Firs", cupressaceae: "Cypresses & Redwoods",
+    arecaceae: "Palms", magnoliaceae: "Magnolias", cactaceae: "Cacti", bromeliaceae: "Bromeliads & Spanish Moss",
+    apocynaceae: "Milkweeds", polypodiaceae: "Polypody & Resurrection Ferns"
+  };
+
+  function getTaxonFriendlyName(val) {
+    const clean = String(val || "").trim().toLowerCase();
+    return TAXON_FRIENDLY_NAMES[clean] || "";
+  }
+
+  function renderRankHallOfFame(allRows) {
+    const sec = $("communityRankHallOfFame");
+    const container = $("rankHofContainer");
+    const pill = $("rankHofCountPill");
+    if (!sec || !container) return;
+
+    lastRankHofRows = Array.isArray(allRows) ? allRows : [];
+    if (!rankHofBound) {
+      rankHofBound = true;
+      $("rankHofSearchInput")?.addEventListener("input", () => renderRankHallOfFame(lastRankHofRows));
+      $("rankHofModeSelect")?.addEventListener("change", () => renderRankHallOfFame(lastRankHofRows));
+      $("rankHofTabs")?.querySelectorAll("[data-hof-rank]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          rankHofFilter = btn.dataset.hofRank || "all";
+          $("rankHofTabs").querySelectorAll("[data-hof-rank]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderRankHallOfFame(lastRankHofRows);
+        });
+      });
+    }
+
+    const mode = $("rankHofModeSelect")?.value || "living";
+    const q = String($("rankHofSearchInput")?.value || "").trim().toLowerCase();
+    const consRank = { CR: 7, EN: 6, VU: 5, NT: 4, INV: 3, LC: 2, DD: 1 };
+
+    const eligibleRows = lastRankHofRows.filter((r) => {
+      if (r.origin === "domestic") return false;
+      if (mode === "living") return (Number(r.living_count) || 0) > 0;
+      if (mode === "signs") return (Number(r.sign_count) || 0) > 0;
+      return (Number(r.living_count) || 0) > 0 || (Number(r.sign_count) || 0) > 0;
+    });
+
+    if (!eligibleRows.length) {
+      sec.classList.add("hidden");
+      return;
+    }
+
+    const getScore = (r) => {
+      if (mode === "signs") return Number(r.best_sign_rarity_score ?? -1);
+      if (mode === "living") return Number(r.best_rarity_score ?? -1);
+      return Math.max(Number(r.best_rarity_score ?? -1), Number(r.best_sign_rarity_score ?? -1));
+    };
+    const isSignWin = (r) => {
+      if (mode === "signs") return true;
+      if (mode === "living") return false;
+      return Number(r.best_sign_rarity_score ?? -1) > Number(r.best_rarity_score ?? -1);
+    };
+
+    const rankOrder = [
+      { key: "kingdom", label: "Kingdom", defaultOpen: true },
+      { key: "phylum", label: "Phylum", defaultOpen: true },
+      { key: "taxClass", label: "Class", defaultOpen: true },
+      { key: "order", label: "Order", defaultOpen: true },
+      { key: "group", label: "Group", defaultOpen: true },
+      { key: "family", label: "Family", defaultOpen: false },
+      { key: "genus", label: "Genus", defaultOpen: false }
+    ];
+
+    const groupedSections = [];
+    let totalTaxaCards = 0;
+
+    rankOrder.forEach((rk) => {
+      if (rankHofFilter !== "all" && rankHofFilter !== rk.key) return;
+      const bucket = new Map();
+      eligibleRows.forEach((r) => {
+        const rawVal = getCollectiveRankValue(r, rk.key);
+        if (!rawVal) return;
+        const bKey = rawVal.toLowerCase();
+        if (!bucket.has(bKey)) bucket.set(bKey, { name: rawVal, rows: [] });
+        bucket.get(bKey).rows.push(r);
+      });
+
+      const winners = [];
+      bucket.forEach(({ name, rows }) => {
+        const nick = getTaxonFriendlyName(name);
+        const top = rows.slice().sort((a, b) => {
+          const sa = getScore(a);
+          const sb = getScore(b);
+          if (sb !== sa) return sb - sa;
+          return (consRank[b.conservation] || 0) - (consRank[a.conservation] || 0);
+        })[0];
+        if (!top) return;
+        if (q) {
+          const hay = `${rk.label} ${name} ${nick} ${top.common_name || ""} ${top.scientific_name || ""} ${top.best_finder_name || ""} ${top.best_location || ""}`.toLowerCase();
+          if (!hay.includes(q)) return;
+        }
+        winners.push({
+          rankKey: rk.key,
+          rankLabel: rk.label,
+          taxonName: name,
+          nick,
+          row: top,
+          countInTaxon: rows.length,
+          score: getScore(top),
+          signWin: isSignWin(top)
+        });
+      });
+
+      winners.sort((a, b) => (b.score - a.score) || a.taxonName.localeCompare(b.taxonName));
+      if (winners.length) {
+        totalTaxaCards += winners.length;
+        groupedSections.push({ ...rk, winners });
+      }
+    });
+
+    sec.classList.remove("hidden");
+    if (pill) pill.textContent = `${totalTaxaCards} rank${totalTaxaCards === 1 ? "" : "s"}`;
+
+    if (!groupedSections.length) {
+      container.innerHTML = `<div class="empty-state" style="padding:1rem;">No taxonomic rank leaders match "${escapeHtml(q)}".</div>`;
+      return;
+    }
+
+    const clickRows = [];
+    const renderCard = (w) => {
+      const idx = clickRows.length;
+      clickRows.push(w.row);
+      const r = w.row;
+      const rcm = getConservationMeta(r.conservation);
+      const rIcon = getGroupIcon(r.tax_group, r.tax_class);
+      const rTier = (w.signWin ? r.best_sign_rarity_tier : r.best_rarity_tier) || rcm.label;
+      const rFinder = (w.signWin ? r.best_sign_finder_name : r.best_finder_name) || "WildSpot Explorer";
+      const rLoc = (w.signWin ? r.best_sign_location : r.best_location) || "";
+      return `
+        <button type="button" class="rank-hof-card" data-hof-idx="${idx}" title="Click to open Encyclopedia dossier">
+          <img class="comm-record-thumb" src="${escapeHtml(r.sample_photo || rIcon)}" alt="${escapeHtml(r.common_name)}" />
+          <div style="min-width:0;flex:1;">
+            <div class="comm-record-kicker">${escapeHtml(w.rankLabel)} &bull; ${escapeHtml(w.taxonName)}${w.nick ? ` <span class="rank-hof-taxon-nick">(${escapeHtml(w.nick)})</span>` : ""}</div>
+            <div class="comm-record-name">${escapeHtml(r.common_name)}</div>
+            <div class="comm-record-meta">
+              <span class="badge ${rcm.badgeClass}" style="font-size:0.55rem;padding:1px 5px;">${rcm.code}</span>
+              <span class="comm-record-pill finder">&#128100; ${escapeHtml(rFinder)}</span>
+              ${rLoc ? `<span class="comm-record-pill loc">&#128205; ${escapeHtml(rLoc)}</span>` : ""}
+              <span class="comm-record-pill">#1 of ${w.countInTaxon}</span>
+            </div>
+          </div>
+          <div class="rank-hof-score">
+            <strong>${w.score >= 0 ? w.score : rcm.code}</strong>
+            <span>${escapeHtml(rTier)}</span>
+          </div>
+        </button>
+      `;
+    };
+
+    const forceFlat = rankHofFilter !== "all" || Boolean(q);
+    container.innerHTML = groupedSections.map((secGrp) => {
+      if (forceFlat) {
+        return `<div class="rank-hof-details" style="border-color:rgba(251,191,36,0.3);">
+          <div class="rank-hof-summary" style="cursor:default;">
+            <span>&#128081; ${escapeHtml(secGrp.label)} (${secGrp.winners.length})</span>
+            <span style="font-size:0.68rem;color:#a1a1aa;">Click any card for Encyclopedia</span>
+          </div>
+          <div class="rank-hof-grid">${secGrp.winners.map(renderCard).join("")}</div>
+        </div>`;
+      }
+      return `<details class="rank-hof-details"${secGrp.defaultOpen ? " open" : ""}>
+        <summary class="rank-hof-summary">
+          <span>&#128081; Rarest by ${escapeHtml(secGrp.label)} <span style="color:#fde68a;">(${secGrp.winners.length})</span></span>
+          <span style="font-size:0.68rem;color:#a1a1aa;">Toggle to view &#9662;</span>
+        </summary>
+        <div class="rank-hof-grid">${secGrp.winners.map(renderCard).join("")}</div>
+      </details>`;
+    }).join("");
+
+    container.querySelectorAll("[data-hof-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = clickRows[Number(btn.dataset.hofIdx)];
+        if (!r) return;
+        openEncyclopediaForSpeciesObject({
+          commonName: r.common_name,
+          scientificName: r.scientific_name || "",
+          kingdom: r.kingdom || "",
+          phylum: r.phylum || "",
+          taxClass: r.tax_class || "",
+          order: r.tax_order || "",
+          group: r.tax_group || "",
+          family: r.family || "",
+          genus: r.genus || "",
+          conservation: r.conservation || "DD",
+          status: r.status || "native",
+          origin: r.origin || "wild",
+          photo: r.sample_photo || "",
+          datetime: r.last_sighted_at || r.first_sighted_at || ""
+        });
+      });
+    });
+  }
+
   let commRecordsCat = "all";
   let commRecordsControlsBound = false;
   let lastCommunityRecordsRows = [];
@@ -10009,6 +10266,7 @@
     if ($("collectiveKpiUnseenSub")) $("collectiveKpiUnseenSub").textContent = `${unseenCount.toLocaleString()} not seen by you`;
 
     renderCollectiveProgressAndBadges(allRows);
+    renderRankHallOfFame(allRows);
     renderCommunityRecordsSection(allRows);
 
     // v98: 4-Card Community Rarest Hall of Fame (Animal, Plant, Fungus & Sign — with Finder Name & Location!)
