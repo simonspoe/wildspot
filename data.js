@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v89",
+      version: "v89",
+      date: "Dec 25, 2026",
+      title: "Friends-of-Friends Suggestions & Multi-Angle AI Photo ID!",
+      highlights: [
+        "Added 'People You May Know (Friends of Friends)' right inside Friends & Requests — shows mutual friend count & names with a one-click '+ Add Friend' button (no typing Friend Codes needed!).",
+        "Smart AI Photo ID now accepts up to 6 photos/angles at once! Select multiple files, drag & drop, paste extra screenshots (Ctrl+V), or snap extra angles with Take Photo — Gemini compares EVERY angle together for a much sharper ID!"
+      ]
+    },
+    {
       id: "v88",
       version: "v88",
       date: "Dec 25, 2026",
