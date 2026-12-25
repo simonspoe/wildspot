@@ -6741,6 +6741,14 @@
               <div class="ai-trait-val">${escapeHtml(t.estimatedAge || "Unable to estimate")}</div>
             </div>
             <div class="ai-trait-cell">
+              <div class="ai-trait-label">Est. Size</div>
+              <div class="ai-trait-val">${escapeHtml(t.estimatedSize || "Unable to estimate")}</div>
+            </div>
+            <div class="ai-trait-cell">
+              <div class="ai-trait-label">Est. Weight</div>
+              <div class="ai-trait-val">${escapeHtml(t.estimatedWeight || "Unable to estimate")}</div>
+            </div>
+            <div class="ai-trait-cell">
               <div class="ai-trait-label">Sex</div>
               <div class="ai-trait-val">${escapeHtml(t.sex || "Indeterminate")}</div>
             </div>
@@ -6749,6 +6757,7 @@
               <div class="ai-trait-val">${escapeHtml(condMeta.label)}</div>
             </div>
           </div>
+          ${t.sizeBasis ? `<div style="font-size:0.72rem;color:#93c5fd;margin-top:0.38rem;font-family:var(--font-mono);">Size/weight basis: ${escapeHtml(t.sizeBasis)}</div>` : ""}
           ${t.keyFieldMarks?.length ? `
             <div class="ai-marks-list">
               ${t.keyFieldMarks.map((m) => `<span class="ai-mark-chip">${escapeHtml(m)}</span>`).join("")}
