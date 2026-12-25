@@ -7675,3 +7675,152 @@ details[open] > .form-details-summary {
   cursor: grab;
   animation: tripPulse 1.4s ease-in-out infinite;
 }
+
+/* ==================== v83: Regional Species Completion (% per category in a State/Territory/Country) ==================== */
+.geo-region-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0 1.1rem 0.55rem;
+}
+.geo-region-type-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+.geo-mode-pill {
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.geo-mode-pill.active {
+  background: #0f766e;
+  color: #fff;
+}
+.geo-region-search {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1 1 280px;
+}
+.geo-region-search input {
+  flex: 1;
+  height: 34px;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-strong);
+  color: #fff;
+}
+.geo-region-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 1.1rem 0.65rem;
+}
+.geo-region-chip {
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.045);
+  color: #e4e4e7;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.geo-region-chip:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.14);
+}
+.geo-region-chip.active {
+  border-color: rgba(52, 211, 153, 0.75);
+  background: rgba(6, 78, 59, 0.65);
+  color: #a7f3d0;
+}
+.geo-active-region-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0 1.1rem 0.7rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(15, 118, 110, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  font-size: 0.84rem;
+  color: #fff;
+}
+.geo-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.55rem;
+  padding: 0 1.1rem 0.75rem;
+}
+.geo-cat-card {
+  padding: 0.62rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+.geo-cat-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  transform: translateY(-1px);
+}
+.geo-cat-card.is-complete {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.35), rgba(6, 78, 59, 0.25));
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.2);
+}
+.geo-cat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
+}
+.geo-cat-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f4f4f5;
+}
+.geo-cat-pct {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #6ee7b7;
+}
+.geo-cat-card.is-complete .geo-cat-pct {
+  color: #fde047;
+}
+.geo-cat-count {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  margin-top: 0.28rem;
+}
+.geo-visited-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 1.1rem 0.85rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+.geo-visited-stat {
+  color: var(--text-secondary);
+}
