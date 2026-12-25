@@ -809,7 +809,7 @@ window.WILDSPOT_FRIENDS = (() => {
 
     if (error) throw error;
 
-    // Best-effort notification so friend sees an alert badge when not viewing chat
+    // Best-effort notification so friend sees an alert badge & popup when not viewing chat
     try {
       const myProf = await ensureMyProfile();
       const who = myProf?.display_name || myProf?.username || "A friend";
@@ -818,7 +818,7 @@ window.WILDSPOT_FRIENDS = (() => {
         recipient_id: friendId,
         sender_id: user.id,
         type: "message",
-        title: `New message from ${who}`,
+        title: `💬 Message from ${who}`,
         body: preview,
         payload: { messageId: data.id, fromUserId: user.id }
       });
@@ -1054,7 +1054,7 @@ window.WILDSPOT_FRIENDS = (() => {
           recipient_id: f.otherId,
           sender_id: user.id,
           type: "message",
-          title: `${who} posted in All-Friends Chat`,
+          title: `💬 ${who} in All-Friends Chat`,
           body: preview,
           payload: { poolMessageId: data.id, fromUserId: user.id, isPool: true }
         }));
@@ -1275,6 +1275,37 @@ window.WILDSPOT_FRIENDS = (() => {
       .select("*")
       .single();
     if (error) throw error;
+
+    // Best-effort notification to every other member in this selective group chat
+    try {
+      const [{ data: grp }, { data: members }, myProf] = await Promise.all([
+        client.from("chat_groups").select("name, creator_id").eq("id", groupId).single(),
+        client.from("chat_group_members").select("user_id").eq("group_id", groupId),
+        ensureMyProfile()
+      ]);
+      const recipientIds = Array.from(new Set([
+        grp?.creator_id,
+        ...(members || []).map((m) => m.user_id)
+      ].filter((uid) => uid && uid !== user.id)));
+
+      if (recipientIds.length) {
+        const who = myProf?.display_name || myProf?.username || "A friend";
+        const grpName = grp?.name || "Group Chat";
+        const preview = body.length > 90 ? `${body.slice(0, 87)}...` : body;
+        const rows = recipientIds.map((uid) => ({
+          recipient_id: uid,
+          sender_id: user.id,
+          type: "message",
+          title: `💬 ${who} in ${grpName}`,
+          body: preview,
+          payload: { groupId, groupMessageId: data.id, fromUserId: user.id, isGroup: true }
+        }));
+        await client.from("friend_notifications").insert(rows);
+      }
+    } catch {
+      // non-fatal
+    }
+
     return data;
   }
 
