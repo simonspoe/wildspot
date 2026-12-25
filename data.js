@@ -494,6 +494,15 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v94",
+      version: "v94",
+      date: "Dec 25, 2026",
+      title: "Full 7-Rank Cascading Filters on ALL Percentage Panels",
+      highlights: [
+        "Upgraded both Dashboard Taxonomic Completion and Community Taxonomic Completion to include ALL 7 cascading rank filter dropdowns: Kingdom → Phylum → Class → Order → Group → Family → Genus, plus Sort (% High/Low, Most Found, Smallest Group, A–Z)!"
+      ]
+    },
+    {
       id: "v93",
       version: "v93",
       date: "Dec 25, 2026",
