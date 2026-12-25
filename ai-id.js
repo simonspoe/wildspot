@@ -499,6 +499,7 @@ window.WILDSPOT_AI = (() => {
 
   async function identifyPhotoWithGemini({
     dataUrl,
+    dataUrls = [],
     location = "",
     datetime = "",
     notes = "",
@@ -515,12 +516,17 @@ window.WILDSPOT_AI = (() => {
     if (!key) {
       throw new Error("Please enter your Gemini API key first to analyze photo pixels.");
     }
-    const imgParts = parseDataUrl(dataUrl);
-    if (!imgParts) {
+    const rawList = Array.isArray(dataUrls) && dataUrls.length ? dataUrls : (dataUrl ? [dataUrl] : []);
+    const imgPartsList = rawList.map(parseDataUrl).filter(Boolean).slice(0, 6);
+    if (!imgPartsList.length) {
       throw new Error("Please upload or attach a sighting photo first.");
     }
 
     let prompt = buildPrompt({ location, datetime, notes, hint, traitTags });
+    if (imgPartsList.length > 1) {
+      prompt += `\n\n--- MULTI-ANGLE ANALYSIS (${imgPartsList.length} PHOTOS OF THE SAME SUBJECT) ---\n`;
+      prompt += `The user attached ${imgPartsList.length} different photos/angles of the EXACT SAME individual organism, breed, or sign. Compare EVERY image together (head, face, ears, beak, back, belly/underside, wings, tail, legs, coat/scale patterns, color in different lighting, and scale cues across all angles) to make ONE unified, much more accurate identification and size/weight/color estimate!`;
+    }
     if ((excludedSpecies && excludedSpecies.length) || (refinementFeedback && refinementFeedback.length)) {
       prompt += `\n\n--- INTERACTIVE REFINEMENT ROUND ---\n`;
       prompt += `The user reviewed your previous suggestions and said NONE of them matched cleanly.\n`;
@@ -541,7 +547,7 @@ window.WILDSPOT_AI = (() => {
         contents: [{
           parts: [
             { text: prompt },
-            { inline_data: { mime_type: imgParts.mimeType, data: imgParts.base64 } }
+            ...imgPartsList.map((p) => ({ inline_data: { mime_type: p.mimeType, data: p.base64 } }))
           ]
         }],
         generationConfig: {
