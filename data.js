@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v72",
+      version: "v72",
+      date: "Dec 24, 2026",
+      title: "Animals Only, Plants Only & Full Kingdom-to-Genus Filters & Sorting",
+      highlights: [
+        "Added quick one-click Kingdom chips above the Sightings feed: All Life, Animals Only, Plants Only, Fungi Only, plus any other kingdom in your log (with live counts!).",
+        "Added cascading filter dropdowns for every taxonomic rank — Kingdom, Phylum, Class, Order, Group, Family & Genus — plus new Sort options (By Kingdom, Phylum, Class, Order, Group, Family & Genus)."
+      ]
+    },
+    {
       id: "v71",
       version: "v71",
       date: "Dec 24, 2026",
