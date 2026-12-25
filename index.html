@@ -2047,56 +2047,193 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: Quick Start Guide & Setup ==================== -->
+  <!-- ==================== MODAL: Quick Start Guide & Full Feature Directory ==================== -->
   <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
-          <h3 id="guideModalTitle" class="modal-title">WildSpot Quick Guide &amp; Setup</h3>
-          <p class="modal-subtitle">Everything you (and family/friends) need to know in one spot.</p>
+          <h3 id="guideModalTitle" class="modal-title">WildSpot Complete Guide &amp; Quick Jump</h3>
+          <p class="modal-subtitle">Explains every feature in WildSpot — click any button to jump straight there!</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="guideModal" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body" style="gap:0.75rem;">
-        <div class="install-guide-card" style="border-color:rgba(56,189,248,0.4);background:rgba(56,189,248,0.07);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-            <h4 style="margin:0;color:#bae6fd;">1. One-Time Free AI Key (For Photo ID &amp; Full Dossiers)</h4>
+        <!-- Search inside Guide + Quick Jump Pills -->
+        <div class="guide-search-wrap">
+          <input type="text" id="guideSearchInput" placeholder="Search the guide... (e.g. camera, recap, sound, csv, offline, morph, badges, snake)" autocomplete="off" />
+        </div>
+        <div class="guide-jump-bar" aria-label="Quick jump shortcuts">
+          <button type="button" class="guide-jump-pill" data-guide-go="dashboard">Dashboard</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="camera">Camera ID</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="ai">AI Photo / Sound</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="log">+ Log Sighting</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="recap">&#10024; Year Recap</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="around">Around You</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="encyclopedia">Encyclopedia</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="foodweb">Food Web</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="collective">Collective</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="friends">Friends &amp; Chat</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="wishlist">Wish List</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="trips">Field Trips</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="soundscape">Soundscape</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="trophies">Trophies</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="backup">Backup &amp; CSV</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="alerts">Alerts</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="updates">What's New</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="install">Install App</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="share">Share App</button>
+        </div>
+
+        <!-- Highlighted One-Time AI Key Card -->
+        <div class="install-guide-card guide-card" data-guide-keywords="ai key gemini api setup free photo sound dossier" style="border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.08);">
+          <div class="guide-card-head">
+            <h4 style="margin:0;color:#bae6fd;">1. One-Time Free AI Key (Photo ID, Sound ID &amp; Deep Dossiers)</h4>
             <button type="button" id="guideOpenAiBtn" class="btn-primary btn-sm">Set Up AI Key</button>
           </div>
           <ol style="margin:0.45rem 0 0;">
             <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">Google AI Studio</a> (free Google account) &rarr; click <strong>Create API key</strong>.</li>
-            <li>Copy the key (<code class="mono-inline">AIza...</code>), click the sparkle <strong>Smart AI ID</strong> button &rarr; <strong>Configure Key</strong> &rarr; paste &amp; save <strong>once per device</strong>.</li>
-            <li>Your key stays <strong>only inside your own browser</strong> (never shared with WildSpot or friends).</li>
-            <li><strong>Don't want a key?</strong> <em>Search Clues (No Key)</em>, logging, maps, Wikipedia encyclopedia, friends, chat &amp; challenges all work free without one!</li>
+            <li>Copy your key (<code class="mono-inline">AIza...</code>), click <strong>Set Up AI Key</strong> above (or the sparkle button in the header &rarr; <strong>Configure Key</strong>), paste &amp; save <strong>once per device</strong>.</li>
+            <li>Your key stays <strong>privately inside your own browser</strong> (never sent to friends or WildSpot).</li>
+            <li><strong>No key?</strong> Almost everything still works free — logging, maps, <em>Search Clues (No Key)</em>, Wikipedia encyclopedia, photo/sound libraries, Food Web, Recap, Soundscapes, friends &amp; chat!</li>
           </ol>
         </div>
 
-        <div class="guide-grid">
-          <div class="install-guide-card">
-            <h4>2. Upload, Drop, or Paste Photos</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Press <strong>Ctrl+V / Cmd+V</strong> anywhere on the app to paste a screenshot or copied image straight into <strong>Smart AI ID</strong> or <strong>Log Sighting</strong> — or drag &amp; drop / click Upload.</p>
+        <div class="guide-grid" id="guideCardsGrid">
+          <div class="install-guide-card guide-card" data-guide-keywords="camera snap take photo instant id video clip flip zoom focus flash torch retake native">
+            <div class="guide-card-head">
+              <h4>2. Snap &amp; Instant Camera ID</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="camera">Open Camera &rarr;</button>
+            </div>
+            <p>Tap the crimson <strong>camera icon</strong> in the header (or <strong>Take Photo</strong> in Log Sighting / AI ID). Defaults to your rear camera on phones with <strong>Tap-to-Focus</strong>, <strong>Pinch-to-Zoom</strong>, <strong>Flash/Torch</strong>, <strong>Flip</strong>, optional <strong>Preview/Retake</strong> checkbox, a <strong>30s Video Clip</strong> mode, and a <strong>Native</strong> camera fallback. In <em>Instant AI ID</em> mode, snapping automatically runs AI species ID!</p>
           </div>
-          <div class="install-guide-card">
-            <h4>3. Points, Variants &amp; Badges</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Only <strong>wild living</strong> sightings earn normal points (rarer = way more points, plus huge bonuses for true mutations like melanistic/albino!). <strong>Domestic animals &amp; signs/remains = 0 pts</strong> unless enabled in a custom Challenge. Badges are strictly <strong>1 unique photo crest per 100% completed group</strong>.</p>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="ai smart identify photo video paste ctrl+v upload drop sound call record refinement clue">
+            <div class="guide-card-head">
+              <h4>3. Smart AI Photo, Video &amp; Sound ID</h4>
+              <div class="guide-card-btns">
+                <button type="button" class="guide-link-btn" data-guide-go="ai">Photo AI &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="ai-sound">Sound AI &rarr;</button>
+              </div>
+            </div>
+            <p>Upload, drag &amp; drop, or press <strong>Ctrl+V / Cmd+V</strong> anywhere to paste an image straight into Smart AI ID. Switch to <strong>Sound / Call ID</strong> to record 5–30s of a bird, frog, insect, or mammal call (auto-logs as a <em>Call / Sound</em> sign). If AI's guesses aren't right, type why in the <strong>Refinement Helper</strong> to get sharper suggestions!</p>
           </div>
-          <div class="install-guide-card">
-            <h4>4. Exact Map Pins &amp; Date Cutoff</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Photos auto-check EXIF GPS when available — or click any pin &rarr; <strong>Drag Pin</strong> to move it right where you saw it. Use <strong>Date Cutoff</strong> (&ldquo;Custom Date...&rdquo;) to hide older pins, and toggle <strong>Range Map</strong> / <strong>Migration Path</strong> overlays.</p>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="log sighting signs tracks scat droppings nest burrow shed fossil remains domestic duplicate card share">
+            <div class="guide-card-head">
+              <h4>4. Logging Sightings, Animal Signs &amp; Cards</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="log">+ Log Sighting &rarr;</button>
+            </div>
+            <p>Log living wildlife, plants, fungi, <strong>domestic animals</strong>, or <strong>18+ non-living signs</strong> (tracks, scat, pellets, nests, burrows, webs, hives, eggs, sheds, antlers, feathers, chew marks, galls, remains, fossils &amp; calls). Non-living signs stay in a separate section. Includes a <strong>Duplicate Sighting Guard</strong> and a <strong>Card</strong> button on each sighting to export a shareable PNG trading card!</p>
           </div>
-          <div class="install-guide-card">
-            <h4>5. Friends, Chat &amp; Challenges</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Open <strong>Friends</strong>, copy your private <code class="mono-inline">WS-XXXXXX</code> Friend Code, and share <strong>https://simonspoe.github.io/wildspot/</strong>. Only accepted friends can see your sightings, chat live, get sighting/badge notifications, compete in Challenges, and view the Leaderboard.</p>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="points score rarity mythic variant morph mutation melanistic albino leucistic piebald badges trophy 100%">
+            <div class="guide-card-head">
+              <h4>5. WildSpot Points, Variants &amp; 100% Badges</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="trophies">Open Trophies &rarr;</button>
+            </div>
+            <p>Only <strong>wild living</strong> sightings earn normal points (rarer species = way more points, plus huge bonuses for true mutations like melanistic, albino, leucistic, piebald, erythristic, etc.). <strong>Domestic animals &amp; signs = 0 pts</strong> (unless a custom Challenge enables them!). Completion badges give strictly <strong>1 unique species-matched crest per 100% completed group</strong>.</p>
           </div>
-          <div class="install-guide-card">
-            <h4>6. Cloud Sync &amp; Storage</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Sign in with the same account on your PC and phone to sync everything. Photos compress to crisp WebP and auto-save to high-capacity <strong>IndexedDB</strong> (hundreds of MB+) so you won't hit the 5 MB limit — plus <strong>Optimize Photos</strong> lives in Backup &amp; Restore.</p>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="year recap review wrapped youtube music streak chart rarest hotspot poster share">
+            <div class="guide-card-head">
+              <h4>6. Year-in-Review Recap (Story Mode!)</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="recap">&#10024; Play Recap &rarr;</button>
+            </div>
+            <p>Like a music-app recap! Watch <strong>8 animated full-screen slides</strong> covering your total sightings, WildSpot points, top taxonomic group, rarest find spotlight, 12-month peak chart, longest weekly streak, signs/badges, and #1 hotspot — with a <strong>Year / All Time</strong> dropdown, pause/resume, tap-to-skip, and a downloadable <strong>1080&times;1920 Share Card PNG</strong>!</p>
           </div>
-          <div class="install-guide-card">
-            <h4>7. Install on Taskbar / Phone</h4>
-            <p style="margin:0;font-size:0.8rem;color:var(--text-secondary);">Click the <strong>Install</strong> phone icon in the header (or Edge/Chrome menu &rarr; <em>Apps &rarr; Install</em>, or iPhone Safari <em>Share &rarr; Add to Home Screen</em>). New installs immediately get the <strong>Red Cobra</strong> app icon!</p>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="map global pins exif gps drag cluster date cutoff range migration friends pins">
+            <div class="guide-card-head">
+              <h4>7. World Map, Clusters, Ranges &amp; Cutoffs</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="map">Go to Map &rarr;</button>
+            </div>
+            <p>Photos auto-read EXIF GPS when available — or click any pin &rarr; <strong>Drag Pin</strong> to place it exactly where you saw it. Nearby pins group into glowing crimson <strong>cluster bubbles</strong> when zoomed out (click to zoom in!). Filter by taxonomy, custom <strong>Date Cutoff</strong>, toggle <strong>Friends' Pins</strong>, and overlay live <strong>Range Maps</strong> &amp; <strong>Migration Paths</strong>.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="sort filter kingdom phylum class order group family genus animals plants fungi starred favorite">
+            <div class="guide-card-head">
+              <h4>8. Filters, Sorting &amp; Starred Favorites</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="feed">Go to Feed &rarr;</button>
+            </div>
+            <p>Use one-click <strong>Animals Only / Plants Only / Fungi Only</strong> chips and 7 cascading dropdowns (<strong>Kingdom &rarr; Genus</strong>). Sort by newest, oldest, rarest, highest points, closest related, A–Z, or taxonomic rank. Tap the <strong>&#9733; star</strong> on your own or friends' sightings to build your Starred Favorites list!</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="around you local nearby weather season time peak activity predictions">
+            <div class="guide-card-head">
+              <h4>9. Around You (Live Wildlife Predictions)</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="around">Open Around You &rarr;</button>
+            </div>
+            <p>Predicts what life is common and likely active <strong>right now</strong> around your location using the current <strong>time of year, time of day, local weather, and regional sightings</strong> — with live photos from multiple sources so you know what to look for before stepping outside.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="encyclopedia wiki gbif history theory fact proven evolution age male female morph mutation signs tracks photos sounds calls first aid care legal pest">
+            <div class="guide-card-head">
+              <h4>10. Instant Encyclopedia (Full Field Dossiers)</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="encyclopedia">Open Encyclopedia &rarr;</button>
+            </div>
+            <p>Click any sighting card or map popup for an instant dossier — <strong>no key needed</strong>! Includes <strong>6 photo sources</strong> (iNat, GBIF, Wikipedia, Wikimedia, Archive.org, Openverse), <strong>11 color morph tabs</strong>, <strong>12 sign photo tabs</strong>, <strong>Age &amp; Male vs. Female photos</strong>, <strong>verified real sounds</strong>, <strong>Species History &amp; Theory badges</strong> (evolution/deep-time marked as <em>Widely Accepted Theory</em>), <strong>species-specific First Aid</strong>, and <strong>Care / Legality / Pest</strong> info.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="food web trophic predator prey apex omnivore herbivore plant decomposer missing links">
+            <div class="guide-card-head">
+              <h4>11. Interactive Personal Food Web</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="foodweb">Open Food Web &rarr;</button>
+            </div>
+            <p>Automatically turns the species you've spotted into an interactive ecological web across <strong>Apex Predators, Predators, Omnivores, Herbivores/Pollinators, Plants &amp; Decomposers</strong>. Click any species to spotlight who eats what, and read <strong>Missing Links to Find</strong> tips!</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="soundscape ambient background audio rainforest amazon ocean whale beach desert swamp mountain rain thunder day night sleep timer">
+            <div class="guide-card-head">
+              <h4>12. Background Nature Soundscape Mixer</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="soundscape">Open Soundscape &rarr;</button>
+            </div>
+            <p><strong>OFF by default</strong> (click the speaker icon in the header). Pick from <strong>7 biome-authentic soundscapes</strong> (Amazon Rainforest, Forest, Desert, Ocean Whales, Beach Gulls, Florida Swamp, Mountain), toggle <strong>Night / Day</strong> active species, add <strong>Rain / Thunderstorms</strong>, mix 8 sliders, layer <strong>real wildlife calls</strong>, or set a gentle fade-out <strong>Sleep Timer</strong>.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="wish list target dream find field trip outing hike session banner auto tag">
+            <div class="guide-card-head">
+              <h4>13. Target Wish List &amp; Field Trip Mode</h4>
+              <div class="guide-card-btns">
+                <button type="button" class="guide-link-btn" data-guide-go="wishlist">Wish List &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="trips">Field Trips &rarr;</button>
+              </div>
+            </div>
+            <p>Add dream species to your <strong>Wish List</strong> — they auto-check off with a celebration the moment you log them! Start a <strong>Field Trip</strong> before a hike or outing to show a live banner that counts finds/points and <strong>auto-tags</strong> every sighting under that trip.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="friends family code chat dm group pool selective challenges leaderboard collective badges">
+            <div class="guide-card-head">
+              <h4>14. Collective, Friends, 3 Chats &amp; Challenges</h4>
+              <div class="guide-card-btns">
+                <button type="button" class="guide-link-btn" data-guide-go="collective">Collective &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="friends">Friends &rarr;</button>
+              </div>
+            </div>
+            <p><strong>Collective</strong> shows every species spotted across the whole app with community percentages/badges. In <strong>Friends</strong>, swap your private <code class="mono-inline">WS-XXXXXX</code> Friend Code to see each other's sightings, use <strong>3 chat modes</strong> (1-on-1 DMs, All-Friends pool &amp; Selective Group Chats), run custom <strong>Challenges</strong> (even counting domestic/signs if chosen!), and climb Total &amp; Average Score leaderboards.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="offline sync queue backup json csv spreadsheet restore optimize storage indexeddb taxonomy typo fix">
+            <div class="guide-card-head">
+              <h4>15. Offline Queue, Cloud Sync, CSV &amp; Cleanup</h4>
+              <button type="button" class="guide-link-btn" data-guide-go="backup">Backup &amp; Tools &rarr;</button>
+            </div>
+            <p>Sign in to sync across PC &amp; phone. Photos compress to crisp WebP in high-capacity <strong>IndexedDB</strong> (hundreds of MB+). Lost cell signal? Sightings queue safely offline and <strong>auto-upload on reconnect</strong>! Also includes <strong>Optimize Photos</strong>, <strong>Download CSV</strong> (for Excel/Sheets/iNat), <strong>Fix Typos</strong> taxonomy cleanup, and JSON Backup/Restore.</p>
+          </div>
+
+          <div class="install-guide-card guide-card" data-guide-keywords="notifications alerts off device popup updates changelog share text email install pwa cobra icon taskbar pixel iphone">
+            <div class="guide-card-head">
+              <h4>16. Alerts, Updates, Sharing &amp; Install App</h4>
+              <div class="guide-card-btns">
+                <button type="button" class="guide-link-btn" data-guide-go="alerts">Alerts &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="updates">Updates &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="share">Share &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="install">Install &rarr;</button>
+              </div>
+            </div>
+            <p>Choose <strong>Off / In-App Only / In-App + Device</strong> notifications (device popups are OFF by default). Check <strong>What's New</strong> for recent updates, send WildSpot via text/email/link with <strong>Share</strong>, and <strong>Install</strong> it to your Windows Taskbar, Start Menu, Pixel, or iPhone home screen with the <strong>Red Cobra</strong> logo!</p>
           </div>
         </div>
+        <div id="guideNoResults" class="empty-state hidden" style="padding:1.5rem;">No guide topics match that search — try words like <em>camera</em>, <em>recap</em>, <em>sound</em>, <em>csv</em>, <em>offline</em>, or <em>friends</em>.</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-close-modal="guideModal">Got It</button>
