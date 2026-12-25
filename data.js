@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v59",
+      version: "v59",
+      date: "Dec 24, 2026",
+      title: "5+ Online Picture Sources (GBIF, Wikipedia, Wikimedia & Openverse)",
+      highlights: [
+        "Added GBIF Occurrence Media (eBird, museums, Pl@ntNet, Observation.org & parks), Wikipedia Article Media Galleries, and Openverse (Flickr, Smithsonian, NYPL & museums) alongside iNaturalist and Wikimedia Commons.",
+        "Added clickable Source Filter chips right inside every photo gallery (All, iNaturalist, GBIF, Wikipedia, Wikimedia, Openverse/Flickr) plus automatic Needs-ID fallback for rare stages, morphs & signs.",
+        "Added the full multi-source browsable Photo Gallery directly inside every Encyclopedia species page, and expanded Around You photo fallbacks to GBIF & Wikimedia."
+      ]
+    },
+    {
       id: "v58",
       version: "v58",
       date: "Dec 24, 2026",
