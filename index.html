@@ -196,7 +196,7 @@
       </button>
       <button type="button" id="tabCollectiveBtn" class="page-tab" data-page-tab="collective">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        <span>Collective</span>
+        <span>Community</span>
         <span class="mono-pill tab-count-pill" id="collectiveSpeciesCount">0</span>
       </button>
       <button type="button" id="tabFriendsBtn" class="page-tab" data-page-tab="friends">
@@ -1052,12 +1052,12 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE VIEW: Collective Sightings (All App Users) ==================== -->
-    <section id="collectiveView" class="page-view hidden" aria-label="Collective species sightings across WildSpot">
+    <!-- ==================== PAGE VIEW: Community Sightings (All App Users) ==================== -->
+    <section id="collectiveView" class="page-view hidden" aria-label="Community species sightings across WildSpot">
       <div class="panel" style="padding:1rem 1.15rem;margin-bottom:0.9rem;">
         <div class="panel-header" style="padding:0 0 0.75rem 0;border-bottom:1px solid var(--border);margin-bottom:0.75rem;">
           <div class="panel-title-group">
-            <h2 class="panel-title">Collective Sightings Dex</h2>
+            <h2 class="panel-title">Community Sightings Dex</h2>
             <span class="mono-pill" id="collectiveCountBadge">0</span>
             <span class="map-free-note" style="color:var(--emerald);">Every species ever spotted on WildSpot &bull; Privacy-Safe (no GPS or names)</span>
           </div>
@@ -1086,18 +1086,21 @@
             <div class="kpi-sub">Combined logs across app</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-header"><span class="kpi-label">Collective Badges</span></div>
+            <div class="kpi-header"><span class="kpi-label">Community Badges</span></div>
             <div class="kpi-value" id="collectiveKpiBadges" style="color:#fcd34d;">0</div>
             <div class="kpi-sub" id="collectiveKpiUnseenSub">0 not seen by you</div>
           </div>
         </div>
 
-        <!-- Collective App-Wide Taxonomic Completion % & Badges -->
+        <!-- Rarest Discovery in the Community Spotlight -->
+        <div id="communityRarestCard" class="community-rarest-card hidden" role="region" aria-label="Rarest discovery in the community"></div>
+
+        <!-- Community App-Wide Taxonomic Completion % & Badges -->
         <div class="collective-progress-grid">
           <div class="collective-subpanel">
             <div class="collective-subpanel-head">
               <div>
-                <h3 class="collective-subpanel-title">Collective Taxonomic Completion</h3>
+                <h3 class="collective-subpanel-title">Community Taxonomic Completion</h3>
                 <p class="collective-subpanel-sub">All wild living native species discovered app-wide combined. Click any bar to filter below.</p>
               </div>
               <button type="button" id="collectiveTaxonClearBtn" class="btn-ghost btn-sm hidden">Clear Filter</button>
@@ -1157,7 +1160,7 @@
         </div>
 
         <div class="feed-toolbar" style="margin-top:0.65rem;">
-          <input type="text" id="collectiveSearchInput" class="toolbar-input" placeholder="Search collective species, family, genus..." aria-label="Search collective species" />
+          <input type="text" id="collectiveSearchInput" class="toolbar-input" placeholder="Search community species, family, genus..." aria-label="Search community species" />
           <select id="collectiveGroupFilter" class="toolbar-select" aria-label="Filter by group">
             <option value="all">All Groups</option>
           </select>
@@ -1805,6 +1808,10 @@
               <input type="checkbox" id="aiAppendTraitsCheck" checked />
               <span>Append detected breed, morph, age, health, call cues &amp; field marks to Field Notes</span>
             </label>
+            <label class="ai-checkbox-row" style="margin-top:0.15rem;color:#fde68a;">
+              <input type="checkbox" id="aiMultiSubjectToggle" />
+              <span><strong>Multi-Subject Scan</strong> — detect multiple animals/plants/signs in one photo (off by default)</span>
+            </label>
           </div>
         </div>
 
@@ -2127,7 +2134,7 @@
           <button type="button" class="guide-jump-pill" data-guide-go="around">Around You</button>
           <button type="button" class="guide-jump-pill" data-guide-go="encyclopedia">Encyclopedia</button>
           <button type="button" class="guide-jump-pill" data-guide-go="foodweb">Food Web</button>
-          <button type="button" class="guide-jump-pill" data-guide-go="collective">Collective</button>
+          <button type="button" class="guide-jump-pill" data-guide-go="collective">Community</button>
           <button type="button" class="guide-jump-pill" data-guide-go="friends">Friends &amp; Chat</button>
           <button type="button" class="guide-jump-pill" data-guide-go="wishlist">Wish List</button>
           <button type="button" class="guide-jump-pill" data-guide-go="trips">Field Trips</button>
@@ -2257,15 +2264,15 @@
             <p>Add dream species to your <strong>Wish List</strong> — they auto-check off with a celebration the moment you log them! Start a <strong>Field Trip</strong> before a hike or outing to show a live banner that counts finds/points and <strong>auto-tags</strong> every sighting under that trip.</p>
           </div>
 
-          <div class="install-guide-card guide-card" data-guide-keywords="friends family code chat dm group pool selective challenges leaderboard collective badges">
+          <div class="install-guide-card guide-card" data-guide-keywords="community collective friends family code chat dm group pool selective challenges leaderboard badges rarest">
             <div class="guide-card-head">
-              <h4>14. Collective, Friends, 3 Chats &amp; Challenges</h4>
+              <h4>14. Community, Friends, 3 Chats &amp; Challenges</h4>
               <div class="guide-card-btns">
-                <button type="button" class="guide-link-btn" data-guide-go="collective">Collective &rarr;</button>
+                <button type="button" class="guide-link-btn" data-guide-go="collective">Community &rarr;</button>
                 <button type="button" class="guide-link-btn" data-guide-go="friends">Friends &rarr;</button>
               </div>
             </div>
-            <p><strong>Collective</strong> shows every species spotted across the whole app with community percentages/badges. In <strong>Friends</strong>, swap your private <code class="mono-inline">WS-XXXXXX</code> Friend Code to see each other's sightings, use <strong>3 chat modes</strong> (1-on-1 DMs, All-Friends pool &amp; Selective Group Chats), run custom <strong>Challenges</strong> (even counting domestic/signs if chosen!), and climb Total &amp; Average Score leaderboards.</p>
+            <p><strong>Community</strong> shows every species spotted across the whole app, highlights the <strong>#1 Rarest Discovery in the Community</strong>, and tracks community percentages/badges. In <strong>Friends</strong>, swap your private <code class="mono-inline">WS-XXXXXX</code> Friend Code to see each other's sightings, use <strong>3 chat modes</strong> (1-on-1 DMs, All-Friends pool &amp; Selective Group Chats), run custom <strong>Challenges</strong> (even unlimited or counting domestic/signs!), and climb Total &amp; Average Score leaderboards.</p>
           </div>
 
           <div class="install-guide-card guide-card" data-guide-keywords="offline sync queue backup json csv spreadsheet restore optimize storage indexeddb taxonomy typo fix">
