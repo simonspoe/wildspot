@@ -4211,6 +4211,241 @@
     });
   }
 
+  let commVoteScope = "month"; // "month" | "season" | "year"
+  let commVotePeriod = "";
+  let commVoteNominees = [];
+  let commVoteBound = false;
+  let commVoteLoading = false;
+  let commVoteInitToken = "";
+
+  function getCommunityVotePeriodOptions(scope) {
+    const now = new Date();
+    const set = new Set();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const curSeason = getSeasonKeyForDate(now);
+    const curYear = String(now.getFullYear());
+
+    if (scope === "month") set.add(curMonth);
+    else if (scope === "season") set.add(curSeason);
+    else set.add(curYear);
+
+    // Harvest additional active periods from community rows & own sightings
+    const dates = [];
+    (collectiveRows || []).forEach((r) => {
+      if (r.last_sighted_at) dates.push(r.last_sighted_at);
+      if (r.first_sighted_at) dates.push(r.first_sighted_at);
+    });
+    (state.sightings || []).forEach((s) => { if (s.datetime) dates.push(s.datetime); });
+
+    dates.forEach((dt) => {
+      const d = new Date(dt);
+      if (Number.isNaN(d.getTime())) return;
+      if (scope === "month") set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      else if (scope === "season") set.add(getSeasonKeyForDate(d));
+      else set.add(String(d.getFullYear()));
+    });
+
+    if (scope === "month") {
+      return Array.from(set).sort().reverse().map((val) => {
+        const [y, m] = val.split("-").map(Number);
+        return { value: val, label: `${FULL_MONTH_NAMES[m - 1]} ${y}` };
+      });
+    }
+    if (scope === "season") {
+      const rank = { winter: 4, fall: 3, summer: 2, spring: 1 };
+      return Array.from(set).sort((a, b) => {
+        const [ya, sa] = a.split("-");
+        const [yb, sb] = b.split("-");
+        return (Number(yb) - Number(ya)) || ((rank[sb] || 0) - (rank[sa] || 0));
+      }).map((val) => ({ value: val, label: formatSeasonLabel(val) }));
+    }
+    return Array.from(set).sort().reverse().map((val) => ({ value: val, label: val }));
+  }
+
+  function ensureCommunityVoteInit() {
+    if (!commVoteBound) {
+      commVoteBound = true;
+      $("commVoteScopeTabs")?.querySelectorAll("[data-vote-scope]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          commVoteScope = btn.dataset.voteScope || "month";
+          $("commVoteScopeTabs").querySelectorAll("[data-vote-scope]").forEach((b) => b.classList.toggle("active", b === btn));
+          populateCommVotePeriods();
+          loadAndRenderCommunityVotes();
+        });
+      });
+      $("commVotePeriodSelect")?.addEventListener("change", (e) => {
+        commVotePeriod = e.target.value;
+        loadAndRenderCommunityVotes();
+      });
+      $("commVoteSearchInput")?.addEventListener("input", () => renderCommunityVoteCards());
+    }
+    const signedIn = Boolean(CLOUD?.getCurrentUser?.());
+    const token = `${signedIn ? "in" : "out"}::${(collectiveRows || []).length}`;
+    if (token !== commVoteInitToken) {
+      commVoteInitToken = token;
+      populateCommVotePeriods();
+      loadAndRenderCommunityVotes();
+    }
+  }
+
+  function populateCommVotePeriods() {
+    const sel = $("commVotePeriodSelect");
+    const opts = getCommunityVotePeriodOptions(commVoteScope);
+    if (!opts.some((o) => o.value === commVotePeriod)) {
+      commVotePeriod = opts[0]?.value || "";
+    }
+    if (sel) {
+      sel.innerHTML = opts.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === commVotePeriod ? " selected" : ""}>${escapeHtml(o.label)}</option>`).join("");
+    }
+  }
+
+  async function loadAndRenderCommunityVotes() {
+    const grid = $("commVoteGrid");
+    const leader = $("commVoteLeaderBanner");
+    if (!grid) return;
+    const signedIn = Boolean(CLOUD?.getCurrentUser?.());
+    if (!signedIn || !FRIENDS?.fetchCommunityVoteNominees) {
+      leader?.classList.add("hidden");
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Sign in to vote for Community Find of the Month, Season &amp; Year!</div>`;
+      return;
+    }
+    if (!commVotePeriod) populateCommVotePeriods();
+    commVoteLoading = true;
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Loading nominees &amp; live votes...</div>`;
+    try {
+      const rows = await FRIENDS.fetchCommunityVoteNominees(commVoteScope, commVotePeriod);
+      commVoteNominees = Array.isArray(rows) ? rows : [];
+      renderCommunityVoteCards();
+    } catch (err) {
+      leader?.classList.add("hidden");
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Could not load voting nominees: ${escapeHtml(err?.message || "network error")}</div>`;
+    } finally {
+      commVoteLoading = false;
+    }
+  }
+
+  function renderCommunityVoteCards() {
+    const grid = $("commVoteGrid");
+    const leaderEl = $("commVoteLeaderBanner");
+    const statusPill = $("commVoteStatusPill");
+    if (!grid) return;
+
+    const myId = CLOUD?.getCurrentUser?.()?.id || "";
+    const totalVotes = commVoteNominees.reduce((acc, r) => acc + (Number(r.vote_count) || 0), 0);
+    const myVote = commVoteNominees.find((r) => r.voted_by_me);
+    const scopeLabel = commVoteScope === "month" ? "Month" : (commVoteScope === "season" ? "Season" : "Year");
+    if (statusPill) {
+      statusPill.textContent = myVote
+        ? `✓ You voted • ${totalVotes} total vote${totalVotes === 1 ? "" : "s"}`
+        : `${totalVotes} vote${totalVotes === 1 ? "" : "s"} • Cast yours!`;
+    }
+
+    const top = commVoteNominees.find((r) => Number(r.vote_count) > 0);
+    if (leaderEl) {
+      if (top) {
+        const icon = getGroupIcon(top.tax_group, top.tax_class);
+        const vCount = Number(top.vote_count) || 0;
+        leaderEl.innerHTML = `
+          <img class="comm-vote-leader-thumb" src="${escapeHtml(top.photo || icon)}" alt="${escapeHtml(top.common_name)}" />
+          <div style="min-width:0;flex:1;">
+            <div class="comm-record-kicker">&#128081; Leading Find of the ${scopeLabel}</div>
+            <div style="font-size:0.96rem;font-weight:800;color:#fff;">${escapeHtml(top.common_name)}</div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.2rem;">
+              <span class="comm-record-pill finder">&#128100; ${escapeHtml(top.finder_name || "Explorer")}</span>
+              ${top.safe_location ? `<span class="comm-record-pill loc">&#128205; ${escapeHtml(top.safe_location)}</span>` : ""}
+              <span class="comm-record-pill" style="color:#fde68a;border-color:rgba(253,224,71,0.5);">&#128499;&#65039; ${vCount} vote${vCount === 1 ? "" : "s"}</span>
+            </div>
+          </div>
+        `;
+        leaderEl.classList.remove("hidden");
+        leaderEl.onclick = () => openEncyclopediaForSpeciesObject({
+          commonName: top.common_name, scientificName: top.scientific_name || "",
+          kingdom: top.kingdom || "", phylum: top.phylum || "", taxClass: top.tax_class || "",
+          order: top.tax_order || "", group: top.tax_group || "", family: top.family || "",
+          genus: top.genus || "", conservation: top.conservation || "DD", photo: top.photo || ""
+        });
+      } else {
+        leaderEl.classList.add("hidden");
+      }
+    }
+
+    const q = String($("commVoteSearchInput")?.value || "").trim().toLowerCase();
+    const filtered = commVoteNominees.filter((n) => {
+      if (!q) return true;
+      return `${n.common_name || ""} ${n.scientific_name || ""} ${n.finder_name || ""} ${n.safe_location || ""}`.toLowerCase().includes(q);
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">${commVoteNominees.length ? "No nominees match your search." : "No wild community sightings logged in this period yet!"}</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map((n, idx) => {
+      const icon = getGroupIcon(n.tax_group, n.tax_class);
+      const rcm = getConservationMeta(n.conservation);
+      const vCount = Number(n.vote_count) || 0;
+      const isMine = n.owner_id === myId;
+      return `
+        <div class="comm-vote-card ${n.voted_by_me ? "is-voted" : ""}">
+          <div class="comm-vote-top" data-vote-info="${idx}" title="Click to open Encyclopedia dossier">
+            <img class="comm-record-thumb" src="${escapeHtml(n.photo || icon)}" alt="${escapeHtml(n.common_name)}" />
+            <div style="min-width:0;flex:1;">
+              <div class="comm-record-name">${escapeHtml(n.common_name)}</div>
+              <div class="comm-record-meta">
+                <span class="badge ${rcm.badgeClass}" style="font-size:0.54rem;padding:1px 5px;">${rcm.code}</span>
+                ${n.rarity_score !== null && n.rarity_score !== undefined ? `<span class="comm-record-pill" style="color:#fde68a;">&#10024; ${escapeHtml(n.rarity_tier || "Rarity")} ${n.rarity_score}</span>` : ""}
+              </div>
+              <div class="comm-record-meta">
+                <span class="comm-record-pill finder">&#128100; ${escapeHtml(isMine ? "Your Find" : (n.finder_name || "Explorer"))}</span>
+                ${n.safe_location ? `<span class="comm-record-pill loc">&#128205; ${escapeHtml(n.safe_location)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="comm-vote-footer">
+            <span class="comm-vote-tally">&#128499;&#65039; ${vCount} vote${vCount === 1 ? "" : "s"}</span>
+            <button type="button" class="comm-vote-btn ${n.voted_by_me ? "is-voted" : ""}" data-vote-cast="${idx}">
+              ${n.voted_by_me ? "&#10003; Voted" : "&#9650; Vote"}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll("[data-vote-info]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const n = filtered[Number(el.dataset.voteInfo)];
+        if (!n) return;
+        openEncyclopediaForSpeciesObject({
+          commonName: n.common_name, scientificName: n.scientific_name || "",
+          kingdom: n.kingdom || "", phylum: n.phylum || "", taxClass: n.tax_class || "",
+          order: n.tax_order || "", group: n.tax_group || "", family: n.family || "",
+          genus: n.genus || "", conservation: n.conservation || "DD", photo: n.photo || ""
+        });
+      });
+    });
+
+    grid.querySelectorAll("[data-vote-cast]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const n = filtered[Number(btn.dataset.voteCast)];
+        if (!n) return;
+        btn.disabled = true;
+        try {
+          if (n.voted_by_me) {
+            await FRIENDS.removeCommunityVote(commVoteScope, commVotePeriod);
+            showToast("Vote Removed", `Cleared your Find of the ${scopeLabel} vote.`, "info", { duration: 2800 });
+          } else {
+            await FRIENDS.castCommunityVote(commVoteScope, commVotePeriod, n.owner_id, n.sighting_id);
+            showToast("Vote Recorded!", `You voted for ${n.common_name} as Find of the ${scopeLabel}!`, "success", { duration: 3500 });
+          }
+          await loadAndRenderCommunityVotes();
+        } catch (err) {
+          showToast("Vote Failed", err?.message || "Could not save vote.", "warn");
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   let commRecordsCat = "all";
   let commRecordsControlsBound = false;
   let lastCommunityRecordsRows = [];
@@ -10404,6 +10639,7 @@
     renderCollectiveProgressAndBadges(allRows);
     renderRankHallOfFame(allRows);
     renderCommunityRecordsSection(allRows);
+    ensureCommunityVoteInit();
 
     // v98: 4-Card Community Rarest Hall of Fame (Animal, Plant, Fungus & Sign — with Finder Name & Location!)
     const rarestEl = $("communityRarestCard");
