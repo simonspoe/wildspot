@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v102",
+      version: "v102",
+      date: "Dec 25, 2026",
+      title: "Monthly & Seasonal Recaps + Strict Recordholder Accuracy Fix!",
+      highlights: [
+        "Added Monthly Recap (daily streak + week-by-week chart + peak day) and Seasonal Recap (Spring / Summer / Fall / Winter 3-month chart) right beside Year Recap — plus quick switcher tabs inside the Recap player!",
+        "Fixed cross-kingdom mismatches in Community & World Recordholders (for example, 'Milkweed Assassin Bug' can no longer match 'Milkweed' plants or show up as Smallest Plant!). All lookups now enforce kingdom & class compatibility and whole-word multi-word matching.",
+        "Also tightened animal group accuracy: removed unmeasured viral Orca bite-force figure, corrected Atlantic Horseshoe Crab from crustacean to arthropod/chelicerate, and added accurate insect trait profiles for Milkweed Assassin Bug, Large Milkweed Bug & Small Milkweed Bug!"
+      ]
+    },
+    {
       id: "v101",
       version: "v101",
       date: "Dec 25, 2026",
