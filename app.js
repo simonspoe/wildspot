@@ -17574,11 +17574,87 @@
     }, 6500);
   }
 
-  function computeRecapStats(yearFilter) {
-    const list = state.sightings.filter((s) => {
-      if (yearFilter === "all") return true;
+  let recapMode = "year"; // "year" | "month" | "season"
+
+  const FULL_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const SHORT_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function getSeasonKeyForDate(d) {
+    const m = d.getMonth(); // 0=Jan..11=Dec
+    const y = d.getFullYear();
+    if (m === 11) return `${y}-winter`; // Dec starts Winter YYYY–(YYYY+1)
+    if (m <= 1) return `${y - 1}-winter`; // Jan/Feb belong to prior Dec's Winter
+    if (m <= 4) return `${y}-spring`;
+    if (m <= 7) return `${y}-summer`;
+    return `${y}-fall`;
+  }
+
+  function formatSeasonLabel(key) {
+    const [yrStr, sName] = String(key || "").split("-");
+    const yr = Number(yrStr);
+    if (sName === "winter") return `❄️ Winter ${yr}–${String(yr + 1).slice(-2)}`;
+    if (sName === "spring") return `🌸 Spring ${yr}`;
+    if (sName === "summer") return `☀️ Summer ${yr}`;
+    return `🍂 Fall ${yr}`;
+  }
+
+  function getSeasonMonths(key) {
+    const sName = String(key || "").split("-")[1];
+    if (sName === "winter") return [{ m: 11, lbl: "Dec" }, { m: 0, lbl: "Jan" }, { m: 1, lbl: "Feb" }];
+    if (sName === "spring") return [{ m: 2, lbl: "Mar" }, { m: 3, lbl: "Apr" }, { m: 4, lbl: "May" }];
+    if (sName === "summer") return [{ m: 5, lbl: "Jun" }, { m: 6, lbl: "Jul" }, { m: 7, lbl: "Aug" }];
+    return [{ m: 8, lbl: "Sep" }, { m: 9, lbl: "Oct" }, { m: 10, lbl: "Nov" }];
+  }
+
+  function getRecapPeriods(mode) {
+    if (mode === "month") {
+      const set = new Set();
+      state.sightings.forEach((s) => {
+        const d = new Date(s.datetime);
+        if (!Number.isNaN(d.getTime())) {
+          set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+        }
+      });
+      const sorted = Array.from(set).sort().reverse();
+      return sorted.map((val) => {
+        const [y, m] = val.split("-").map(Number);
+        return { value: val, label: `${FULL_MONTH_NAMES[m - 1]} ${y}` };
+      });
+    }
+    if (mode === "season") {
+      const orderRank = { winter: 4, fall: 3, summer: 2, spring: 1 };
+      const set = new Set();
+      state.sightings.forEach((s) => {
+        const d = new Date(s.datetime);
+        if (!Number.isNaN(d.getTime())) set.add(getSeasonKeyForDate(d));
+      });
+      const sorted = Array.from(set).sort((a, b) => {
+        const [ya, sa] = a.split("-");
+        const [yb, sb] = b.split("-");
+        return (Number(yb) - Number(ya)) || ((orderRank[sb] || 0) - (orderRank[sa] || 0));
+      });
+      return sorted.map((val) => ({ value: val, label: formatSeasonLabel(val) }));
+    }
+    const years = Array.from(new Set(state.sightings.map((s) => {
       const d = new Date(s.datetime);
-      return !Number.isNaN(d.getTime()) && String(d.getFullYear()) === String(yearFilter);
+      return !Number.isNaN(d.getTime()) ? String(d.getFullYear()) : null;
+    }).filter(Boolean))).sort().reverse();
+    return [...years.map((y) => ({ value: y, label: y })), { value: "all", label: "All Time" }];
+  }
+
+  function computeRecapStats(periodFilter, mode = recapMode) {
+    const list = state.sightings.filter((s) => {
+      if (periodFilter === "all") return true;
+      const d = new Date(s.datetime);
+      if (Number.isNaN(d.getTime())) return false;
+      if (mode === "month") {
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return ym === String(periodFilter);
+      }
+      if (mode === "season") {
+        return getSeasonKeyForDate(d) === String(periodFilter);
+      }
+      return String(d.getFullYear()) === String(periodFilter);
     });
     const wild = list.filter((s) => countsAsWildLiving(s));
     const signs = list.filter((s) => !countsAsWildLiving(s) && !isDomesticSighting(s));
@@ -17587,7 +17663,9 @@
     const groupCounts = new Map();
     const locCounts = new Map();
     const months = Array(12).fill(0);
+    const dayCounts = new Map();
     const weekSet = new Set();
+    const daySet = new Set();
 
     list.forEach((s) => {
       const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : { total: 0, variantBonus: 0 };
@@ -17602,30 +17680,88 @@
       const d = new Date(s.datetime);
       if (!Number.isNaN(d.getTime())) {
         months[d.getMonth()]++;
+        const dayNum = d.getDate();
+        dayCounts.set(dayNum, (dayCounts.get(dayNum) || 0) + 1);
+        daySet.add(dayNum);
         const jan1 = new Date(d.getFullYear(), 0, 1);
         const wk = Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7);
         weekSet.add(d.getFullYear() * 100 + wk);
       }
     });
 
-    // Longest weekly spotting streak
-    const sortedWeeks = Array.from(weekSet).sort((a, b) => a - b);
-    let maxStreak = sortedWeeks.length ? 1 : 0, curStreak = sortedWeeks.length ? 1 : 0;
-    for (let i = 1; i < sortedWeeks.length; i++) {
-      if (sortedWeeks[i] - sortedWeeks[i - 1] === 1 || sortedWeeks[i] - sortedWeeks[i - 1] === 49) curStreak++;
-      else curStreak = 1;
-      if (curStreak > maxStreak) maxStreak = curStreak;
+    // Longest streak (days for Monthly, weeks for Seasonal & Yearly)
+    let maxStreak = 0;
+    let streakUnit = "week";
+    if (mode === "month") {
+      streakUnit = "day";
+      const sortedDays = Array.from(daySet).sort((a, b) => a - b);
+      let cur = sortedDays.length ? 1 : 0;
+      maxStreak = cur;
+      for (let i = 1; i < sortedDays.length; i++) {
+        if (sortedDays[i] - sortedDays[i - 1] === 1) cur++;
+        else cur = 1;
+        if (cur > maxStreak) maxStreak = cur;
+      }
+    } else {
+      const sortedWeeks = Array.from(weekSet).sort((a, b) => a - b);
+      let cur = sortedWeeks.length ? 1 : 0;
+      maxStreak = cur;
+      for (let i = 1; i < sortedWeeks.length; i++) {
+        if (sortedWeeks[i] - sortedWeeks[i - 1] === 1 || sortedWeeks[i] - sortedWeeks[i - 1] === 49) cur++;
+        else cur = 1;
+        if (cur > maxStreak) maxStreak = cur;
+      }
     }
 
     const topGroup = Array.from(groupCounts.entries()).sort((a, b) => b[1] - a[1])[0] || ["Wildlife", 0];
     const topLoc = Array.from(locCounts.entries()).sort((a, b) => b[1] - a[1])[0] || ["Your Area", 0];
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const peakIdx = months.indexOf(Math.max(...months, 0));
     const badges = computeFirstDiscoveryBadges().length;
     const avgPts = wild.length ? (totalPts / wild.length) : 0;
 
+    let label = periodFilter === "all" ? "All-Time" : String(periodFilter);
+    let modeTitle = "Year";
+    let chartBars = [];
+    let peakLabel = "—";
+    let peakCount = 0;
+    let peakHeading = "Peak Month";
+
+    if (mode === "month" && /^\d{4}-\d{2}$/.test(String(periodFilter))) {
+      const [y, m] = String(periodFilter).split("-").map(Number);
+      label = `${FULL_MONTH_NAMES[m - 1]} ${y}`;
+      modeTitle = "Month";
+      peakHeading = "Peak Week";
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const wkBuckets = [0, 0, 0, 0, 0];
+      for (let dn = 1; dn <= daysInMonth; dn++) {
+        const c = dayCounts.get(dn) || 0;
+        wkBuckets[Math.min(4, Math.floor((dn - 1) / 7))] += c;
+      }
+      chartBars = wkBuckets.map((cnt, i) => ({ lbl: `W${i + 1}`, full: `Week ${i + 1}`, cnt }));
+      const topDay = Array.from(dayCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+      if (topDay) {
+        peakLabel = `${SHORT_MONTH_NAMES[m - 1]} ${topDay[0]}`;
+        peakCount = topDay[1];
+        peakHeading = "Peak Day";
+      }
+    } else if (mode === "season" && /^\d{4}-/.test(String(periodFilter))) {
+      label = formatSeasonLabel(periodFilter);
+      modeTitle = "Season";
+      peakHeading = "Peak Month";
+      const sMonths = getSeasonMonths(periodFilter);
+      chartBars = sMonths.map(({ m, lbl }) => ({ lbl, full: FULL_MONTH_NAMES[m], cnt: months[m] }));
+      const best = chartBars.slice().sort((a, b) => b.cnt - a.cnt)[0];
+      if (best && best.cnt > 0) { peakLabel = best.full; peakCount = best.cnt; }
+    } else {
+      chartBars = SHORT_MONTH_NAMES.map((lbl, i) => ({ lbl: lbl[0], full: SHORT_MONTH_NAMES[i], cnt: months[i] }));
+      const peakIdx = months.indexOf(Math.max(...months, 0));
+      peakLabel = SHORT_MONTH_NAMES[peakIdx] || "—";
+      peakCount = months[peakIdx] || 0;
+    }
+
     return {
-      label: yearFilter === "all" ? "All-Time" : String(yearFilter),
+      mode,
+      modeTitle,
+      label,
       totalSightings: list.length,
       wildCount: wild.length,
       signsCount: signs.length,
@@ -17639,10 +17775,12 @@
       topLoc,
       uniqueLocs: locCounts.size,
       months,
-      monthNames,
-      peakMonth: monthNames[peakIdx] || "—",
-      peakMonthCount: months[peakIdx] || 0,
+      chartBars,
+      peakHeading,
+      peakMonth: peakLabel,
+      peakMonthCount: peakCount,
       maxStreak,
+      streakUnit,
       badges
     };
   }
@@ -17657,16 +17795,18 @@
       : `<div class="recap-kicker">Your Rarest Find</div>
          <h2 class="recap-hero-title">Log a wild sighting to unlock!</h2>`;
 
-    const maxM = Math.max(...st.months, 1);
-    const barChart = `<div class="recap-bar-chart">${st.months.map((cnt, i) => {
-      const h = cnt > 0 ? Math.max(10, Math.round((cnt / maxM) * 95)) : 4;
-      const isPeak = cnt > 0 && cnt === st.peakMonthCount;
-      return `<div class="recap-bar-col" title="${st.monthNames[i]}: ${cnt}"><div class="recap-bar-fill ${isPeak ? "peak" : ""}" style="height:${h}%;"></div><span class="recap-bar-lbl">${st.monthNames[i][0]}</span></div>`;
+    const maxM = Math.max(...st.chartBars.map((b) => b.cnt), 1);
+    const barChart = `<div class="recap-bar-chart">${st.chartBars.map((b) => {
+      const h = b.cnt > 0 ? Math.max(10, Math.round((b.cnt / maxM) * 95)) : 4;
+      const isPeak = b.cnt > 0 && b.cnt === Math.max(...st.chartBars.map((x) => x.cnt), 0);
+      return `<div class="recap-bar-col" title="${escapeHtml(b.full)}: ${b.cnt}"><div class="recap-bar-fill ${isPeak ? "peak" : ""}" style="height:${h}%;"></div><span class="recap-bar-lbl">${escapeHtml(b.lbl)}</span></div>`;
     }).join("")}</div>`;
 
+    const streakLbl = `${st.maxStreak} ${st.streakUnit}${st.maxStreak === 1 ? "" : "s"}`;
+
     return [
-      `<div class="recap-kicker">${escapeHtml(st.label)} Recap</div>
-       <h2 class="recap-hero-title">Your Wildest ${escapeHtml(st.label)} in Nature</h2>
+      `<div class="recap-kicker">${escapeHtml(st.modeTitle)}ly Recap</div>
+       <h2 class="recap-hero-title">Your Wildest ${escapeHtml(st.label)}</h2>
        <div class="recap-hero-num">${st.totalSightings}</div>
        <p class="recap-hero-sub">total sightings logged across <strong>${st.uniqueSpecies}</strong> wild species. Tap right to explore your highlight reel!</p>`,
 
@@ -17682,16 +17822,16 @@
 
       rarestHtml,
 
-      `<div class="recap-kicker">Peak Season &amp; Streak</div>
-       <h2 class="recap-hero-title">${escapeHtml(st.peakMonth)} was your biggest month</h2>
+      `<div class="recap-kicker">${escapeHtml(st.peakHeading)} &amp; Streak</div>
+       <h2 class="recap-hero-title">${escapeHtml(st.peakMonth)} was your biggest ${st.mode === "month" ? "day" : "month"}</h2>
        ${barChart}
-       <p class="recap-hero-sub"><strong>${st.peakMonthCount}</strong> finds in ${escapeHtml(st.peakMonth)} • Best streak: <strong>${st.maxStreak} week${st.maxStreak === 1 ? "" : "s"}</strong> straight!</p>`,
+       <p class="recap-hero-sub"><strong>${st.peakMonthCount}</strong> finds on/in ${escapeHtml(st.peakMonth)} • Best streak: <strong>${streakLbl}</strong> straight!</p>`,
 
       `<div class="recap-kicker">Field Signs &amp; Badges</div>
        <div class="recap-stat-grid">
          <div class="recap-stat-tile"><strong>${st.uniqueSpecies}</strong><span>Wild Species</span></div>
          <div class="recap-stat-tile"><strong>${st.signsCount}</strong><span>Tracks / Calls / Signs</span></div>
-         <div class="recap-stat-tile"><strong>${st.badges}</strong><span>100% Badges</span></div>
+         <div class="recap-stat-tile"><strong>${st.badges}</strong><span>Medals Earned</span></div>
          <div class="recap-stat-tile"><strong>${st.variantCount}</strong><span>Rare Morphs</span></div>
        </div>
        <p class="recap-hero-sub">From direct encounters to tracks, nests &amp; wildlife calls — every clue tells a story.</p>`,
@@ -17707,7 +17847,7 @@
          <div class="recap-stat-tile"><strong>${st.totalPts.toLocaleString()}</strong><span>Total Points</span></div>
          <div class="recap-stat-tile"><strong>${st.uniqueSpecies}</strong><span>Wild Species</span></div>
          <div class="recap-stat-tile"><strong>${escapeHtml(st.topGroup[0])}</strong><span>Top Group</span></div>
-         <div class="recap-stat-tile"><strong>${st.maxStreak} wk</strong><span>Best Streak</span></div>
+         <div class="recap-stat-tile"><strong>${streakLbl}</strong><span>Best Streak</span></div>
        </div>
        <p class="recap-hero-sub">${st.rarest ? `Rarest Find: <strong>${escapeHtml(st.rarest.s.commonName)}</strong> (+${st.rarest.pts.toLocaleString()} pts)` : ""}</p>`
     ];
@@ -17745,18 +17885,28 @@
     scheduleRecapAutoAdvance();
   }
 
-  function openRecapModal(year = null) {
+  function openRecapModal(period = null, mode = "year") {
+    recapMode = ["year", "month", "season"].includes(mode) ? mode : "year";
+    $("recapModeTabs")?.querySelectorAll("[data-recap-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.recapMode === recapMode);
+    });
     const sel = $("recapYearSelect");
-    const years = Array.from(new Set(state.sightings.map((s) => {
-      const d = new Date(s.datetime);
-      return !Number.isNaN(d.getTime()) ? String(d.getFullYear()) : null;
-    }).filter(Boolean))).sort().reverse();
-    const chosen = year || years[0] || "all";
+    const periods = getRecapPeriods(recapMode);
+    const chosen = period || periods[0]?.value || "all";
     if (sel) {
-      sel.innerHTML = [...years.map((y) => `<option value="${y}">${y}</option>`), `<option value="all">All Time</option>`].join("");
+      sel.innerHTML = periods.length
+        ? periods.map((p) => `<option value="${escapeHtml(p.value)}">${escapeHtml(p.label)}</option>`).join("")
+        : `<option value="all">All Time</option>`;
       sel.value = chosen;
     }
-    recapCurrentStats = computeRecapStats(chosen);
+    if ($("recapModalTitle")) {
+      $("recapModalTitle").textContent = recapMode === "month"
+        ? "Monthly Recap"
+        : recapMode === "season"
+          ? "Seasonal Recap"
+          : "Yearly Recap";
+    }
+    recapCurrentStats = computeRecapStats(chosen, recapMode);
     recapSlides = buildRecapSlides(recapCurrentStats);
     recapPaused = false;
     if ($("recapPauseBtn")) $("recapPauseBtn").innerHTML = "&#10074;&#10074;";
@@ -17791,8 +17941,8 @@
       ["WILD SPECIES", String(st.uniqueSpecies)],
       ["TOTAL FINDS", String(st.totalSightings)],
       ["TOP GROUP", String(st.topGroup[0]).slice(0, 14)],
-      ["BEST STREAK", `${st.maxStreak} weeks`],
-      ["PEAK MONTH", st.peakMonth],
+      ["BEST STREAK", `${st.maxStreak} ${st.streakUnit}${st.maxStreak === 1 ? "" : "s"}`],
+      [st.peakHeading.toUpperCase(), st.peakMonth],
       ["SIGNS LOGGED", String(st.signsCount)]
     ];
     tiles.forEach((t, i) => {
@@ -17839,9 +17989,14 @@
   }
 
   function bindV78Events() {
-    $("openRecapBtn")?.addEventListener("click", () => openRecapModal());
+    $("openRecapBtn")?.addEventListener("click", () => openRecapModal(null, "year"));
+    $("openMonthRecapBtn")?.addEventListener("click", () => openRecapModal(null, "month"));
+    $("openSeasonRecapBtn")?.addEventListener("click", () => openRecapModal(null, "season"));
+    $("recapModeTabs")?.querySelectorAll("[data-recap-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => openRecapModal(null, btn.dataset.recapMode));
+    });
     $("recapYearSelect")?.addEventListener("change", (e) => {
-      recapCurrentStats = computeRecapStats(e.target.value);
+      recapCurrentStats = computeRecapStats(e.target.value, recapMode);
       recapSlides = buildRecapSlides(recapCurrentStats);
       goToRecapSlide(0);
     });
