@@ -8573,3 +8573,96 @@ details[open] > .form-details-summary {
   border-color: #fde047;
   color: #18181b;
 }
+
+/* ==================== Health Benefits & Research Card (v103) ==================== */
+.hb-card {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: linear-gradient(160deg, rgba(16, 185, 129, 0.08), rgba(13, 13, 19, 0.96));
+}
+.hb-compounds-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin-bottom: 0.65rem;
+}
+.hb-compound-chip {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.hb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 0.55rem;
+}
+.hb-item {
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  padding: 0.62rem 0.72rem;
+  background: rgba(18, 18, 26, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.hb-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.hb-item-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f4f4f5;
+  line-height: 1.25;
+}
+.hb-item-detail {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.hb-ev-pill {
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.hb-ev-human {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.hb-ev-lab {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+.hb-ev-trad {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.42);
+}
+.hb-ev-bio {
+  color: #d8b4fe;
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(192, 132, 252, 0.45);
+}
+.hb-safety-box {
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
