@@ -4835,8 +4835,60 @@
     }
   }
 
-  function setAiPhoto(dataUrl, videoObjectUrl = "") {
-    aiContext.photoDataUrl = dataUrl || "";
+  function renderAiMultiPhotoStrip() {
+    const strip = $("aiMultiPhotoStrip");
+    const clearBtn = $("clearAiPhotosBtn");
+    const list = Array.isArray(aiContext.photoDataUrls) ? aiContext.photoDataUrls : [];
+    if (clearBtn) clearBtn.classList.toggle("hidden", list.length === 0);
+    if (!strip) return;
+    if (list.length <= 1) {
+      strip.classList.add("hidden");
+      strip.innerHTML = "";
+      return;
+    }
+    strip.classList.remove("hidden");
+    const activeIdx = Math.max(0, Math.min(list.length - 1, Number(aiContext.activePhotoIdx) || 0));
+    strip.innerHTML = list.map((url, idx) => `
+      <div class="ai-multi-thumb ${idx === activeIdx ? "active" : ""}" data-ai-thumb-idx="${idx}" title="Angle ${idx + 1}${idx === 0 ? " (Primary photo saved to sighting)" : ""}">
+        <img src="${escapeHtml(url)}" alt="Angle ${idx + 1}" />
+        <span class="ai-multi-badge">#${idx + 1}</span>
+        <button type="button" class="ai-multi-remove" data-ai-remove-idx="${idx}" title="Remove angle #${idx + 1}" aria-label="Remove angle ${idx + 1}">&times;</button>
+      </div>
+    `).join("");
+    strip.querySelectorAll("[data-ai-thumb-idx]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        if (ev.target.closest("[data-ai-remove-idx]")) return;
+        const i = Number(el.dataset.aiThumbIdx);
+        aiContext.activePhotoIdx = i;
+        const img = $("aiPreviewImg");
+        if (img && aiContext.photoDataUrls[i]) img.src = aiContext.photoDataUrls[i];
+        renderAiMultiPhotoStrip();
+      });
+    });
+    strip.querySelectorAll("[data-ai-remove-idx]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const i = Number(btn.dataset.aiRemoveIdx);
+        aiContext.photoDataUrls.splice(i, 1);
+        aiContext.photoDataUrl = aiContext.photoDataUrls[0] || "";
+        aiContext.activePhotoIdx = Math.min(aiContext.activePhotoIdx, Math.max(0, aiContext.photoDataUrls.length - 1));
+        const img = $("aiPreviewImg");
+        const placeholder = $("aiNoPhotoPlaceholder");
+        const label = $("aiUploadBtnLabel");
+        if (aiContext.photoDataUrls.length) {
+          if (img) { img.src = aiContext.photoDataUrls[aiContext.activePhotoIdx]; img.classList.remove("hidden"); }
+          if (placeholder) placeholder.classList.add("hidden");
+          if (label) label.textContent = aiContext.photoDataUrls.length < 6 ? `+ Add Angle (${aiContext.photoDataUrls.length}/6)` : "Max 6 Angles";
+        } else {
+          setAiPhoto("");
+        }
+        renderAiMultiPhotoStrip();
+      });
+    });
+  }
+
+  function setAiPhoto(dataUrl, videoObjectUrl = "", { append = false } = {}) {
+    if (!Array.isArray(aiContext.photoDataUrls)) aiContext.photoDataUrls = [];
     const img = $("aiPreviewImg");
     const vid = $("aiPreviewVideo");
     const placeholder = $("aiNoPhotoPlaceholder");
@@ -4847,22 +4899,40 @@
     }
     if (videoObjectUrl) {
       aiContext.videoObjectUrl = videoObjectUrl;
+      aiContext.photoDataUrl = dataUrl || "";
+      aiContext.photoDataUrls = dataUrl ? [dataUrl] : [];
+      aiContext.activePhotoIdx = 0;
       if (vid) { vid.src = videoObjectUrl; vid.classList.remove("hidden"); }
       img.classList.add("hidden");
       placeholder.classList.add("hidden");
       label.textContent = "Change Photo / Video";
+      renderAiMultiPhotoStrip();
     } else if (dataUrl) {
       if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
-      img.src = dataUrl;
+      if (append && aiContext.photoDataUrls.length < 6 && !aiContext.videoFile) {
+        aiContext.photoDataUrls.push(dataUrl);
+        aiContext.activePhotoIdx = aiContext.photoDataUrls.length - 1;
+      } else if (!append) {
+        aiContext.photoDataUrls = [dataUrl];
+        aiContext.activePhotoIdx = 0;
+      }
+      aiContext.photoDataUrl = aiContext.photoDataUrls[0] || dataUrl;
+      img.src = aiContext.photoDataUrls[aiContext.activePhotoIdx] || dataUrl;
       img.classList.remove("hidden");
       placeholder.classList.add("hidden");
-      label.textContent = "Change Photo / Video";
+      const n = aiContext.photoDataUrls.length;
+      label.textContent = n < 6 ? `+ Add Angle (${n}/6)` : "Max 6 Angles";
+      renderAiMultiPhotoStrip();
     } else {
+      aiContext.photoDataUrl = "";
+      aiContext.photoDataUrls = [];
+      aiContext.activePhotoIdx = 0;
       if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
       img.src = "";
       img.classList.add("hidden");
       placeholder.classList.remove("hidden");
-      label.textContent = "Upload Photo / Video";
+      label.textContent = "Upload Photos / Video";
+      renderAiMultiPhotoStrip();
     }
   }
 
@@ -7241,11 +7311,18 @@
           }
         }).catch(() => {});
       }
-      setAiPhoto(compressedRes.value);
+      const shouldAppend = Boolean(Array.isArray(aiContext.photoDataUrls) && aiContext.photoDataUrls.length > 0 && !aiContext.videoFile && sourceLabel !== "Initial");
+      if (shouldAppend && aiContext.photoDataUrls.length >= 6) {
+        setAiStatus("Already at the max of 6 angles! Remove one or click Clear All to swap photos.", "warn");
+        return;
+      }
+      setAiPhoto(compressedRes.value, "", { append: shouldAppend });
+      const totalAngles = (aiContext.photoDataUrls || []).length;
+      const angleLabel = totalAngles > 1 ? ` (${totalAngles} angles ready for multi-angle ID!)` : "";
       setAiStatus(
         hasValidCoords(exifData.lat, exifData.lng)
-          ? `${sourceLabel} ready! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
-          : `${sourceLabel} ready! Click "Analyze Photo with AI" to identify (no EXIF GPS found).`,
+          ? `${sourceLabel} added${angleLabel}! Detected exact GPS (${exifData.lat.toFixed(5)}, ${exifData.lng.toFixed(5)}) — resolving place name...`
+          : `${sourceLabel} ready${angleLabel}! Add more angles (up to 6) or click "Analyze Photo with AI".`,
         hasValidCoords(exifData.lat, exifData.lng) ? "success" : "info"
       );
     } catch (err) {
@@ -7258,9 +7335,11 @@
   }
 
   async function handleAiPhotoFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await processAiPhotoFile(file, "Photo");
+    const files = Array.from(e.target.files || []).slice(0, 6);
+    if (!files.length) return;
+    for (let i = 0; i < files.length; i++) {
+      await processAiPhotoFile(files[i], files.length > 1 ? `Angle ${i + 1}` : "Photo");
+    }
     e.target.value = "";
   }
 
@@ -7372,11 +7451,15 @@
 
     $("runAiVisionBtn").disabled = true;
     $("cancelAiRunBtn").classList.remove("hidden");
-    setAiStatus(`Analyzing photo with ${AI.getModel()} (checking species, breeds, morphs, ages, sexes & field marks)...`, "info");
+    const allAngles = Array.isArray(aiContext.photoDataUrls) && aiContext.photoDataUrls.length
+      ? aiContext.photoDataUrls
+      : (aiContext.photoDataUrl ? [aiContext.photoDataUrl] : []);
+    setAiStatus(`Analyzing ${allAngles.length > 1 ? `${allAngles.length} photo angles` : "photo"} with ${AI.getModel()} (checking species, breeds, colors, morphs, size, weight & field marks)...`, "info");
 
     try {
       const result = await AI.identifyPhotoWithGemini({
         dataUrl: aiContext.photoDataUrl,
+        dataUrls: allAngles,
         location: aiContext.location,
         datetime: aiContext.datetime,
         notes: aiContext.notes,
@@ -13062,6 +13145,10 @@
       if (AI) AI.saveModel(e.target.value);
     });
     $("aiPhotoFileInput").addEventListener("change", handleAiPhotoFileChange);
+    $("clearAiPhotosBtn")?.addEventListener("click", () => {
+      setAiPhoto("");
+      setAiStatus("Cleared all photos. Upload, paste, or snap new angles!", "info");
+    });
     $("runAiVisionBtn").addEventListener("click", () => runAiVisionAnalysis(false));
     $("runClueSearchBtn").addEventListener("click", runAiClueSearch);
     $("aiHintInput").addEventListener("keydown", (e) => {
@@ -14776,11 +14863,55 @@
       });
     }
 
-    if (!parts.length) {
+    if (!parts.length && !(friendsCache.friendsOfFriends || []).length) {
       parts.push(`<div class="empty-state" style="padding:1rem;">No friends yet. Click <strong>Share App</strong> and send your Friend Code to family!</div>`);
     }
 
+    const fofList = Array.isArray(friendsCache.friendsOfFriends) ? friendsCache.friendsOfFriends : [];
+    if (fofList.length) {
+      parts.push(`<div class="fieldset-title" style="margin:0.65rem 0 0;color:#7dd3fc;">People You May Know — Friends of Friends (${fofList.length})</div>`);
+      fofList.forEach((p) => {
+        const name = p.display_name || p.username || "WildSpot User";
+        const init = name.slice(0, 2).toUpperCase();
+        const mutualList = Array.isArray(p.mutual_names) && p.mutual_names.length ? p.mutual_names.slice(0, 3).join(", ") : "";
+        const mLabel = `${p.mutual_count || 1} mutual friend${(p.mutual_count || 1) === 1 ? "" : "s"}${mutualList ? `: ${mutualList}` : ""}`;
+        const codeOrUser = p.friend_code || p.username || "";
+        parts.push(`
+          <div class="friend-row-item" style="border-color:rgba(56,189,248,0.28);background:rgba(14,165,233,0.05);">
+            <div class="friend-row-meta">
+              <div class="friend-avatar-sm" style="background:rgba(14,165,233,0.2);color:#bae6fd;">${escapeHtml(init)}</div>
+              <div>
+                <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
+                <div class="encyc-item-sci">@${escapeHtml(p.username || "")}</div>
+                <div class="fof-badge">${escapeHtml(mLabel)}</div>
+              </div>
+            </div>
+            <button type="button" class="btn-primary btn-sm" data-add-fof-code="${escapeHtml(codeOrUser)}" data-add-fof-name="${escapeHtml(name)}">+ Add Friend</button>
+          </div>
+        `);
+      });
+    }
+
     el.innerHTML = parts.join("");
+
+    el.querySelectorAll("[data-add-fof-code]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const target = btn.dataset.addFofCode;
+        const fname = btn.dataset.addFofName || target;
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+        try {
+          await FRIENDS.sendFriendRequest(target);
+          btn.textContent = "Sent ✓";
+          showToast("Friend Request Sent!", `Sent a request to ${fname}.`, "success");
+          loadAndRenderFriendsTab(false);
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "+ Add Friend";
+          showToast("Could Not Send", err.message, "warn");
+        }
+      });
+    });
 
     el.querySelectorAll("[data-accept-req]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -15536,10 +15667,11 @@
         FRIENDS.fetchFriendsScoreSightings(),
         FRIENDS.fetchNotifications(),
         FRIENDS.fetchChallenges(),
-        FRIENDS.fetchUnreadChatCounts()
+        FRIENDS.fetchUnreadChatCounts(),
+        typeof FRIENDS.fetchFriendsOfFriends === "function" ? FRIENDS.fetchFriendsOfFriends() : Promise.resolve([])
       ]);
 
-      const [profRes, ovRes, sigRes, scoreRes, notifRes, chalRes, unreadRes] = results;
+      const [profRes, ovRes, sigRes, scoreRes, notifRes, chalRes, unreadRes, fofRes] = results;
       const errors = [];
 
       const myProfile = profRes.status === "fulfilled" ? profRes.value : friendsCache.myProfile;
@@ -15562,6 +15694,7 @@
       if (chalRes.status === "rejected") errors.push(`Challenges: ${chalRes.reason?.message || "error"}`);
 
       const unreadChatByFriend = unreadRes.status === "fulfilled" ? unreadRes.value : friendsCache.unreadChatByFriend;
+      const friendsOfFriends = fofRes?.status === "fulfilled" && Array.isArray(fofRes.value) ? fofRes.value : (friendsCache.friendsOfFriends || []);
 
       const acceptedIds = new Set((overview.friends || []).map((f) => f.otherId));
       const nextActiveChat = acceptedIds.has(friendsCache.activeChatFriendId)
@@ -15574,6 +15707,7 @@
         friends: overview.friends || [],
         incoming: overview.incoming || [],
         outgoing: overview.outgoing || [],
+        friendsOfFriends,
         profileMap: overview.profileMap || {},
         friendSightings: friendSightings || [],
         friendScoreSightings: friendScoreSightings || [],
