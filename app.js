@@ -2116,7 +2116,7 @@
     // Also notify on newly earned Regional Badges (or tier upgrades: Bronze -> Silver -> Gold -> Diamond)
     if (typeof computeAllEarnedRegionalBadges === "function") {
       try {
-        const REG_NOTIF_KEY = "wildspot_notified_reg_badges_v1";
+        const REG_NOTIF_KEY = "wildspot_notified_reg_badges_v2";
         const rawPrevReg = localStorage.getItem(REG_NOTIF_KEY);
         const { earned: regEarned } = computeAllEarnedRegionalBadges();
         const regKeyOf = (rb) => `${rb.mode}::${rb.region}::${rb.cat.key}::${rb.tier.key}`;
@@ -13599,41 +13599,130 @@
     return { earned, next, needed };
   }
 
+  let regTrophyRankFilter = "all";
+  let regTrophyControlsBound = false;
+
   function computeAllEarnedRegionalBadges() {
     const earned = [];
     const previews = [];
+
+    // Collect regions from BOTH cached iNaturalist lookups AND directly from the user's sightings
+    const regionMap = new Map(); // "mode::regionKey" -> { mode, regionName, displayRegion, entry }
     Object.entries(geoTotalsCache || {}).forEach(([cacheKey, entry]) => {
-      if (!entry || !entry.totals) return;
+      if (!entry) return;
       const [mode, ...rest] = cacheKey.split("::");
       const regionName = rest.join("::");
       if (!regionName) return;
-      const displayRegion = entry.displayName || regionName;
+      regionMap.set(`${mode}::${regionName.toLowerCase()}`, {
+        mode,
+        regionName,
+        displayRegion: entry.displayName || regionName,
+        entry
+      });
+    });
+    (state.sightings || []).forEach((s) => {
+      if (!countsAsWildLiving(s)) return;
+      const st = detectUsStateOrTerritory(s.location);
+      if (st) {
+        const k = `state::${st.toLowerCase()}`;
+        if (!regionMap.has(k)) regionMap.set(k, { mode: "state", regionName: st, displayRegion: st, entry: null });
+      }
+      const ctry = detectCountryName(s.location, st);
+      if (ctry) {
+        const k = `country::${ctry.toLowerCase()}`;
+        if (!regionMap.has(k)) regionMap.set(k, { mode: "country", regionName: ctry, displayRegion: ctry, entry: null });
+      }
+    });
+
+    const rankIcons = {
+      kingdom: "🌐",
+      phylum: "🦴",
+      taxClass: "🧬",
+      order: "🏷️",
+      group: "🐾",
+      family: "🌿",
+      genus: "🔬"
+    };
+
+    regionMap.forEach(({ mode, regionName, displayRegion, entry }) => {
       const localWild = state.sightings.filter((s) => countsAsWildLiving(s) && sightingMatchesRegion(s, regionName, mode));
+      if (!localWild.length) return;
       const seenByKey = new Map();
       localWild.forEach((s) => {
         const spKey = String(s.scientificName || s.commonName || "").trim().toLowerCase();
         if (spKey && !seenByKey.has(spKey)) seenByKey.set(spKey, s);
       });
       const uniqueLocal = Array.from(seenByKey.values());
-      REGIONAL_CATS.forEach((cat) => {
-        const total = Number(entry.totals[cat.key]) || 0;
-        if (total <= 0) return;
-        const found = uniqueLocal.filter((s) => {
-          const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
-          return cat.match(s, t);
-        }).length;
-        if (found <= 0) return;
-        const pct = Math.min(100, (found / total) * 100);
-        const st = getRegionalBadgeStatus(pct, found, total, mode);
+
+      // 1. Broad regional categories (when live iNaturalist totals are cached)
+      if (entry?.totals) {
+        REGIONAL_CATS.forEach((cat) => {
+          const total = Number(entry.totals[cat.key]) || 0;
+          if (total <= 0) return;
+          const found = uniqueLocal.filter((s) => {
+            const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+            return cat.match(s, t);
+          }).length;
+          if (found <= 0) return;
+          const pct = Math.min(100, (found / total) * 100);
+          const st = getRegionalBadgeStatus(pct, found, total, mode);
+          if (st.earned) {
+            earned.push({ mode, region: displayRegion, rankKey: "category", rankLabel: "Category", cat, found, total, pct, tier: st.earned, next: st.next, needed: st.needed });
+          } else if (st.next) {
+            previews.push({ mode, region: displayRegion, rankKey: "category", rankLabel: "Category", cat, found, total, pct, next: st.next, needed: st.needed, ratioToNext: pct / st.next.pct });
+          }
+        });
+      }
+
+      // 2. ALL 7 Taxonomic Ranks (Kingdom, Phylum, Class, Order, Group, Family, Genus — wild native only!)
+      const nativeLocal = uniqueLocal.filter((s) => String(s.origin || "wild").toLowerCase() === "wild" && String(s.status || "native").toLowerCase() === "native");
+      const taxonBuckets = new Map();
+      nativeLocal.forEach((s) => {
+        TAXON_RANKS.forEach(({ key, label }) => {
+          const val = String(s[key] || "").trim();
+          if (!val) return;
+          const bKey = `${key}::${val.toLowerCase()}`;
+          if (!taxonBuckets.has(bKey)) {
+            taxonBuckets.set(bKey, { rankKey: key, rankLabel: label, name: val, count: 0, sampleName: s.commonName || "", samplePhoto: s.photo || "" });
+          }
+          const b = taxonBuckets.get(bKey);
+          b.count++;
+          if (!b.samplePhoto && s.photo) b.samplePhoto = s.photo;
+        });
+      });
+
+      taxonBuckets.forEach((b) => {
+        const total = Math.max(b.count, Number(getApproxSpeciesTotal(b.rankKey, b.name)) || 1);
+        const pct = Math.min(100, (b.count / total) * 100);
+        const st = getRegionalBadgeStatus(pct, b.count, total, mode);
+        const catObj = {
+          key: `${b.rankKey}_${b.name.toLowerCase()}`,
+          label: b.name,
+          icon: rankIcons[b.rankKey] || "🏅"
+        };
         if (st.earned) {
-          earned.push({ mode, region: displayRegion, cat, found, total, pct, tier: st.earned, next: st.next, needed: st.needed });
+          earned.push({
+            mode, region: displayRegion,
+            rankKey: b.rankKey, rankLabel: b.rankLabel,
+            cat: catObj, found: b.count, total, pct,
+            sampleName: b.sampleName, samplePhoto: b.samplePhoto,
+            tier: st.earned, next: st.next, needed: st.needed
+          });
         } else if (st.next) {
-          previews.push({ mode, region: displayRegion, cat, found, total, pct, next: st.next, needed: st.needed, ratioToNext: pct / st.next.pct });
+          previews.push({
+            mode, region: displayRegion,
+            rankKey: b.rankKey, rankLabel: b.rankLabel,
+            cat: catObj, found: b.count, total, pct,
+            sampleName: b.sampleName, samplePhoto: b.samplePhoto,
+            next: st.next, needed: st.needed, ratioToNext: pct / st.next.pct
+          });
         }
       });
     });
+
     const tierRank = { diamond: 4, gold: 3, silver: 2, bronze: 1 };
-    earned.sort((a, b) => (tierRank[b.tier.key] - tierRank[a.tier.key]) || b.pct - a.pct);
+    const rOrder = { category: 0, genus: 1, family: 2, order: 3, group: 4, taxClass: 5, phylum: 6, kingdom: 7 };
+    earned.sort((a, b) => (tierRank[b.tier.key] - tierRank[a.tier.key]) || b.pct - a.pct || ((rOrder[a.rankKey] ?? 9) - (rOrder[b.rankKey] ?? 9)));
     previews.sort((a, b) => b.ratioToNext - a.ratioToNext);
     return { earned, previews };
   }
@@ -13642,25 +13731,58 @@
     const grid = $("regionalTrophyGrid");
     const pill = $("regionalTrophyCountPill");
     if (!grid) return;
+
+    if (!regTrophyControlsBound) {
+      regTrophyControlsBound = true;
+      $("regTrophyScopeFilter")?.addEventListener("change", () => renderRegionalTrophiesSection());
+      $("regTrophySearchInput")?.addEventListener("input", () => renderRegionalTrophiesSection());
+      $("regTrophyRankTabs")?.querySelectorAll("[data-reg-rank]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          regTrophyRankFilter = btn.dataset.regRank || "all";
+          $("regTrophyRankTabs").querySelectorAll("[data-reg-rank]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderRegionalTrophiesSection();
+        });
+      });
+    }
+
     const { earned, previews } = computeAllEarnedRegionalBadges();
-    if (pill) pill.textContent = `${earned.length} earned`;
+    const scopeF = $("regTrophyScopeFilter")?.value || "all";
+    const q = String($("regTrophySearchInput")?.value || "").trim().toLowerCase();
+    const matches = (item) => {
+      if (scopeF !== "all" && item.mode !== scopeF) return false;
+      if (regTrophyRankFilter !== "all" && item.rankKey !== regTrophyRankFilter) return false;
+      if (q) {
+        const hay = `${item.region} ${item.rankLabel} ${item.cat.label} ${item.sampleName || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    };
+
+    const filtEarned = earned.filter(matches);
+    const filtPreviews = previews.filter(matches);
+    if (pill) pill.textContent = `${filtEarned.length} earned${filtEarned.length !== earned.length ? ` / ${earned.length}` : ""}`;
+
     const cards = [];
-    earned.forEach((b) => {
+    filtEarned.slice(0, 80).forEach((b) => {
+      const thumb = b.samplePhoto
+        ? `<img src="${escapeHtml(b.samplePhoto)}" alt="${escapeHtml(b.cat.label)}" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid rgba(253,224,71,0.75);" />`
+        : `<div class="reg-trophy-medal">${b.tier.icon}</div>`;
       cards.push(`
         <div class="reg-trophy-card tier-${b.tier.key}">
-          <div class="reg-trophy-medal">${b.tier.icon}</div>
-          <span class="trophy-rank">${b.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; ${escapeHtml(b.tier.label)}</span>
-          <div class="trophy-name">${b.cat.icon} ${escapeHtml(b.cat.label)}</div>
+          ${thumb}
+          <span class="trophy-rank">${b.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; ${escapeHtml(b.rankLabel)} &bull; ${b.tier.icon} ${escapeHtml(b.tier.label)}</span>
+          <div class="trophy-name">${escapeHtml(b.cat.label)}</div>
+          ${b.sampleName && b.rankKey !== "category" ? `<div style="font-size:0.68rem;color:#e4e4e7;font-weight:600;">${escapeHtml(b.sampleName)}</div>` : ""}
           <div class="trophy-origin">${escapeHtml(b.region)} &bull; ${b.found}/${b.total} (${b.pct.toFixed(1)}%)</div>
           ${b.next ? `<div class="geo-cat-next">Next: ${b.next.icon} ${b.next.label} (${b.next.pct}%) — ${b.needed} more</div>` : `<div class="geo-cat-next" style="color:#fde047;">Maxed Out!</div>`}
         </div>
       `);
     });
-    previews.slice(0, earned.length ? 4 : 6).forEach((p) => {
+    filtPreviews.slice(0, filtEarned.length ? 4 : 8).forEach((p) => {
       cards.push(`
         <div class="reg-trophy-card is-locked">
           <div class="reg-trophy-medal">${p.cat.icon}</div>
-          <span class="trophy-rank">${p.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; Locked</span>
+          <span class="trophy-rank">${p.mode === "country" ? "🌍 Country" : "📍 State/Terr."} &bull; ${escapeHtml(p.rankLabel)} &bull; Locked</span>
           <div class="trophy-name">${escapeHtml(p.cat.label)}</div>
           <div class="trophy-origin">${escapeHtml(p.region)} &bull; ${p.found}/${p.total} (${p.pct.toFixed(1)}%)</div>
           <div class="geo-cat-next">Next: ${p.next.icon} ${p.next.label} (${p.next.pct}%) — ${p.needed} more</div>
@@ -13669,7 +13791,7 @@
     });
     grid.innerHTML = cards.length
       ? cards.join("")
-      : `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">Load a State/Territory or Country on the Dashboard's <strong>Regional Species Completion</strong> panel to unlock Bronze/Silver/Gold/Diamond regional badges!</div>`;
+      : `<div class="empty-state" style="grid-column:1/-1;padding:1rem;">No regional badges match this filter yet. Try switching to <strong>All</strong> or logging a wild native sighting!</div>`;
   }
 
   function renderRegionalCategoryGrid(regionName, mode, entry) {
