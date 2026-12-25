@@ -1145,6 +1145,32 @@
         <!-- Rarest Discovery in the Community Spotlight -->
         <div id="communityRarestCard" class="community-rarest-card hidden" role="region" aria-label="Rarest discovery in the community"></div>
 
+        <!-- Community Recordholders (Computed strictly from all species found in the Community!) -->
+        <div id="communityRecordsSection" class="community-records-section hidden" role="region" aria-label="Community recordholders">
+          <div class="comm-records-head">
+            <div>
+              <h3 class="collective-subpanel-title" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span>&#127941; Community Recordholders</span>
+                <span class="mono-pill" id="commRecordsCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.45);background:rgba(245,158,11,0.14);">0 records</span>
+              </h3>
+              <p class="collective-subpanel-sub" id="commRecordsSubText">Lightest, heaviest, fastest, longest, loudest, most venomous, oldest &amp; more — out of every species spotted in the community!</p>
+            </div>
+            <input type="text" id="commRecordsSearchInput" class="toolbar-input" style="max-width:220px;" placeholder="Filter records..." aria-label="Filter community records" />
+          </div>
+          <div id="communityRecordLeaders" class="comm-leaders-strip hidden"></div>
+          <div class="taxon-rank-tabs" id="commRecordsCatTabs" role="tablist" aria-label="Community record categories" style="margin-top:0.55rem;">
+            <button type="button" class="rank-tab active" data-comm-rec-cat="all">All</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="size">Weight &amp; Size</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="group">By Animal Group</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="length">Length &amp; Wingspan</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="speed">Speed</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="power">Power &amp; Extremes</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="plants">Plants &amp; Fungi</button>
+            <button type="button" class="rank-tab" data-comm-rec-cat="stats">Live Stats</button>
+          </div>
+          <div id="communityRecordsGrid" class="comm-records-grid"></div>
+        </div>
+
         <!-- Community App-Wide Taxonomic Completion % & Badges -->
         <div class="collective-progress-grid">
           <div class="collective-subpanel">
@@ -1585,6 +1611,28 @@
             <span class="mono-pill" id="regionalTrophyCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">0 earned</span>
           </div>
           <div id="regionalTrophyGrid" class="trophy-grid"></div>
+        </div>
+
+        <!-- Real-Life World & Nature Recordholder Badges -->
+        <div class="regional-trophies-section" id="recordTrophiesSection" style="margin-top:0.85rem;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap;margin:0.9rem 0 0.5rem;">
+            <div>
+              <h4 style="margin:0;color:#fff;font-size:0.95rem;">&#127942; Recordholder Species Badges (Real-Life Nature Records)</h4>
+              <p style="margin:0.15rem 0 0;font-size:0.72rem;color:var(--text-secondary);">
+                Unlock permanent collector badges for discovering real-life recordholders — fastest animal, heaviest reptile, longest snake, lightest mammal, strongest bite, oldest tree &amp; more!
+              </p>
+            </div>
+            <span class="mono-pill" id="recordTrophyCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.45);background:rgba(245,158,11,0.14);">0 earned</span>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;margin-bottom:0.5rem;">
+            <input type="text" id="recordTrophySearchInput" class="toolbar-input" style="max-width:230px;" placeholder="Search records or species..." aria-label="Search recordholder badges" />
+            <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.75rem;color:var(--text-secondary);cursor:pointer;">
+              <input type="checkbox" id="recordTrophyEarnedOnly" />
+              Earned only
+            </label>
+          </div>
+          <div class="taxon-rank-tabs" id="recordTrophyCatTabs" role="tablist" aria-label="Recordholder badge categories" style="margin-bottom:0.6rem;"></div>
+          <div id="recordTrophyGrid" class="trophy-grid record-trophy-grid"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -2737,6 +2785,7 @@
   <script src="supabase-cloud.js"></script>
   <script src="friends-social.js"></script>
   <script src="soundscape.js"></script>
+  <script src="records.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
