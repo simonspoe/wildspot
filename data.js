@@ -494,6 +494,18 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v78",
+      version: "v78",
+      date: "Dec 24, 2026",
+      title: "Year-in-Review Recap, Wish List, Field Trips, Offline Queue & Polish!",
+      highlights: [
+        "Added a YouTube Music-style 'Year Recap' full-screen story deck: 8 vibrant animated slides covering total points, top taxonomic group, rarest find photo spotlight, monthly bar chart, spotting streak, signs/badges, top hotspot & a shareable 1080×1920 Recap PNG poster!",
+        "Added Target / Wish List (auto-checks off species when you log them!), Field Trip / Outing Mode (auto-tags & tracks finds/points per trip), and a true Offline Sighting Sync Queue that saves without signal and auto-uploads on reconnect!",
+        "Added Export CSV Spreadsheet, Standardize Taxonomy ('Fix Typos'), Shareable Sighting Trading Cards ('Card' button), Duplicate Sighting Guard, zero-dependency Map Pin Clustering, and camera upgrades (Tap-to-Focus, Pinch-to-Zoom, 30s Video Clip mode & Retake preview)!",
+        "Fixed header wrapping at 1440×900, Soundscape Day/Night 'Now featuring:' text & compact modal layout, duplicate camera Flip button, raw JSON in GBIF audio titles, Food Web 'milkweed' insects, and auto-upgraded pre-v73 cached evolutionary AI dossiers!"
+      ]
+    },
+    {
       id: "v77",
       version: "v77",
       date: "Dec 24, 2026",
