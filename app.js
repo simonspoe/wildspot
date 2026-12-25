@@ -1079,6 +1079,7 @@
     applyTaxonomyFields(prefill, autoScored);
     if (prefill.location) $("inputLocation").value = prefill.location;
     if (prefill.notes) $("inputNotes").value = prefill.notes;
+    if ($("inputSameIndividual")) $("inputSameIndividual").checked = /\[same\s+individual\]/i.test(prefill.notes || "");
     setLookupStatus("Species pre-filled with taxonomy & auto-scored conservation ranking.", "success");
     openModal("logModal");
     const formEl = $("sightingForm");
@@ -1110,6 +1111,7 @@
     }
     $("inputDatetime").value = s.datetime;
     $("inputNotes").value = s.notes;
+    if ($("inputSameIndividual")) $("inputSameIndividual").checked = /\[same\s+individual\]/i.test(s.notes || "");
     $("inputOrigin").value = s.origin;
     if ($("inputVariant")) $("inputVariant").value = s.variant || "standard";
     $("inputStatus").value = s.status;
@@ -2022,7 +2024,17 @@
       lng: finalLng,
       coordSource: finalCoordSource,
       datetime: $("inputDatetime").value || nowDatetimeLocal(),
-      notes: $("inputNotes").value,
+      notes: (() => {
+        let rawNotes = String($("inputNotes").value || "");
+        const wantsSame = Boolean($("inputSameIndividual")?.checked);
+        const hasTag = /\[same\s+individual\]/i.test(rawNotes);
+        if (wantsSame && !hasTag) {
+          rawNotes = rawNotes.trim() ? `${rawNotes.trim()}\n[Same Individual]` : "[Same Individual]";
+        } else if (!wantsSame && hasTag) {
+          rawNotes = rawNotes.replace(/\n?\[same\s+individual\]\n?/gi, "\n").trim();
+        }
+        return rawNotes;
+      })(),
       origin: $("inputOrigin").value,
       condition: $("inputCondition").value,
       variant: $("inputVariant")?.value || "standard",
@@ -2740,6 +2752,8 @@
       if (score.mutationCount > 0) subParts.push(`${score.mutationCount} variant${score.mutationCount === 1 ? "" : "s"}`);
       else if (score.bestFind) subParts.push(`Best: ${score.bestFind.points.toLocaleString()}`);
       else subParts.push("Wild living only");
+      const cdTotal = (score.repeatZeroCount || 0) + (score.repeatReducedCount || 0);
+      if (cdTotal > 0) subParts.push(`${cdTotal} repeat cooldown${cdTotal === 1 ? "" : "s"}`);
       $("kpiPointsSub").textContent = subParts.join(" • ");
     }
   }
@@ -2953,10 +2967,24 @@
               ${(() => {
                 if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
+                const cdInfo = FRIENDS.evaluateSameIndividualCooldowns ? FRIENDS.evaluateSameIndividualCooldowns(state.sightings).get(String(s.id)) : null;
+                const adjPts = cdInfo ? cdInfo.points : bd.total;
                 const vBadge = bd.variantBonus >= 150
                   ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus.toLocaleString()} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus.toLocaleString()}</span>`
                   : (bd.variantBonus > 0 ? `<span class="badge badge-sign" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "");
-                const pBadge = `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.32);background:rgba(245,158,11,0.09);font-size:0.65rem;">+${bd.total.toLocaleString()} pts</span>`;
+                const pStyle = cdInfo && cdInfo.multiplier === 0
+                  ? `color:#a1a1aa;border-color:rgba(161,161,170,0.35);background:rgba(161,161,170,0.08);font-size:0.65rem;`
+                  : cdInfo && cdInfo.multiplier < 1
+                    ? `color:#fdba74;border-color:rgba(249,115,22,0.4);background:rgba(249,115,22,0.1);font-size:0.65rem;`
+                    : `color:#fcd34d;border-color:rgba(245,158,11,0.32);background:rgba(245,158,11,0.09);font-size:0.65rem;`;
+                const pSuffix = cdInfo && cdInfo.reason === "manual"
+                  ? " • same indiv."
+                  : cdInfo && cdInfo.reason === "cooldown_24h"
+                    ? " • 24h repeat"
+                    : cdInfo && cdInfo.reason === "cooldown_7d"
+                      ? " • 25% repeat"
+                      : "";
+                const pBadge = `<span class="mono-pill" style="${pStyle}" title="${escapeHtml(cdInfo?.note || "Full wild living points")}">+${adjPts.toLocaleString()} pts${pSuffix}</span>`;
                 return `${vBadge}${pBadge}`;
               })()}
               <span class="badge badge-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
@@ -16845,7 +16873,7 @@
             <div class="taxon-bar-fill" style="width:${pct}%;"></div>
           </div>
           <div class="lb-meta">
-            <span>${p.livingCount} living sighting${p.livingCount === 1 ? "" : "s"}</span>
+            <span>${p.livingCount} living sighting${p.livingCount === 1 ? "" : "s"}${(p.repeatZeroCount || 0) + (p.repeatReducedCount || 0) > 0 ? ` &bull; ${(p.repeatZeroCount || 0) + (p.repeatReducedCount || 0)} cooldown` : ""}</span>
             <span>${bestText}</span>
           </div>
         </div>
