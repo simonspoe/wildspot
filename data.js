@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v83",
+      version: "v83",
+      date: "Dec 24, 2026",
+      title: "Regional Species Completion (% per Category in Each State/Territory/Country!)",
+      highlights: [
+        "Upgraded the Geographic Coverage panel to show your exact % of EACH category of life INSIDE a chosen State/Territory or Country ONLY — e.g. Snakes in Florida, Birds in Texas, Reptiles in Puerto Rico, Mammals in Canada!",
+        "Tracks 17 live categories using real iNaturalist regional species counts (All Life, Animals, Birds, Mammals, Reptiles, Snakes, Turtles, Lizards, Amphibians, Frogs/Toads, Fishes, Insects, Butterflies/Moths, Spiders, Mollusks, Plants & Fungi) with a 7-day cache, 'You / You + Friends' toggle & gold 100% badges!"
+      ]
+    },
+    {
       id: "v82",
       version: "v82",
       date: "Dec 24, 2026",
