@@ -8666,3 +8666,99 @@ details[open] > .form-details-summary {
   font-size: 0.76rem;
   line-height: 1.45;
 }
+
+/* ==================== Community Find Votes (v106) ==================== */
+.comm-vote-section {
+  border-color: rgba(16, 185, 129, 0.34);
+  background: linear-gradient(160deg, rgba(16, 185, 129, 0.06), rgba(245, 158, 11, 0.04), rgba(13, 13, 18, 0.94));
+}
+.comm-vote-leader {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(253, 224, 71, 0.5);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(16, 185, 129, 0.1));
+  cursor: pointer;
+}
+.comm-vote-leader-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 2px solid rgba(253, 224, 71, 0.75);
+  flex-shrink: 0;
+  background: #0d0d12;
+}
+.comm-vote-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 0.58rem;
+  margin-top: 0.65rem;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.comm-vote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.62rem 0.72rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: rgba(16, 16, 23, 0.92);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.comm-vote-card:hover {
+  border-color: rgba(251, 191, 36, 0.5);
+  transform: translateY(-1px);
+}
+.comm-vote-card.is-voted {
+  border-color: rgba(16, 185, 129, 0.75);
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(16, 16, 23, 0.95));
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+.comm-vote-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+.comm-vote-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+.comm-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.comm-vote-btn:hover {
+  background: rgba(245, 158, 11, 0.28);
+}
+.comm-vote-btn.is-voted {
+  border-color: rgba(16, 185, 129, 0.8);
+  background: #10b981;
+  color: #052e16;
+}
+.comm-vote-tally {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #e4e4e7;
+}
