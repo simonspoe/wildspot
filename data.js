@@ -494,6 +494,15 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v87",
+      version: "v87",
+      date: "Dec 25, 2026",
+      title: "Fixed White-on-White Dropdown Menus on Sort & Taxonomy Filters",
+      highlights: [
+        "Set global dark color-scheme and explicit dark backgrounds on all <select> dropdowns and <option> items so sort, Kingdom-to-Genus, map, and Recap dropdowns stay crisp and readable on Windows Chrome/Edge after changing a selection!"
+      ]
+    },
+    {
       id: "v86",
       version: "v86",
       date: "Dec 25, 2026",
