@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v110",
+      version: "v110",
+      date: "Dec 25, 2026",
+      title: "Same-Individual Anti-Farming Points Protection!",
+      highlights: [
+        "Added a '🔁 Same individual I already logged' toggle right inside the Log Sighting form so returning backyard animals save to your history & map for 0 pts without stacking duplicate points.",
+        "Added automatic same-spot repeat cooldowns applied fairly to Dashboards & Friends Leaderboards: same species + color morph within 24 hours & 250m = 0 pts, within 7 days & 250m = 25% pts! (New morphs/variants, new locations ≥250m away, or >7 days later always earn full 100% points.)",
+        "Sighting cards & leaderboards now transparently label repeat cooldowns!"
+      ]
+    },
+    {
       id: "v109",
       version: "v109",
       date: "Dec 25, 2026",
