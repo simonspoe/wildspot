@@ -482,6 +482,9 @@
           </button>
         </div>
 
+        <!-- Quick Kingdom Category Bar (Animals Only, Plants Only, Fungi, etc.) -->
+        <div id="feedKingdomChips" class="feed-kingdom-bar" role="tablist" aria-label="Filter by kingdom"></div>
+
         <!-- Feed Toolbar Filters -->
         <div class="feed-toolbar">
           <input
@@ -550,13 +553,45 @@
             <option value="oldest">Sort: Oldest</option>
             <option value="rarity_desc">Sort: Rarest First</option>
             <option value="points_desc">Sort: Highest Points</option>
-            <option value="related">Sort: Closest Related</option>
+            <option value="related">Sort: Closest Related (Tree)</option>
+            <option value="kingdom">Sort: By Kingdom</option>
+            <option value="phylum">Sort: By Phylum</option>
+            <option value="taxClass">Sort: By Class</option>
+            <option value="order">Sort: By Order</option>
+            <option value="group">Sort: By Group</option>
+            <option value="family">Sort: By Family</option>
+            <option value="genus">Sort: By Genus</option>
             <option value="name">Sort: Name A–Z</option>
           </select>
 
           <button type="button" id="recalcRarityBtn" class="btn-secondary btn-sm" title="Refresh contextual rarity scores using iNaturalist seasonality, time of day, and location">Score Rarity</button>
 
           <button type="button" id="clearFiltersBtn" class="btn-ghost btn-sm hidden">Reset</button>
+        </div>
+
+        <!-- Taxonomic Rank Filter Bar (Cascading Kingdom -> Genus) -->
+        <div class="feed-rank-bar" aria-label="Filter by taxonomic ranking">
+          <select id="filterKingdom" class="toolbar-select rank-select" aria-label="Filter by kingdom" data-feed-rank="kingdom">
+            <option value="all">All Kingdoms</option>
+          </select>
+          <select id="filterPhylum" class="toolbar-select rank-select" aria-label="Filter by phylum" data-feed-rank="phylum">
+            <option value="all">All Phyla</option>
+          </select>
+          <select id="filterTaxClass" class="toolbar-select rank-select" aria-label="Filter by class" data-feed-rank="taxClass">
+            <option value="all">All Classes</option>
+          </select>
+          <select id="filterOrder" class="toolbar-select rank-select" aria-label="Filter by order" data-feed-rank="order">
+            <option value="all">All Orders</option>
+          </select>
+          <select id="filterGroup" class="toolbar-select rank-select" aria-label="Filter by group" data-feed-rank="group">
+            <option value="all">All Groups</option>
+          </select>
+          <select id="filterFamily" class="toolbar-select rank-select" aria-label="Filter by family" data-feed-rank="family">
+            <option value="all">All Families</option>
+          </select>
+          <select id="filterGenus" class="toolbar-select rank-select" aria-label="Filter by genus" data-feed-rank="genus">
+            <option value="all">All Genera</option>
+          </select>
         </div>
 
         <div id="sightingsFeedContainer" class="feed-container"></div>
