@@ -783,10 +783,14 @@
         </div>
 
         <!-- Friend Notifications -->
-        <div class="panel friends-card">
+        <div class="panel friends-card" id="friendNotifsPanel">
           <div class="panel-header">
-            <h2 class="panel-title">Friend Notifications</h2>
-            <div style="display:flex;gap:0.35rem;">
+            <div class="panel-title-group">
+              <h2 class="panel-title">Friend Notifications</h2>
+              <span class="mono-pill" id="friendNotifsCountPill">0</span>
+            </div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              <button type="button" id="toggleFriendNotifsBtn" class="btn-ghost btn-sm" aria-expanded="true">Collapse</button>
               <button type="button" id="openNotifSettingsFromFriendsBtn" class="btn-ghost btn-sm">Settings</button>
               <button type="button" id="markNotifsReadBtn" class="btn-ghost btn-sm">Mark All Read</button>
             </div>
