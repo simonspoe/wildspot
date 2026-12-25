@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v73",
+      version: "v73",
+      date: "Dec 24, 2026",
+      title: "Relabeled Evolution & Deep-Time Claims as Widely Accepted Theories",
+      highlights: [
+        "Updated every Species History timeline so evolutionary origins, deep-time dates, fossil-lineage interpretations, and asteroid/Ice Age extinction models are labeled 'Widely Accepted Theory' (or 'Active Debate') instead of 'Proven Fact'.",
+        "Reserved 'Proven Fact' strictly for directly documented historical events (e.g., 1880s bison hunting crash, 1972 DDT ban, 1935 cane toad release, 1928 penicillin discovery), and instructed AI dossiers to follow the same rule."
+      ]
+    },
+    {
       id: "v72",
       version: "v72",
       date: "Dec 24, 2026",
