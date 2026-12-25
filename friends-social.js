@@ -587,7 +587,8 @@ window.WILDSPOT_FRIENDS = (() => {
 
     const cleanRules = {
       includeDomestic: Boolean(rules?.includeDomestic || targetType === "count_domestic"),
-      includeSigns: Boolean(rules?.includeSigns || targetType === "count_signs")
+      includeSigns: Boolean(rules?.includeSigns || targetType === "count_signs"),
+      unlimited: Boolean(rules?.unlimited)
     };
 
     const { data: challenge, error } = await client
@@ -623,7 +624,7 @@ window.WILDSPOT_FRIENDS = (() => {
         sender_id: user.id,
         type: "challenge_invite",
         title: `${who} challenged you: ${challenge.title}`,
-        body: `Goal: ${challenge.goal_count} • Ends ${challenge.end_date}`,
+        body: `${cleanRules.unlimited ? "Most found wins (Unlimited)" : `Goal: ${challenge.goal_count}`} • Ends ${challenge.end_date}`,
         payload: { challengeId: challenge.id }
       }));
       await client.from("friend_notifications").insert(notifRows);
