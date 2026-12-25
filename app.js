@@ -12,6 +12,7 @@
   const FRIENDS = window.WILDSPOT_FRIENDS;
   const SOUNDSCAPE = window.WILDSPOT_SOUNDSCAPE;
   const RECORDS = window.WILDSPOT_RECORDS || null;
+  const HEALTH = window.WILDSPOT_HEALTH || null;
   const {
     STORAGE_KEYS,
     DEFAULT_LOCATION,
@@ -12000,6 +12001,7 @@
         <a class="encyc-jump-pill" href="#encycSecSounds">&#9834; Sounds</a>
         <a class="encyc-jump-pill" href="#encycSecRange">&#128506; Range Map</a>
         <a class="encyc-jump-pill" href="#encycSecSafety">&#9888; Safety &amp; First Aid</a>
+        <a class="encyc-jump-pill" href="#encycSecHealth">&#129516; Health Benefits</a>
         <a class="encyc-jump-pill" href="#encycSecHistory">&#128220; History &amp; Theories</a>
         <a class="encyc-jump-pill" href="#encycSecSigns">&#128062; Field Signs</a>
         <a class="encyc-jump-pill" href="#encycSecLegal">&#9878; Pest &amp; Legality</a>
@@ -12222,6 +12224,65 @@
               `).join("")}
             </div>
           ` : ""}
+        </div>
+      `);
+    }
+
+    // Evidence-Graded Health Benefits & Medical Research (offline curated + AI-expanded!)
+    const curatedHealth = HEALTH?.getHealthBenefits ? HEALTH.getHealthBenefits(species) : null;
+    const aiHealth = aiDossier?.healthBenefits && Array.isArray(aiDossier.healthBenefits.benefits) && aiDossier.healthBenefits.benefits.length
+      ? aiDossier.healthBenefits
+      : null;
+    const activeHealth = (curatedHealth && (!aiHealth || (curatedHealth.benefits?.length || 0) >= (aiHealth.benefits?.length || 0)))
+      ? curatedHealth
+      : aiHealth;
+
+    if (activeHealth && Array.isArray(activeHealth.benefits) && activeHealth.benefits.length) {
+      const evMap = HEALTH?.EVIDENCE_META || {
+        human: { label: "Human Studies", cls: "hb-ev-human" },
+        lab: { label: "Lab / Animal Research", cls: "hb-ev-lab" },
+        traditional: { label: "Traditional Use", cls: "hb-ev-trad" },
+        biotech: { label: "Medical / Biotech Discovery", cls: "hb-ev-bio" }
+      };
+      parts.push(`
+        <div id="encycSecHealth" class="encyc-section-card hb-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+            <h3 style="margin:0;color:#6ee7b7;">&#129516; Health Benefits &amp; Medical Research (${activeHealth.benefits.length})</h3>
+            <span class="mono-pill" style="color:#6ee7b7;border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.12);">Evidence-Graded</span>
+          </div>
+          ${activeHealth.summary ? `<p style="margin:0 0 0.55rem;color:var(--text-secondary);font-size:0.84rem;line-height:1.45;">${escapeHtml(activeHealth.summary)}</p>` : ""}
+          ${Array.isArray(activeHealth.compounds) && activeHealth.compounds.length ? `
+            <div class="hb-compounds-row">
+              ${activeHealth.compounds.map((c) => `<span class="hb-compound-chip">${escapeHtml(c)}</span>`).join("")}
+            </div>
+          ` : ""}
+          <div class="hb-grid">
+            ${activeHealth.benefits.map((b) => {
+              const evKey = String(b.evidence || "lab").toLowerCase();
+              const ev = evMap[evKey] || evMap.lab;
+              return `
+                <div class="hb-item">
+                  <div class="hb-item-top">
+                    <span class="hb-item-title">${escapeHtml(b.icon || "✨")} ${escapeHtml(b.title || "Researched Benefit")}</span>
+                    <span class="hb-ev-pill ${ev.cls}">${escapeHtml(ev.label)}</span>
+                  </div>
+                  <div class="hb-item-detail">${escapeHtml(b.detail || "")}</div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+          ${activeHealth.safety ? `<div class="hb-safety-box"><strong>&#9888; Safety, Interactions &amp; Lookalikes:</strong> ${escapeHtml(activeHealth.safety)}</div>` : ""}
+          <div class="ai-health-disclaimer" style="margin-top:0.45rem;">Educational wellness &amp; scientific research summary — <strong>NOT medical advice</strong>. Always consult a healthcare provider before using wild or supplemental products (especially if pregnant, nursing, or taking medications). Never eat any wild plant or mushroom without 100% expert identification.</div>
+        </div>
+      `);
+    } else {
+      parts.push(`
+        <div id="encycSecHealth" class="encyc-section-card" style="opacity:0.9;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <h3 style="margin:0;">&#129516; Health Benefits &amp; Medical Research</h3>
+            <span class="mono-pill">No Built-In Profile</span>
+          </div>
+          <p style="margin:0.35rem 0 0;color:var(--text-secondary);font-size:0.8rem;">No established human health-benefit profile is cached offline for this species yet. Many wildlife species are best admired for ecological roles — and with an AI key configured, WildSpot's dossier also checks medical/biotech research automatically.</p>
         </div>
       `);
     }
