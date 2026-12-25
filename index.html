@@ -118,6 +118,15 @@
           </svg>
         </button>
 
+        <button type="button" id="openSoundscapeBtn" class="icon-btn" title="Ambient Nature Soundscape Mixer (OFF by default)" aria-label="Open Nature Soundscape Mixer">
+          <svg id="soundscapeHeaderIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+          <span class="soundscape-live-dot hidden" id="soundscapeLiveDot"></span>
+        </button>
+
         <button type="button" id="openUpdatesBtn" class="icon-btn" title="What's New — App Update Log" aria-label="Open Update Log">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 8v4l3 3" />
@@ -173,6 +182,10 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         <span>Encyclopedia</span>
         <span class="mono-pill tab-count-pill" id="encycSpeciesCount">0</span>
+      </button>
+      <button type="button" id="tabFoodWebBtn" class="page-tab" data-page-tab="foodweb">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.4 7.1 6.6 15.8"/><path d="m13.6 7.1 3.8 8.7"/><path d="M7.5 18h9"/></svg>
+        <span>Food Web</span>
       </button>
       <button type="button" id="tabCollectiveBtn" class="page-tab" data-page-tab="collective">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -1066,6 +1079,46 @@
 
         <div id="collectiveStatusBanner" class="lookup-status hidden" style="margin-top:0.55rem;" role="status"></div>
         <div id="collectiveGridContainer" style="margin-top:0.85rem;"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: Personal Food Web ==================== -->
+    <section id="foodWebView" class="hidden" aria-label="Personal Food Web">
+      <div class="card" style="padding:1.1rem 1.2rem;">
+        <div class="card-header" style="align-items:flex-start;flex-wrap:wrap;gap:0.65rem;">
+          <div>
+            <h2 class="card-title">&#128376;&#65039; Personal Food Web <span class="mono-pill" id="foodWebNodeCount">0 species</span></h2>
+            <p class="card-subtitle" style="margin:0.15rem 0 0;font-size:0.8rem;color:var(--text-muted);">See how every species you've spotted connects — who eats what, who pollinates what, and which links are still missing from your list.</p>
+          </div>
+          <div class="foodweb-filter-bar" role="tablist" aria-label="Filter food web connections">
+            <button type="button" class="ref-tab-btn active" data-fw-filter="all">All Links</button>
+            <button type="button" class="ref-tab-btn" data-fw-filter="wild">Wild Only</button>
+            <button type="button" class="ref-tab-btn" data-fw-filter="predation">Predator &rarr; Prey</button>
+            <button type="button" class="ref-tab-btn" data-fw-filter="pollinate">Pollinators &amp; Plants</button>
+            <button type="button" class="ref-tab-btn" data-fw-filter="decompose">Decomposers</button>
+          </div>
+        </div>
+
+        <div class="foodweb-legend">
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#f43f5e;"></span>Apex Predators</span>
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#f97316;"></span>Predators</span>
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#eab308;"></span>Omnivores</span>
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#38bdf8;"></span>Herbivores / Pollinators</span>
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#10b981;"></span>Producers (Plants)</span>
+          <span class="fw-leg-item"><span class="fw-dot" style="background:#a855f7;"></span>Decomposers</span>
+          <span class="fw-leg-tip">Click any circle to spotlight its connections &rarr;</span>
+        </div>
+
+        <div class="foodweb-layout">
+          <div class="foodweb-canvas-wrap" id="foodWebCanvasWrap">
+            <svg id="foodWebSvg" class="foodweb-svg" role="img" aria-label="Interactive ecological food web diagram"></svg>
+          </div>
+          <aside class="foodweb-inspector" id="foodWebInspector">
+            <div class="foodweb-inspector-empty">Click any species or energy bubble on the web to see what it eats, what eats it, and jump straight to its Encyclopedia entry!</div>
+          </aside>
+        </div>
+
+        <div id="foodWebMissingLinks" class="foodweb-missing-card"></div>
       </div>
     </section>
   </main>
@@ -2097,6 +2150,27 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: Ambient Nature Soundscape Mixer ==================== -->
+  <div id="soundscapeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="soundscapeModalTitle">
+    <div class="modal-card" style="max-width:640px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="soundscapeModalTitle" class="modal-title">&#127911; Background Nature Soundscape</h3>
+          <p class="modal-subtitle">OFF by default — mix biomes, rain, thunderstorms, wind &amp; real calls from species you've spotted!</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="soundscapeModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="soundscapeModalBody" style="display:flex;flex-direction:column;gap:0.9rem;"></div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" id="soundscapeTestThunderBtn" class="btn-secondary btn-sm">&#9889; Roll Thunder</button>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="button" id="soundscapePowerBtn" class="btn-primary btn-sm">Turn Sound ON</button>
+          <button type="button" class="btn-secondary btn-sm" data-close-modal="soundscapeModal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: Fullscreen Lightbox ==================== -->
   <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Fullscreen sighting photo">
     <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="Close lightbox">&times;</button>
@@ -2124,6 +2198,7 @@
   <script src="ai-id.js"></script>
   <script src="supabase-cloud.js"></script>
   <script src="friends-social.js"></script>
+  <script src="soundscape.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
