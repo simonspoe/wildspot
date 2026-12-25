@@ -362,8 +362,42 @@ window.WILDSPOT_AI = (() => {
     const legalityRaw = parsed?.legalityAndPermits && typeof parsed.legalityAndPermits === "object" ? parsed.legalityAndPermits : null;
     const pestRaw = parsed?.pestStatus && typeof parsed.pestStatus === "object" ? parsed.pestStatus : null;
 
+    const rawSubjects = Array.isArray(parsed?.detectedSubjects) ? parsed.detectedSubjects : [];
+    const detectedSubjects = rawSubjects
+      .filter((s) => s && typeof s === "object" && (s.commonName || s.label))
+      .slice(0, 10)
+      .map((s) => {
+        const confN = Number(s.confidence);
+        const condR = String(s.conditionOrSign || "alive").toLowerCase();
+        const origR = String(s.origin || "wild").toLowerCase();
+        const statR = String(s.status || "").toLowerCase();
+        const consR = String(s.conservation || "DD").toUpperCase();
+        return {
+          label: String(s.label || s.commonName || "Subject").trim(),
+          positionHint: String(s.positionHint || "").trim(),
+          commonName: String(s.commonName || s.label || "Unknown").trim(),
+          scientificName: String(s.scientificName || "").trim(),
+          confidence: Number.isFinite(confN) ? Math.max(0, Math.min(100, Math.round(confN))) : 50,
+          kind: String(s.kind || (origR === "domestic" ? "domestic" : "living")).toLowerCase(),
+          conditionOrSign: VALID_CONDITIONS.has(condR) ? condR : "alive",
+          estimatedSize: String(s.estimatedSize || "").trim(),
+          estimatedWeight: String(s.estimatedWeight || "").trim(),
+          origin: VALID_ORIGINS.has(origR) ? origR : "wild",
+          status: VALID_STATUSES.has(statR) ? statR : (origR === "domestic" ? "domestic" : "native"),
+          conservation: VALID_CONSERVATION.has(consR) ? consR : "DD",
+          kingdom: String(s.kingdom || "").trim(),
+          phylum: String(s.phylum || "").trim(),
+          taxClass: String(s.taxClass || "").trim(),
+          order: String(s.order || "").trim(),
+          group: String(s.group || "").trim(),
+          family: String(s.family || "").trim(),
+          genus: String(s.genus || "").trim()
+        };
+      });
+
     return {
       subjectSummary: String(parsed?.subjectSummary || "").trim(),
+      detectedSubjects,
       traits: {
         breedOrSubspecies: String(traitsRaw.breedOrSubspecies || "").trim(),
         coatOrColorPattern: String(traitsRaw.coatOrColorPattern || "").trim(),
@@ -429,6 +463,7 @@ window.WILDSPOT_AI = (() => {
       "- Sex / sexual dimorphism (male vs female coloration, crests, horns, body shape, eye color, dimorphic markings; say Indeterminate if not reliably distinguishable).",
       "- Subtle diagnostic field marks (beak/bill shape, leg color, wing bars, leaf margins, venation, shell pattern, dorsal striping, eye ring, scale count impressions).",
       "- Health, possible sickness/injury/parasites, and practical needs: inspect posture, plumage/fur/scale/shell/leaf integrity, eye clarity, discharge, wounds, swelling, emaciation, fungal/bacterial spots, mites/ticks, wilting, or nutritional stress. Suggest plausible sicknesses/injuries cautiously (never claim certainty) and clear safe next steps / what it needs (leave undisturbed if healthy wild animal, keep pets back, contact licensed wildlife rehabber/vet if injured/sick, or care notes for domestic species/plants).",
+      "- MULTI-SUBJECT FULL-SCENE SCAN: Scan the ENTIRE photo (foreground, background, branches, leaves, flowers, bark, water, ground, sky) for ALL distinct living organisms, domestic breeds, plants, trees, fungi, and wildlife signs! Put every distinct identifiable thing (up to 10!) inside \"detectedSubjects\" with the main subject first — e.g. if a bird is perched in an oak tree with a butterfly and moss, list ALL of them! If there are multiple animals/breeds/species (e.g. a group of ducks or two dogs), list each one separately with its positionHint (e.g. 'left foreground', 'center', 'right background', 'branch behind bird').",
       "",
       contextLines.length ? `Sighting Context:\n${contextLines.join("\n")}\n` : "",
       "Return ONLY valid JSON matching this exact schema (include 5 to 8 ranked candidates from most likely to plausible look-alikes):",
@@ -473,6 +508,29 @@ window.WILDSPOT_AI = (() => {
     "permitsSummary": "Brief note on key laws/permits (e.g., MBTA, ESA, state FWC permit, fishing license, or none)."
   },
   "confusingLookAlikes": "Brief tip explaining what subtle detail separates the top 2-3 candidates.",
+  "detectedSubjects": [
+    {
+      "label": "Main bird perched center | Tree it is sitting on | Bug on lower leaf",
+      "positionHint": "center | left foreground | right background | on branch | on ground",
+      "commonName": "Specific Common Name (breed + color if domestic)",
+      "scientificName": "Genus species",
+      "confidence": 85,
+      "kind": "living | plant | fungi | sign | domestic",
+      "conditionOrSign": "alive | tracks | nest | web | eggs | shed | remains | other_sign",
+      "estimatedSize": "~12–14 in / 30–36 cm",
+      "estimatedWeight": "~1–1.5 lb / 0.45–0.7 kg",
+      "origin": "wild | domestic",
+      "status": "native | invasive | domestic",
+      "conservation": "CR | EN | VU | NT | LC | INV | DD",
+      "kingdom": "Animalia",
+      "phylum": "Chordata",
+      "taxClass": "Aves",
+      "order": "Passeriformes",
+      "group": "Birds",
+      "family": "Cardinalidae",
+      "genus": "Cardinalis"
+    }
+  ],
   "candidates": [
     {
       "commonName": "Common Name (for domestic/pet animals ALWAYS include specific breed + color/pattern, e.g. 'Australian Shepherd — Blue Merle')",
