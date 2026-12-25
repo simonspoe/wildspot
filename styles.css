@@ -8109,3 +8109,91 @@ details[open] > .form-details-summary {
   font-size: 0.72rem;
   padding: 0 0.5rem;
 }
+
+/* ==================== v93: Tiered Regional Badges (State/Territory & Country) ==================== */
+.geo-badges-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  margin: 0 1.1rem 0.65rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.028);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+}
+.geo-badges-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+.geo-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+.reg-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.reg-badge-pill.tier-bronze, .reg-trophy-card.tier-bronze {
+  background: rgba(180, 83, 9, 0.22);
+  border-color: rgba(217, 119, 6, 0.6);
+  color: #fed7aa;
+}
+.reg-badge-pill.tier-silver, .reg-trophy-card.tier-silver {
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(203, 213, 225, 0.65);
+  color: #f1f5f9;
+}
+.reg-badge-pill.tier-gold, .reg-trophy-card.tier-gold {
+  background: rgba(202, 138, 4, 0.24);
+  border-color: rgba(253, 224, 71, 0.75);
+  color: #fef08a;
+}
+.reg-badge-pill.tier-diamond, .reg-trophy-card.tier-diamond {
+  background: linear-gradient(125deg, rgba(14, 165, 233, 0.28), rgba(168, 85, 247, 0.28));
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #e0f2fe;
+}
+.reg-trophy-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.28rem;
+  padding: 0.75rem 0.6rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.reg-trophy-card.is-locked {
+  opacity: 0.7;
+  background: rgba(255, 255, 255, 0.025);
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+.reg-trophy-medal {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+.geo-cat-next {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  color: #93c5fd;
+  margin-top: 2px;
+}
+.regional-trophies-section {
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+}
