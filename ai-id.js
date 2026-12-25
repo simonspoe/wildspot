@@ -675,6 +675,17 @@ window.WILDSPOT_AI = (() => {
       { "label": "Ecosystem / Agriculture", "detail": "Pollination, pest control, soil aeration, water filtration, or indicator species value." }
     ]
   },
+  "ageAndSexGuide": {
+    "canTellExternally": true,
+    "sexDiffSummary": "Clear explanation of whether and how you can tell male vs. female in the field for THIS exact species (e.g., color, size, crest, eye color, shell shape, wing spots, vocalizations, or DNA/venting only if monomorphic).",
+    "maleTraits": ["Specific male field mark 1", "Specific male field mark 2"],
+    "femaleTraits": ["Specific female field mark 1", "Specific female field mark 2"],
+    "ageStages": [
+      { "stage": "Young / Chick / Larva", "looksLike": "What this exact species looks like when newly hatched/born or larval." },
+      { "stage": "Juvenile / Subadult", "looksLike": "Color, pattern, size, or eye changes while growing up." },
+      { "stage": "Adult", "looksLike": "Full mature appearance (including breeding vs non-breeding if applicable)." }
+    ]
+  },
   "soundRepertoire": [
     {
       "name": "Specific call/sound name (list EVERY known vocal & non-vocal sound — song, contact call, flight call, alarm/scold call, mating chorus, juvenile/begging call, warning hiss/rattle, drumming/wing sounds; if silent, state 'Silent / Non-vocal')",
@@ -726,6 +737,7 @@ window.WILDSPOT_AI = (() => {
       fieldSigns: parsed?.fieldSigns && typeof parsed.fieldSigns === "object" ? parsed.fieldSigns : null,
       safetyAndFirstAid: parsed?.safetyAndFirstAid && typeof parsed.safetyAndFirstAid === "object" ? parsed.safetyAndFirstAid : null,
       humanUses: parsed?.humanUses && typeof parsed.humanUses === "object" ? parsed.humanUses : null,
+      ageAndSexGuide: parsed?.ageAndSexGuide && typeof parsed.ageAndSexGuide === "object" ? parsed.ageAndSexGuide : null,
       soundRepertoire: Array.isArray(parsed?.soundRepertoire) ? parsed.soundRepertoire.filter((s) => s && s.name).slice(0, 12) : [],
       generatedAt: new Date().toISOString(),
       model: usedModel || model || DEFAULT_MODEL
