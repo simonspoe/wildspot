@@ -9809,7 +9809,7 @@
         summary: "One of the most dramatic wildlife stories on Earth: Ice Age giant relatives crossed from Asia into North America, herds exploded to tens of millions shaping the entire Great Plains, nearly vanished in the late 1800s, and are now rebounding thanks to Indigenous nations and conservationists.",
         milestones: [
           { era: "~195,000–130,000 yrs ago", event: "Giant Steppe Bison (Bison priscus) crossed the Beringia land bridge from Siberia into North America.", certainty: "Widely Accepted Theory" },
-          { era: "~15,000–10,000 yrs ago", event: "End of the Ice Age: giant long-horned bison vanished while the smaller, faster modern American Bison (Bison bison) took over the Great Plains.", certainty: "Proven Fact" },
+          { era: "~15,000–10,000 yrs ago", event: "End of the Ice Age: giant long-horned bison vanished while the smaller, faster modern American Bison (Bison bison) took over the Great Plains.", certainty: "Widely Accepted Theory" },
           { era: "1400s–1700s", event: "Peak herd estimates reach 30–60 million bison — sustaining dozens of Indigenous Plains nations spiritually, culturally, and physically for millennia.", certainty: "Widely Accepted Theory" },
           { era: "1870s–1889", event: "Industrial hunting, railroads, and deliberate US military/government disruption policies slashed herds from tens of millions down to fewer than 1,000 (just ~300–541 left wild!).", certainty: "Proven Fact" },
           { era: "1902–Present", event: "Yellowstone protection, Bronx Zoo breeding herds, private ranchers, and Tribal Nations rebuilt bison to ~350,000+ (mostly conservation/ranch herds) and crowned it the US National Mammal in 2016.", certainty: "Proven Fact" }
@@ -9828,8 +9828,8 @@
       return {
         summary: "Crocodilians have watched continents drift and survived the asteroid that wiped out non-avian dinosaurs 66 million years ago. The American Alligator nearly went extinct by the 1960s before staging one of conservation's biggest comebacks.",
         milestones: [
-          { era: "~245 million yrs ago", event: "Early croc-line archosaurs emerged before the first true dinosaurs.", certainty: "Proven Fact" },
-          { era: "66 million yrs ago", event: "Somehow survived the K-Pg asteroid extinction that ended T. rex and Triceratops.", certainty: "Proven Fact" },
+          { era: "~245 million yrs ago", event: "Early croc-line archosaurs are thought to have emerged before the first true dinosaurs.", certainty: "Widely Accepted Theory" },
+          { era: "66 million yrs ago", event: "Survived the K-Pg mass-extinction event that ended non-avian dinosaurs like T. rex and Triceratops.", certainty: "Widely Accepted Theory" },
           { era: "1950s–1967", event: "Unregulated leather hunting pushed American Alligators dangerously low; listed as Endangered in 1967.", certainty: "Proven Fact" },
           { era: "1987", event: "Full federal recovery! Strict protection restored millions across the Southeast US — Florida alone now hosts ~1.3 million.", certainty: "Proven Fact" }
         ],
@@ -9837,7 +9837,7 @@
           { title: "Why Crocodilians Survived the Asteroid (Cold-Blooded + River Food Webs)", status: "Widely Accepted Theory", summary: "Slow metabolism (fasting for months!), freshwater detritus food chains unaffected by sudden plant collapse, and burrowing/aquatic shelter likely helped them outlast nuclear-winter cold." },
           { title: "Outdated Belief: 'Alligators Never Age and Grow Forever'", status: "No Longer Believed (Debunked)", summary: "Older textbooks claimed crocodilians had negligible senescence and grew nonstop until death. Bone-ring studies show growth slows sharply after maturity and they DO age and die naturally (typically 35–50 yrs wild)." },
           { title: "Myth: 'Alligators Live & Breed in NYC Sewers'", status: "No Longer Believed (Debunked)", summary: "A 1930s newspaper story and flushed-pet rumors turned into an urban legend — cold winter sewer temperatures and lack of light/food make sustained sewer colonies biologically impossible." },
-          { title: "Older View: Alligators Are 'Closer to Dinosaurs Than Birds'", status: "No Longer Believed (Debunked)", summary: "DNA and fossil anatomy prove BIRDS are living theropod dinosaurs — crocodilians are their closest LIVING cousin group, splitting earlier in the Triassic." }
+          { title: "Older View: Alligators Are 'Closer to Dinosaurs Than Birds'", status: "Widely Accepted Theory", summary: "Under modern evolutionary theory and DNA/fossil comparisons, birds are placed within theropod dinosaurs, while crocodilians are treated as their closest living sister group — splitting earlier in the Triassic." }
         ]
       };
     }
@@ -9845,8 +9845,8 @@
       return {
         summary: "Snakes lost their legs over 100 million years ago and radiated into nearly every habitat on Earth, sparking more folklore, fear, and fierce evolutionary debates than almost any other vertebrate.",
         milestones: [
-          { era: "~128–100 million yrs ago", event: "Early snakes still retained tiny hind limbs (fossils like Pachyrhachis & Najash show functioning hip sockets!).", certainty: "Proven Fact" },
-          { era: "~60 million yrs ago", event: "After the dinosaur extinction, giant warm-climate snakes like Titanoboa reached ~42 feet long in South American swamps.", certainty: "Proven Fact" },
+          { era: "~128–100 million yrs ago", event: "Early fossil snakes (like Pachyrhachis & Najash) show tiny hind limbs, widely interpreted as a transitional stage from legged ancestors.", certainty: "Widely Accepted Theory" },
+          { era: "~60 million yrs ago", event: "Giant warm-climate fossil snakes like Titanoboa are estimated from vertebrae to have reached ~42 feet long in South American swamps.", certainty: "Widely Accepted Theory" },
           { era: "~2000s–Present", event: "Modern DNA sequencing reshaped snake family trees and revealed ancient venom evolution.", certainty: "Widely Accepted Theory" }
         ],
         theories: [
@@ -9860,9 +9860,9 @@
     }
     if (/bird|aves|hawk|eagle|owl|osprey|cardinal|jay|duck|heron|egret|gull|crow|raven|woodpecker/.test(txt)) {
       return {
-        summary: "Living birds are surviving theropod dinosaurs! Over 150 million years they conquered the skies, inspired human flight, survived DDT chemical crashes in the 1970s, and continue to amaze scientists with quantum navigation mysteries.",
+        summary: "According to widely accepted evolutionary theory, living birds descended from theropod dinosaurs. Over ~150 million years they adapted for flight, survived DDT chemical crashes in the 1970s, and still amaze scientists with quantum navigation mysteries.",
         milestones: [
-          { era: "~150 million yrs ago", event: "Feathered dinosaur-birds like Archaeopteryx lived alongside stegosaurs and sauropods.", certainty: "Proven Fact" },
+          { era: "~150 million yrs ago", event: "Feathered fossil species like Archaeopteryx are widely interpreted as an evolutionary link between theropod dinosaurs and modern birds.", certainty: "Widely Accepted Theory" },
           { era: "66 million yrs ago", event: "Only toothless, ground-dwelling bird lineages survived the asteroid — branching into 11,000+ modern species.", certainty: "Widely Accepted Theory" },
           { era: "1940s–1972", event: "DDT pesticide thinned eggshells of Osprey, Bald Eagles & Peregrines, crashing populations until the 1972 US ban sparked huge comebacks!", certainty: "Proven Fact" }
         ],
@@ -9878,8 +9878,8 @@
       return {
         summary: "Insects ruled Earth's skies 150 million years before birds or bats, shaped flowering plants through co-evolution, and reshaped modern continents through both native pollination and accidental global shipping.",
         milestones: [
-          { era: "~400 million yrs ago", event: "First insects appear alongside early land plants, long before dinosaurs.", certainty: "Proven Fact" },
-          { era: "~300 million yrs ago", event: "Giant Carboniferous insects like Meganeura (2.5-ft wingspan!) hunted swamps.", certainty: "Proven Fact" },
+          { era: "~400 million yrs ago", event: "Earliest known insect fossils appear alongside early land plants in the fossil record.", certainty: "Widely Accepted Theory" },
+          { era: "~300 million yrs ago", event: "Giant Carboniferous insect fossils like Meganeura (~2.5-ft wingspan) point to much larger prehistoric insects.", certainty: "Widely Accepted Theory" },
           { era: "1930s (Fire Ants)", event: "Red Imported Fire Ants accidentally hitched aboard cargo ships from South America into Mobile, Alabama — spreading across the entire US South!", certainty: "Proven Fact" }
         ],
         theories: [
@@ -9894,7 +9894,7 @@
       return {
         summary: "Amphibians pioneered the leap from water to dry land ~370 million years ago. Today they serve as 'canaries in the coal mine' because their permeable skin reflects environmental health first.",
         milestones: [
-          { era: "~370 million yrs ago", event: "Lobe-finned fish like Tiktaalik bridged fins to early amphibian legs.", certainty: "Proven Fact" },
+          { era: "~370 million yrs ago", event: "Lobe-finned fish fossils like Tiktaalik are widely viewed as a transitional form bridging fins and early amphibian limbs.", certainty: "Widely Accepted Theory" },
           { era: "1935", event: "102 Cane Toads released in Australia to stop cane beetles turned into one of history's most famous invasive biocontrol disasters.", certainty: "Proven Fact" },
           { era: "1980s–Present", event: "Global amphibian declines tracked alongside habitat loss and the chytrid fungus (Bd).", certainty: "Proven Fact" }
         ],
@@ -9909,7 +9909,7 @@
       return {
         summary: "Turtles solved survival with a living armored shell fused directly to their spine and ribs over 220 million years ago — and keystone species like Florida's Gopher Tortoise shelter 350+ other wildlife species inside their burrows.",
         milestones: [
-          { era: "~220 million yrs ago", event: "Odontochelys (half-shelled Triassic turtle with teeth!) had a full belly shell before a complete top carapace.", certainty: "Proven Fact" },
+          { era: "~220 million yrs ago", event: "Fossils like Odontochelys (half-shelled Triassic turtle with teeth) are widely interpreted as an early stage of turtle shell evolution.", certainty: "Widely Accepted Theory" },
           { era: "1970s–Present", event: "Protections saved marine sea turtles & Gopher Tortoises from severe harvesting and habitat loss.", certainty: "Proven Fact" }
         ],
         theories: [
@@ -9922,7 +9922,7 @@
       return {
         summary: "Spiders spun silk forests nearly 400 million years ago — predating dinosaurs by over 150 million years — and still produce materials tougher by weight than high-grade steel.",
         milestones: [
-          { era: "~380 million yrs ago", event: "Earliest spider relatives appear in Devonian fossils with silk spigots.", certainty: "Proven Fact" },
+          { era: "~380 million yrs ago", event: "Earliest spider-relative fossils appear in Devonian rock layers with silk spigots.", certainty: "Widely Accepted Theory" },
           { era: "1980s–Present", event: "Materials labs engineer synthetic spider silk for sutures, armor, and biodegradable cables.", certainty: "Proven Fact" }
         ],
         theories: [
@@ -9936,8 +9936,8 @@
       return {
         summary: "Mammals lived quietly beneath dinosaur feet for over 160 million years before exploding in size and diversity after the asteroid impact — shaping wild ecosystems and, for dogs and cats, walking beside humans for millennia.",
         milestones: [
-          { era: "~200 million yrs ago", event: "First tiny nocturnal insect-eating mammals evolved hair and warm blood.", certainty: "Proven Fact" },
-          { era: "66 million yrs ago", event: "Rapid adaptive radiation filled open ecosystems after non-avian dinosaurs vanished.", certainty: "Proven Fact" },
+          { era: "~200 million yrs ago", event: "Early mammal-line fossils suggest tiny nocturnal ancestors evolved hair and warm blood.", certainty: "Widely Accepted Theory" },
+          { era: "66 million yrs ago", event: "Rapid adaptive radiation of mammal lineages is widely thought to have filled open ecosystems after non-avian dinosaurs vanished.", certainty: "Widely Accepted Theory" },
           { era: "1900s–Present", event: "White-tailed deer, coyotes, and black bears rebounded sharply across North America after earlier overhunting.", certainty: "Proven Fact" }
         ],
         theories: [
@@ -9951,7 +9951,7 @@
       return {
         summary: "Fishes and sharks are Earth's original vertebrate pioneers — sharks actually swam the oceans ~400 million years ago, older than trees, dinosaurs, and even Saturn's rings!",
         milestones: [
-          { era: "~420–400 million yrs ago", event: "Early sharks & jawed fishes diversified in Devonian seas — well before the first forests (~385M yrs ago).", certainty: "Proven Fact" },
+          { era: "~420–400 million yrs ago", event: "Early shark & jawed fish fossils date to Devonian seas — widely interpreted as appearing before the earliest forest fossils (~385M yrs ago).", certainty: "Widely Accepted Theory" },
           { era: "1970s–Present", event: "Modern marine fisheries tracking highlights both overfishing risks and major reef/coastal recoveries.", certainty: "Proven Fact" }
         ],
         theories: [
@@ -9965,8 +9965,8 @@
       return {
         summary: "Plants quietly engineered Earth's breathable atmosphere, built the coal forests that powered civilization, and sparked one of biology's most famous unsolved mysteries: the sudden explosion of flowering plants.",
         milestones: [
-          { era: "~470 million yrs ago", event: "First tiny land plants crept ashore, slowly transforming barren rock into soil.", certainty: "Proven Fact" },
-          { era: "~125 million yrs ago", event: "Flowering plants (angiosperms) exploded globally alongside pollinating bees & butterflies.", certainty: "Proven Fact" }
+          { era: "~470 million yrs ago", event: "Early land-plant spores/fossils are widely interpreted as the first colonization of dry land.", certainty: "Widely Accepted Theory" },
+          { era: "~125 million yrs ago", event: "Flowering plants (angiosperms) rapidly diversified in the fossil record alongside pollinating bees & butterflies.", certainty: "Widely Accepted Theory" }
         ],
         theories: [
           { title: "Darwin's 'Abominable Mystery': How Flowers Took Over So Fast", status: "Active Debate", summary: "Darwin was baffled by how suddenly diverse flowering plants appeared in fossils — newer theories credit fast pollinator co-evolution, genome duplications, and faster growth cycles." },
@@ -9979,7 +9979,7 @@
       return {
         summary: "Fungi are closer genetically to ANIMALS than to plants! They colonized early Earth alongside lichens, survived every mass extinction, and gave modern medicine penicillin and statins.",
         milestones: [
-          { era: "~420–370 million yrs ago", event: "Towering 26-foot Prototaxites spires rose across treeless landscapes long before redwoods.", certainty: "Proven Fact" },
+          { era: "~420–370 million yrs ago", event: "Towering 26-foot Prototaxites fossils stood across ancient landscapes long before modern redwoods (their exact classification is still debated!).", certainty: "Active Debate" },
           { era: "1928", event: "Alexander Fleming accidentally discovered penicillin from mold, saving hundreds of millions of lives.", certainty: "Proven Fact" }
         ],
         theories: [
