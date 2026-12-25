@@ -66,10 +66,27 @@ body {
     radial-gradient(ellipse 50% 40% at 95% 20%, rgba(16, 185, 129, 0.05), transparent 60%);
 }
 
+html, :root {
+  color-scheme: dark;
+}
+
 button, input, select, textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+select,
+select option,
+select optgroup {
+  color-scheme: dark;
+  background-color: #121218;
+  color: #f4f4f5;
+}
+
+select option:checked {
+  background-color: #7f1d1d;
+  color: #ffffff;
 }
 
 .hidden {
@@ -765,8 +782,8 @@ button, input, select, textarea {
 
 .map-select.active-filter,
 .map-date-input.active-filter {
-  border-color: rgba(165, 28, 48, 0.68);
-  background: rgba(165, 28, 48, 0.12);
+  border-color: rgba(220, 38, 38, 0.72);
+  background-color: #241016;
   color: #fecdd3;
 }
 
