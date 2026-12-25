@@ -434,7 +434,7 @@ window.WILDSPOT_AI = (() => {
     };
   }
 
-  function buildPrompt({ location, datetime, notes, hint, traitTags }) {
+  function buildPrompt({ location, datetime, notes, hint, traitTags, multiSubject = false }) {
     const contextLines = [];
     if (location) contextLines.push(`Location: ${location}`);
     if (datetime) contextLines.push(`Date/Time: ${datetime}`);
@@ -463,7 +463,9 @@ window.WILDSPOT_AI = (() => {
       "- Sex / sexual dimorphism (male vs female coloration, crests, horns, body shape, eye color, dimorphic markings; say Indeterminate if not reliably distinguishable).",
       "- Subtle diagnostic field marks (beak/bill shape, leg color, wing bars, leaf margins, venation, shell pattern, dorsal striping, eye ring, scale count impressions).",
       "- Health, possible sickness/injury/parasites, and practical needs: inspect posture, plumage/fur/scale/shell/leaf integrity, eye clarity, discharge, wounds, swelling, emaciation, fungal/bacterial spots, mites/ticks, wilting, or nutritional stress. Suggest plausible sicknesses/injuries cautiously (never claim certainty) and clear safe next steps / what it needs (leave undisturbed if healthy wild animal, keep pets back, contact licensed wildlife rehabber/vet if injured/sick, or care notes for domestic species/plants).",
-      "- MULTI-SUBJECT FULL-SCENE SCAN: Scan the ENTIRE photo (foreground, background, branches, leaves, flowers, bark, water, ground, sky) for ALL distinct living organisms, domestic breeds, plants, trees, fungi, and wildlife signs! Put every distinct identifiable thing (up to 10!) inside \"detectedSubjects\" with the main subject first — e.g. if a bird is perched in an oak tree with a butterfly and moss, list ALL of them! If there are multiple animals/breeds/species (e.g. a group of ducks or two dogs), list each one separately with its positionHint (e.g. 'left foreground', 'center', 'right background', 'branch behind bird').",
+      ...(multiSubject ? [
+        "- MULTI-SUBJECT FULL-SCENE SCAN (ENABLED): Scan the ENTIRE photo (foreground, background, branches, leaves, flowers, bark, water, ground, sky) for ALL distinct living organisms, domestic breeds, plants, trees, fungi, and wildlife signs! Put every distinct identifiable thing (up to 10!) inside \"detectedSubjects\" with the main subject first — e.g. if a bird is perched in an oak tree with a butterfly and moss, list ALL of them! If there are multiple animals/breeds/species (e.g. a group of ducks or two dogs), list each one separately with its positionHint (e.g. 'left foreground', 'center', 'right background', 'branch behind bird')."
+      ] : []),
       "",
       contextLines.length ? `Sighting Context:\n${contextLines.join("\n")}\n` : "",
       "Return ONLY valid JSON matching this exact schema (include 5 to 8 ranked candidates from most likely to plausible look-alikes):",
@@ -508,7 +510,7 @@ window.WILDSPOT_AI = (() => {
     "permitsSummary": "Brief note on key laws/permits (e.g., MBTA, ESA, state FWC permit, fishing license, or none)."
   },
   "confusingLookAlikes": "Brief tip explaining what subtle detail separates the top 2-3 candidates.",
-  "detectedSubjects": [
+  ${multiSubject ? `"detectedSubjects": [
     {
       "label": "Main bird perched center | Tree it is sitting on | Bug on lower leaf",
       "positionHint": "center | left foreground | right background | on branch | on ground",
@@ -530,7 +532,7 @@ window.WILDSPOT_AI = (() => {
       "family": "Cardinalidae",
       "genus": "Cardinalis"
     }
-  ],
+  ],` : `"detectedSubjects": [],`}
   "candidates": [
     {
       "commonName": "Common Name (for domestic/pet animals ALWAYS include specific breed + color/pattern, e.g. 'Australian Shepherd — Blue Merle')",
@@ -563,6 +565,7 @@ window.WILDSPOT_AI = (() => {
     notes = "",
     hint = "",
     traitTags = [],
+    multiSubject = false,
     excludedSpecies = [],
     refinementFeedback = [],
     apiKey = "",
@@ -580,7 +583,7 @@ window.WILDSPOT_AI = (() => {
       throw new Error("Please upload or attach a sighting photo first.");
     }
 
-    let prompt = buildPrompt({ location, datetime, notes, hint, traitTags });
+    let prompt = buildPrompt({ location, datetime, notes, hint, traitTags, multiSubject });
     if (imgPartsList.length > 1) {
       prompt += `\n\n--- MULTI-ANGLE ANALYSIS (${imgPartsList.length} PHOTOS OF THE SAME SUBJECT) ---\n`;
       prompt += `The user attached ${imgPartsList.length} different photos/angles of the EXACT SAME individual organism, breed, or sign. Compare EVERY image together (head, face, ears, beak, back, belly/underside, wings, tail, legs, coat/scale patterns, color in different lighting, and scale cues across all angles) to make ONE unified, much more accurate identification and size/weight/color estimate!`;
