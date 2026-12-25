@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v105",
+      version: "v105",
+      date: "Dec 25, 2026",
+      title: "Auto-Place Friend Pins & Rarity Scoring by Location Name!",
+      highlights: [
+        "Friends' sightings that only have a place name (no GPS pin) now automatically geocode and appear on the map — including towns, neighborhoods, beaches & islands (e.g. Waikoloa, Hawaii & Everett, WA)!",
+        "Upgraded geocoding with smart progressive fallbacks (strips 'neighborhood'/'area', tries city/state parts, fixes common spellings like Waikaloa → Waikoloa, and falls back to Open-Meteo Geocoding when needed).",
+        "Rarity scoring now awaits auto-geocoding first and saves auto-placed coordinates labeled as approximate — never wrongly falling back to your home city!"
+      ]
+    },
+    {
       id: "v104",
       version: "v104",
       date: "Dec 25, 2026",
