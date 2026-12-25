@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v111",
+      version: "v111",
+      date: "Dec 25, 2026",
+      title: "Layout Fix: Challenge Delete Button & Full App Overflow Sweep!",
+      highlights: [
+        "Fixed the Delete / Join button overflowing outside the Wildlife Challenge card (caused by nowrap text pushing the card header past its border)!",
+        "Audited and hardened cards, headers, and action bars across the entire app — Friends list, Friends of Friends, Notifications, Group Chat headers, Leaderboards, Wish List, Field Trips, Community Votes, Records & Hall of Fame — so buttons and text stay cleanly inside their borders on both desktop and phones!"
+      ]
+    },
+    {
       id: "v110",
       version: "v110",
       date: "Dec 25, 2026",
