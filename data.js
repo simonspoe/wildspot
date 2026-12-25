@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v82",
+      version: "v82",
+      date: "Dec 24, 2026",
+      title: "Far-Range Drag Pin Fix, Unlimited Challenges & State/Country %!",
+      highlights: [
+        "Fixed Drag Pin when zoomed out: clustering pauses automatically while moving a pin, your current zoom level stays put (no forced zoom-in!), and you can either drag OR click anywhere on the map to teleport the pin across states/countries in one tap!",
+        "Added Unlimited Challenge Mode ('Most found in the time set wins — no target cap!'): ranks everyone highest-to-lowest with progress bars scaled to the leader.",
+        "Added Geographic Coverage % panel on the Dashboard showing your completion percentage for US States & Territories (out of 56) AND Countries Worldwide (out of 195), with a 'You' / 'You + Friends' toggle!"
+      ]
+    },
+    {
       id: "v81",
       version: "v81",
       date: "Dec 24, 2026",
