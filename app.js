@@ -5409,6 +5409,30 @@
       btn.addEventListener("click", () => applyAiCandidate(Number(btn.dataset.useAiIdx)));
     });
 
+    // Surface instant Safety, First Aid & Home Remedies banner right inside Smart AI ID for the top match!
+    const topCand = aiContext.lastCandidates[0];
+    if (topCand) {
+      const quickSafety = buildOfflineSafetyAndUses(topCand)?.safety;
+      if (quickSafety && (quickSafety.dangerLevel === "venomous_toxic" || quickSafety.dangerLevel === "dangerous" || quickSafety.dangerLevel === "caution")) {
+        const sCls = (quickSafety.dangerLevel === "venomous_toxic" || quickSafety.dangerLevel === "dangerous")
+          ? "safety-card-danger"
+          : "safety-card-caution";
+        const sBadge = (quickSafety.dangerLevel === "venomous_toxic" || quickSafety.dangerLevel === "dangerous") ? "badge-cr" : "badge-nt";
+        const banner = document.createElement("div");
+        banner.className = `encyc-section-card ${sCls}`;
+        banner.style.marginTop = "0.65rem";
+        banner.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.35rem;">
+            <strong style="font-size:0.86rem;">Safety &amp; First Aid: ${escapeHtml(topCand.commonName)}</strong>
+            <span class="badge ${sBadge}">${escapeHtml(quickSafety.dangerLabel)}</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:0.35rem;">${escapeHtml(quickSafety.firstAidEmergency || "")}</div>
+          ${quickSafety.soothingHomeRemedies?.length ? `<div style="font-size:0.75rem;color:#cbd5e1;"><strong>Soothing Tips:</strong> ${escapeHtml(quickSafety.soothingHomeRemedies[0])}</div>` : ""}
+        `;
+        wrap.prepend(banner);
+      }
+    }
+
     // Fetch real online reference photos for every candidate in parallel
     enrichAiCandidatePhotos(aiContext.lastCandidates, token);
   }
@@ -7392,6 +7416,231 @@
     }
   }
 
+  function buildOfflineSafetyAndUses(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+
+    let safety = {
+      dangerLevel: "caution",
+      dangerLabel: "Use Respectful Caution",
+      risks: "Most wild organisms try to avoid people, but can bite, scratch, pinch, or carry bacteria/parasites if grabbed or cornered.",
+      howToStaySafe: [
+        "Observe from a comfortable distance — avoid picking up or cornering wild animals.",
+        "Wash hands thoroughly with soap and water after touching outdoor soil, shells, feathers, or enclosures."
+      ],
+      firstAidEmergency: "Wash any minor scratch or bite with soap and running water for 5+ minutes and cover with a clean bandage. Seek medical care for deep wounds, redness/swelling, fever, or allergic reactions.",
+      whatNotToDo: ["Do not handle wild animals bare-handed or disturb nests/young.", "Do not ignore spreading redness, fever, or breathing trouble after an injury."],
+      soothingHomeRemedies: ["Cool damp compress (10–15 min) to ease minor soreness or swelling.", "Simple unscented moisturizer or colloidal oatmeal wash for mild skin irritation."]
+    };
+
+    let uses = {
+      summary: "Every native organism plays a vital role in its local food web, nutrient cycling, and biodiversity monitoring.",
+      categories: [
+        { label: "Ecological Role", detail: "Helps balance predator/prey populations, recycle nutrients, or indicate healthy water, soil, and air." },
+        { label: "Science & Education", detail: "Studied in ecology, evolution, wildlife conservation, and citizen-science apps like WildSpot." }
+      ]
+    };
+
+    if (/cottonmouth|water moccasin|rattlesnake|crotalus|agkistrodon|copperhead|coral snake|micrurus|cobra|naja|viper|elapid|pit viper/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Venomous — Keep Wide Distance",
+        risks: "Potentially life-threatening venomous bite! Stay well back (6+ feet) — snakes can strike roughly half to two-thirds of their body length.",
+        howToStaySafe: [
+          "Watch where you step and place hands around tall grass, logs, rocks, and water edges.",
+          "Wear closed-toe boots/shoes on trails; back away slowly if you see one — most bites happen when trying to catch or kill a snake."
+        ],
+        firstAidEmergency: "CALL 911 IMMEDIATELY and go to the nearest ER for antivenom evaluation! Keep the person calm and still, remove rings/watches/tight shoes near the bite, and keep the bitten limb at or slightly below heart level.",
+        whatNotToDo: ["NEVER cut the bite or try to suck out venom!", "NEVER apply a tourniquet or pack the bite in ice.", "NEVER try to catch or kill the snake — a safe photo from afar helps ID it if easy."],
+        soothingHomeRemedies: ["Do NOT rely on home remedies for a venomous snakebite — get ER antivenom first! After medical clearance, doctors may recommend cool gentle cloths & elevation instructions for recovery."]
+      };
+      uses = {
+        summary: "Venomous snakes are vital rodent controllers and have inspired life-saving modern medicines.",
+        categories: [
+          { label: "Medicine / Science", detail: "Snake venoms led to blood-pressure drugs (like captopril from pit vipers), blood-clotting diagnostics, and pain/stroke research." },
+          { label: "Ecosystem", detail: "Keeps rodent and pest populations in balance across wetlands, forests, and grasslands." }
+        ]
+      };
+    } else if (/snake|serpent|colubr|thamnophis|nerodia|pantherophis|python|boa|garter|rat snake|corn snake|water snake/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Non-Venomous (Can Bite)",
+        risks: "Non-venomous species still bite defensively and often release foul-smelling musk if picked up. Always double-check ID since some harmless snakes mimic venomous ones.",
+        howToStaySafe: ["Admire without grabbing — even harmless snakes can break skin if handled.", "Never assume a snake is harmless unless ID is 100% certain."],
+        firstAidEmergency: "Wash thoroughly with soap and water, apply antibiotic ointment and a clean bandage. Check tetanus status if skin is broken.",
+        whatNotToDo: ["Do not handle if you are unsure of the species.", "Do not pull a snake off quickly if teeth catch (stays calmer if still)."],
+        soothingHomeRemedies: ["Cool wet compress for 10 minutes to reduce minor stinging or swelling.", "Wash gently with warm soapy water (removes musk smell too — diluted lemon juice or baking soda helps eliminate lingering musk odor)."]
+      };
+      uses = {
+        summary: "Harmless snakes are some of nature's best free rodent and slug controllers.",
+        categories: [
+          { label: "Pest Control", detail: "Controls mice, rats, slugs, and insect pests naturally without rodenticide poisons." },
+          { label: "Education & Research", detail: "Helps biologists study mimicry, camouflage, thermoregulation, and ecosystem health." }
+        ]
+      };
+    } else if (/widow|latrodectus|recluse|loxosceles/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Medically Significant Spider",
+        risks: "Black widows (neurotoxic venom) and brown recluses (cytotoxic venom) can cause severe muscle cramps, nausea, or slow-healing tissue wounds.",
+        howToStaySafe: ["Wear gloves when moving firewood, yard debris, boxes, or reaching into dark sheds.", "Shake out boots, gloves, and clothing stored in garages."],
+        firstAidEmergency: "Wash gently with soap and water, apply a cool pack, and contact Poison Control (1-800-222-1222) or seek medical care — go to the ER for severe pain, chest tightness, muscle spasms, or spreading dark skin.",
+        whatNotToDo: ["Do not cut, squeeze, or apply heat to a spider bite.", "Do not ignore worsening pain, fever, or vomiting."],
+        soothingHomeRemedies: ["Wrapped ice/cool compress (10–15 min on/off) for swelling.", "Baking soda paste or calamine/hydrocortisone cream for minor localized itching after cleaning."]
+      };
+    } else if (/wasp|bee|hornet|yellowjacket|fire ant|solenopsis|ant|bumble|polistes|vespid|apidae|xylocopa/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Stinging Insect — Allergy Risk",
+        risks: "Stings cause burning pain and local swelling; multiple stings or severe allergies (anaphylaxis) can be life-threatening.",
+        howToStaySafe: ["Stay calm — swatting triggers alarm pheromones and more stings.", "Check shoes, drinks, and ground mounds (especially fire ants) before sitting or stepping."],
+        firstAidEmergency: "If a honeybee stinger is stuck, scrape it out sideways (credit card/fingernail). Call 911 immediately if trouble breathing, throat/lip swelling, hives spreading, or dizziness occurs (use an EpiPen if prescribed!).",
+        whatNotToDo: ["Do not squeeze a venom sac with tweezers.", "Do not scratch stings open (risks skin infection)."],
+        soothingHomeRemedies: ["Thick baking soda + water paste (10–15 min) to soothe acidic bee/ant sting discomfort.", "Cold compress / ice wrapped in cloth for 10–15 min to calm swelling and throbbing.", "Colloidal oatmeal paste, aloe vera gel, or calamine/hydrocortisone cream for itching (for wasp stings, a dab of dilute vinegar is a classic soothing option)."]
+      };
+      uses = {
+        summary: "Bees, wasps, and ants are essential pollinators, seed dispersers, and natural garden defenders.",
+        categories: [
+          { label: "Pollination & Food", detail: "Pollinates roughly one-third of human food crops; honeybees produce honey, beeswax, and propolis." },
+          { label: "Pest Control", detail: "Predatory wasps and ants eliminate thousands of caterpillars, flies, and garden pests every season." }
+        ]
+      };
+    } else if (/caterpillar|io moth|saddleback|puss|asp|megalopyge|lophocampa/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Never Touch Fuzzy / Spiny Caterpillars",
+        risks: "Many fuzzy or spiny caterpillars (like puss/saddleback caterpillars) have hollow urticating spines that inject painful venom on contact.",
+        howToStaySafe: ["Admire caterpillars with your eyes only unless 100% certain they are smooth & harmless.", "Wear long sleeves/gloves when brushing through dense shrubs."],
+        firstAidEmergency: "Gently press sticky tape (Scotch/masking tape) over the skin and lift off repeatedly to remove invisible hairs/spines, then wash with soap & water. Seek medical care for severe swelling, chest pain, or eye contact.",
+        whatNotToDo: ["Do not rub the area — rubbing drives spines deeper into skin!"],
+        soothingHomeRemedies: ["Baking soda paste or calamine/hydrocortisone cream after tape-removal.", "Cool damp compress or chilled aloe vera gel to ease stinging burn."]
+      };
+    } else if (/tick|mosquito|culicid|ixod|amblyomma|dermacentor|deer fly|horse fly|chigger|flea/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Biting Pest — Disease Vector",
+        risks: "Ticks, mosquitoes, and biting flies can transmit illnesses (e.g., Lyme, RMSF, alpha-gal, West Nile).",
+        howToStaySafe: ["Use EPA-registered repellent, wear long pants tucked into socks in tall grass, and do a full tick check after hikes."],
+        firstAidEmergency: "For embedded ticks, grasp right against the skin with fine tweezers and pull straight up steadily — clean with rubbing alcohol/soap. See a doctor if a bull's-eye rash, fever, or flu symptoms appear within 30 days.",
+        whatNotToDo: ["NEVER burn ticks, cover them in petroleum jelly/nail polish, or twist/crush their body!"],
+        soothingHomeRemedies: ["Cool compress or ice cube in cloth for itchy bite welts.", "Baking soda paste, dab of diluted witch hazel, aloe vera, or calamine/hydrocortisone lotion to calm itching."]
+      };
+    } else if (/alligator|crocodil|shark|bear|ursus|boar|wild hog|sus scrofa|bobcat|cougar|mountain lion|coyote|bison/.test(txt)) {
+      safety = {
+        dangerLevel: "dangerous",
+        dangerLabel: "Large Wildlife — Keep Safe Distance",
+        risks: "Large wild predators and defensive mammals can inflict severe injuries if approached, surprised, fed, or near young.",
+        howToStaySafe: ["Keep at least 100+ yards from bears/bison and 30+ feet from alligators; NEVER feed wildlife.", "Back away slowly facing the animal (don't run from predators), secure food/trash, and keep pets leashed."],
+        firstAidEmergency: "For any serious bite, claw wound, or crush injury, apply firm direct pressure to stop bleeding and call 911 immediately.",
+        whatNotToDo: ["NEVER turn and run from bears/big cats or get between a mother and her young.", "NEVER feed alligators or mammals — it makes them lose fear of humans."],
+        soothingHomeRemedies: ["Always get medical evaluation (stitches, antibiotics, tetanus, rabies check) for any large wildlife wound."]
+      };
+    } else if (/raccoon|opossum|skunk|bat|fox|squirrel|mouse|rat|chipmunk|rabbit|mammal|canis|procyon|didelphis|vulpes/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Wild Mammal — Rabies / Bite Caution",
+        risks: "Wild mammals can bite defensively and carry rabies (especially bats, raccoons, skunks, foxes), roundworm (raccoon latrines), or fleas/ticks.",
+        howToStaySafe: ["Never touch bats, orphaned-looking young, or animals acting unusually tame/wobbly — call local wildlife rehab.", "Wash hands after being near droppings (avoid breathing dust from raccoon latrines)."],
+        firstAidEmergency: "Wash ANY wild mammal bite or scratch with soap and running water for 15 minutes and contact a doctor/health department promptly for rabies risk assessment (especially after ANY bat contact!).",
+        whatNotToDo: ["Do not keep injured wild mammals indoors or attempt home care without a licensed rehabber."],
+        soothingHomeRemedies: ["For minor clean scratches only after thorough washing and medical clearance: cool compress and gentle clean dressing."]
+      };
+    } else if (/poison ivy|poison oak|poison sumac|toxicodendron|stinging nettle|urtica|bull nettle/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Skin Irritant / Rash Plant",
+        risks: "Urushiol oil (poison ivy/oak/sumac) causes intensely itchy blistering rashes; stinging nettles inject irritating formic/histamine hairs.",
+        howToStaySafe: ["Learn 'leaves of three, let it be'; wear long sleeves/gloves and wash tools & clothes right after exposure."],
+        firstAidEmergency: "Wash exposed skin with COOL water and degreasing dish soap (like Dawn) within 10–30 minutes to break down oil. Seek ER care if rash hits face/eyes/genitals or breathing trouble occurs (never burn poison ivy!).",
+        whatNotToDo: ["Do NOT use hot water right away (opens pores/spreads oil) and NEVER burn poison ivy vines!"],
+        soothingHomeRemedies: ["Cool colloidal oatmeal bath or baking soda paste for itching.", "Calamine lotion, cool wet compresses, or OTC hydrocortisone cream.", "For stinging nettle: rinse gently, apply cool compress or baking soda paste."]
+      };
+    } else if (/mushroom|fungi|agaric|amanita|leucocoprinus|bolet|russula|polypore|bracket/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Do Not Eat Without Expert ID",
+        risks: "Many wild mushrooms contain deadly liver/kidney toxins and closely mimic edible species (like Flowerpot Parasol or Amanitas). Most are safe to touch/photograph, just unsafe to eat!",
+        howToStaySafe: ["Wash hands after touching wild fungi, and keep pets/kids from chewing yard mushrooms."],
+        firstAidEmergency: "If ANY unknown wild mushroom is swallowed by a person or pet, call Poison Control (1-800-222-1222) or a vet immediately — keep a sample/photo of the mushroom for ID!",
+        whatNotToDo: ["NEVER rely on folk tests (silver spoons, peeling caps, animals eating them) to judge edibility!"],
+        soothingHomeRemedies: ["There are NO safe home remedies for mushroom poisoning — always get emergency medical care."]
+      };
+      uses = {
+        summary: "Fungi recycle forests, form symbiotic networks with trees, and have given humanity vital foods and medicines.",
+        categories: [
+          { label: "Medicine / Science", detail: "Fungi gave us penicillin, statins, immunosuppressants, and ongoing biodegradable packaging research." },
+          { label: "Food Warning", detail: "Only eat cultivated mushrooms or specimens verified 100% by a trained mycologist (never from an app alone)." }
+        ]
+      };
+    } else if (/jellyfish|stingray|man o'? war|urchin|lionfish|catfish|scorpionfish|ray|physalia/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Marine Sting / Spine Risk",
+        risks: "Painful venom stings or barbed spines; stingray/catfish spines can break off and introduce serious bacteria.",
+        howToStaySafe: ["Do the 'stingray shuffle' in shallow sand and avoid touching floating tentacles even when washed ashore."],
+        firstAidEmergency: "For jellyfish: rinse with seawater (not fresh water) and carefully lift tentacles off; for stingray/catfish spines: soak in hot (not scalding, ~110–113°F) water for 30–90 min and see a doctor to check for retained spine & infection. Call 911 for breathing issues or chest pain.",
+        whatNotToDo: ["NEVER pee on a jellyfish sting!", "Do not rinse jellyfish stings with tap water (fires remaining stinging cells)."],
+        soothingHomeRemedies: ["For jellyfish stings: household vinegar (acetic acid) helps neutralize many Atlantic/Gulf stings before gentle hot-water soak.", "Cool compress / calamine afterward for lingering itch."]
+      };
+    } else if (/frog|toad|hyla|anaxyrus|bufo|salamander|newt|amphib/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Skin Secretions — Wash Hands",
+        risks: "Toads (especially Cane Toads!) and many amphibians secrete mild-to-severe skin toxins harmful to eyes, mouths, and dogs/cats; they absorb chemicals from our hands.",
+        howToStaySafe: ["Use clean wet hands if moving one off a road, keep pets away from toads, and wash hands immediately afterward."],
+        firstAidEmergency: "If toxin enters eyes/mouth, flush with running water for 15 minutes. If a dog/cat mouths a large toad (frothing/shaking head), flush the mouth sideways with a gentle hose away from the throat and call a vet immediately!",
+        whatNotToDo: ["Do not handle amphibians with sunscreen, lotion, or bug spray on your hands."],
+        soothingHomeRemedies: ["Cool water rinse is best for skin irritation; wash with mild soap."]
+      };
+    } else if (/turtle|tortoise|lizard|skink|anole|gecko|iguana|gopherus|terrapene/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Generally Harmless (Wash Hands)",
+        risks: "Harmless to observe; reptiles naturally carry Salmonella on skin/shells, and turtles/large lizards can pinch or bite if handled.",
+        howToStaySafe: ["Wash hands with soap and water after touching reptiles or helping a turtle across a road (hold shell gently from the sides, face direction it was heading)."],
+        firstAidEmergency: "Clean any minor pinch/bite with soap and water; seek care if signs of infection appear.",
+        whatNotToDo: ["Never lift a snapping turtle by the tail or near its head (can spin and reach far!)."],
+        soothingHomeRemedies: ["Cool compress for minor pinches or scratches."]
+      };
+    } else if (/bird|aves|hawk|eagle|owl|osprey|cardinal|jay|duck|heron|egret|gull|crow|raven/.test(txt)) {
+      safety = {
+        dangerLevel: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "caution" : "harmless",
+        dangerLabel: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "Sharp Talons / Beak" : "Harmless (Admire From Afar)",
+        risks: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "Raptors and wading birds have powerful talons or spear-like beaks when cornered or injured." : "Songbirds are harmless; droppings/nests can carry mites or bacteria.",
+        howToStaySafe: ["Observe birds with binoculars/zoom and keep a respectful distance from nests and fledglings.", "Note: most native US birds, feathers, nests & eggs are federally protected (MBTA)."],
+        firstAidEmergency: "Wash any beak/talon scratch thoroughly with soap and water; seek medical care for puncture wounds.",
+        whatNotToDo: ["Do not grab an injured hawk/heron bare-handed or collect wild nests/feathers."],
+        soothingHomeRemedies: ["Cool compress for minor superficial scratches after thorough washing."]
+      };
+      uses = {
+        summary: "Birds disperse seeds, pollinate flowers, control insects/rodents, and inspired human aviation.",
+        categories: [
+          { label: "Ecosystem & Pest Control", detail: "Raptors limit rodents; songbirds eat millions of mosquitoes, beetles, and caterpillars each year." },
+          { label: "Science & Biomimicry", detail: "Bird wings, owl silent feathers, and kingfisher beaks inspired airplanes, wind turbines, and quiet bullet trains." }
+        ]
+      };
+    } else if (/plant|tree|oak|pine|fern|flower|grass|vine|moss|palm|shrub/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Check Before Touching/Eating",
+        risks: "Many plants are harmless to photograph, though some have thorns, irritating sap, or toxic berries/leaves if swallowed.",
+        howToStaySafe: ["Avoid eating wild plants/berries without 100% expert identification and watch for thorns or milky saps."],
+        firstAidEmergency: "If a toxic plant is swallowed, call Poison Control (1-800-222-1222). Rinse sap off skin promptly with cool soap and water.",
+        whatNotToDo: ["Do not taste unknown wild berries, bulbs, or leaves."],
+        soothingHomeRemedies: ["Cool compress, aloe vera, or calamine lotion for minor nettle/thorn/sap skin irritation."]
+      };
+      uses = {
+        summary: "Plants produce oxygen, anchor soil, cool neighborhoods, provide wildlife habitat, and underpin human food, fiber, and medicine.",
+        categories: [
+          { label: "Food / Medicine Caution", detail: "Many medicines (like aspirin from willow) originated from plants, but always verify ID with an expert before any edible/medicinal use." },
+          { label: "Ecosystem & Craft", detail: "Supports pollinators/caterpillars, prevents erosion, filters rainwater, and historically supplied timber, fiber, and natural dyes." }
+        ]
+      };
+    }
+
+    return { safety, uses };
+  }
+
   function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "") {
     const panel = $("encycDossierPanel");
     const cm = getConservationMeta(species.conservation || inatData?.taxonomy?.conservation || "DD");
@@ -7477,10 +7726,75 @@
           <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>Sp = Spring</span>
           <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Su = Summer</span>
           <span class="legend-item"><span class="legend-dot" style="background:#fb7185"></span>F = Fall</span>
-          <span style="margin-left:auto;color:var(--text-muted);">Heatmap &copy; iNaturalist Research-Grade Obs.</span>
+          <span style="margin-left:auto;color:var(--text-muted);">Range &copy; iNaturalist + GBIF (eBird/Museums) + OBIS</span>
         </div>
       </div>
     `);
+
+    // Always-on Safety, First Aid, Home Remedies & Human Uses (works even WITHOUT an AI key!)
+    const builtInInfo = buildOfflineSafetyAndUses(species);
+    const activeSafety = aiDossier?.safetyAndFirstAid || builtInInfo.safety;
+    const activeUses = aiDossier?.humanUses || builtInInfo.uses;
+
+    if (activeSafety) {
+      const dl = String(activeSafety.dangerLevel || "caution").toLowerCase();
+      const sCardClass = (dl === "venomous_toxic" || dl === "dangerous")
+        ? "safety-card-danger"
+        : (dl === "harmless" ? "safety-card-safe" : "safety-card-caution");
+      const sBadgeClass = (dl === "venomous_toxic" || dl === "dangerous")
+        ? "badge-cr"
+        : (dl === "harmless" ? "badge-lc" : "badge-nt");
+      parts.push(`
+        <div class="encyc-section-card ${sCardClass}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+            <h3 style="margin:0;">Safety, First Aid &amp; Home Remedies</h3>
+            <span class="badge ${sBadgeClass}">${escapeHtml(activeSafety.dangerLabel || "Use Caution")}</span>
+          </div>
+          ${activeSafety.risks ? `<p style="margin:0 0 0.5rem;color:var(--text-secondary);font-size:0.84rem;"><strong>Risks:</strong> ${escapeHtml(activeSafety.risks)}</p>` : ""}
+          <div class="encyc-care-grid">
+            ${Array.isArray(activeSafety.howToStaySafe) && activeSafety.howToStaySafe.length ? `
+              <div class="encyc-care-cell">
+                <div class="encyc-care-cell-label">How to Stay Safe</div>
+                <ul class="update-log-list" style="margin-top:0.25rem;">${activeSafety.howToStaySafe.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+              </div>
+            ` : ""}
+            ${Array.isArray(activeSafety.soothingHomeRemedies) && activeSafety.soothingHomeRemedies.length ? `
+              <div class="encyc-care-cell">
+                <div class="encyc-care-cell-label">Safe Home Remedies (Minor Pain / Itch)</div>
+                <ul class="update-log-list" style="margin-top:0.25rem;">${activeSafety.soothingHomeRemedies.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+              </div>
+            ` : ""}
+            ${Array.isArray(activeSafety.whatNotToDo) && activeSafety.whatNotToDo.length ? `
+              <div class="encyc-care-cell">
+                <div class="encyc-care-cell-label" style="color:#fda4af;">What NOT To Do</div>
+                <ul class="update-log-list" style="margin-top:0.25rem;">${activeSafety.whatNotToDo.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+              </div>
+            ` : ""}
+          </div>
+          ${activeSafety.firstAidEmergency ? `<div class="safety-emergency-note"><strong>First Aid &amp; Emergency:</strong> ${escapeHtml(activeSafety.firstAidEmergency)}</div>` : ""}
+          <div class="ai-health-disclaimer" style="margin-top:0.45rem;">Educational safety info — never a substitute for emergency medical care. For life-threatening reactions (trouble breathing, swelling, severe bleeding, venomous bites), call <strong>911</strong> immediately. US Poison Control: <strong>1-800-222-1222</strong>.</div>
+        </div>
+      `);
+    }
+
+    if (activeUses) {
+      parts.push(`
+        <div class="encyc-section-card safety-uses-card">
+          <h3 style="margin:0 0 0.4rem;color:#bae6fd;">What This Life Form Has Been &amp; Can Be Used For</h3>
+          ${activeUses.summary ? `<p style="margin:0 0 0.55rem;color:var(--text-secondary);font-size:0.84rem;">${escapeHtml(activeUses.summary)}</p>` : ""}
+          ${Array.isArray(activeUses.categories) && activeUses.categories.length ? `
+            <div class="encyc-care-grid">
+              ${activeUses.categories.map((c) => `
+                <div class="encyc-care-cell">
+                  <div class="encyc-care-cell-label">${escapeHtml(c.label)}</div>
+                  <div class="encyc-care-cell-val">${escapeHtml(c.detail)}</div>
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>
+      `);
+    }
 
     // Full AI Dossier (Facts + Health + Scientific Theories & Mysteries)
     if (aiDossier) {
