@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v71",
+      version: "v71",
+      date: "Dec 24, 2026",
+      title: "Hotfix: Fixed Photo Galleries & Age/Sex Cards Stuck Loading",
+      highlights: [
+        "Fixed a scoping bug (isSignTab ReferenceError) that caused Photo Galleries and Age/Sex cards to stall on 'Loading...' — all 6 photo sources, mutations, signs, and Male/Female/Juvenile cards now load immediately!",
+        "Added in-flight taxon lookup deduplication (1 iNat lookup per species instead of 5+) and graceful error handling inside every gallery."
+      ]
+    },
+    {
       id: "v70",
       version: "v70",
       date: "Dec 24, 2026",
