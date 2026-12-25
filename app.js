@@ -4689,6 +4689,7 @@
   let aiResultsRenderToken = 0;
   const refPhotoCache = new Map();
   const refTaxonMetaCache = new Map();
+  const refTaxonInflight = new Map();
   const refGalleryCache = new Map();
   let lightboxState = { items: [], index: 0 };
 
@@ -4928,47 +4929,56 @@
     const commonClean = stripStageWordsFromQuery(String(candidate.commonName || "").replace(/\([^)]*\)/g, ""));
     const key = `${candidate.inatId || ""}|${sciClean.toLowerCase()}|${commonClean.toLowerCase()}`;
     if (refTaxonMetaCache.has(key)) return refTaxonMetaCache.get(key);
+    if (refTaxonInflight.has(key)) return refTaxonInflight.get(key);
 
-    let taxon = null;
-    try {
-      if (candidate.inatId) {
-        const res = await fetch(`https://api.inaturalist.org/v1/taxa/${encodeURIComponent(candidate.inatId)}`);
-        if (res.ok) taxon = (await res.json())?.results?.[0] || null;
+    const p = (async () => {
+      let taxon = null;
+      try {
+        if (candidate.inatId) {
+          const r = await fetchJsonFast(`https://api.inaturalist.org/v1/taxa/${encodeURIComponent(candidate.inatId)}`, 4500);
+          if (r.ok) taxon = r.json?.results?.[0] || null;
+        }
+        const queries = [];
+        if (sciClean) queries.push(sciClean);
+        const sciParts = sciClean.split(/\s+/);
+        if (sciParts.length >= 3) queries.push(`${sciParts[0]} ${sciParts[1]}`);
+        if (commonClean) queries.push(commonClean);
+
+        for (const q of queries) {
+          if (taxon) break;
+          if (!q || q.length < 2) continue;
+          const r = await fetchJsonFast(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`, 4500);
+          if (r.ok) {
+            taxon = r.json?.results?.[0] || null;
+          }
+        }
+      } catch {
+        // ignore
       }
-      const queries = [];
-      if (sciClean) queries.push(sciClean);
-      const sciParts = sciClean.split(/\s+/);
-      if (sciParts.length >= 3) queries.push(`${sciParts[0]} ${sciParts[1]}`);
-      if (commonClean) queries.push(commonClean);
 
-      for (const q of queries) {
-        if (taxon) break;
-        if (!q || q.length < 2) continue;
-        const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=1&is_active=true`);
-        if (res.ok) {
-          taxon = (await res.json())?.results?.[0] || null;
+      let photos = [];
+      if (taxon) {
+        if (Array.isArray(taxon.taxon_photos)) {
+          taxon.taxon_photos.forEach((tp) => {
+            const item = normalizeInatPhoto(tp?.photo, "Curated · iNat");
+            if (item) photos.push(item);
+          });
+        } else if (taxon.default_photo) {
+          const item = normalizeInatPhoto(taxon.default_photo, "Curated · iNat");
+          if (item) photos.push(item);
         }
       }
-    } catch {
-      // ignore
-    }
 
-    let photos = [];
-    if (taxon) {
-      if (Array.isArray(taxon.taxon_photos)) {
-        taxon.taxon_photos.forEach((tp) => {
-          const item = normalizeInatPhoto(tp?.photo, "Curated · iNat");
-          if (item) photos.push(item);
-        });
-      } else if (taxon.default_photo) {
-        const item = normalizeInatPhoto(taxon.default_photo, "Curated · iNat");
-        if (item) photos.push(item);
-      }
+      const meta = { inatId: taxon?.id || candidate.inatId || null, name: taxon?.preferred_common_name || commonClean, sciName: taxon?.name || sciClean, wikiUrl: taxon?.wikipedia_url || "", taxonPhotos: photos };
+      refTaxonMetaCache.set(key, meta);
+      return meta;
+    })();
+    refTaxonInflight.set(key, p);
+    try {
+      return await p;
+    } finally {
+      refTaxonInflight.delete(key);
     }
-
-    const meta = { inatId: taxon?.id || candidate.inatId || null, name: taxon?.preferred_common_name || commonClean, sciName: taxon?.name || sciClean, wikiUrl: taxon?.wikipedia_url || "", taxonPhotos: photos };
-    refTaxonMetaCache.set(key, meta);
-    return meta;
   }
 
   async function fetchJsonFast(url, timeoutMs = 4500) {
@@ -5335,6 +5345,7 @@
     const parentBinomial = sciParts.length >= 2 ? `${sciParts[0]} ${sciParts[1]}` : "";
     const labelShort = tabMeta.label.split("/")[0].trim();
     const isMutationTab = MUTATION_KEYS.has(filterKey);
+    const isSignTab = SIGN_TAB_KEYS.has(filterKey);
     const stageQueryWord = filterKey === "all" ? ""
       : (filterKey === "larva" ? "caterpillar larva"
       : (filterKey === "pupa" ? "chrysalis pupa"
@@ -5436,7 +5447,6 @@
         }
         return mutObs;
       }
-    const isSignTab = SIGN_TAB_KEYS.has(filterKey);
       let termPair = tabMeta.term;
       if (filterKey === "signs" && conditionHint && SIGN_CONDITION_TO_TERM[conditionHint]) {
         termPair = [22, SIGN_CONDITION_TO_TERM[conditionHint]];
@@ -5727,7 +5737,12 @@
         statusEl.textContent = `Loading more ${srcLabel} photos...`;
       }
 
-      const res = await fetchCandidatePhotoGallery(candidate, filterKey, { hintText, conditionHint, page, sourceFilter: sourceKey });
+      let res = { photos: [], note: "Could not load photos right now — try another source or retry.", hasMore: false };
+      try {
+        res = await fetchCandidatePhotoGallery(candidate, filterKey, { hintText, conditionHint, page, sourceFilter: sourceKey });
+      } catch {
+        // graceful fallback so strip never hangs on "Loading..."
+      }
       if (seq !== reqSeq) return;
 
       loadedPhotos = append ? dedupeRefPhotos([...loadedPhotos, ...res.photos]) : res.photos;
