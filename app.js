@@ -12619,7 +12619,12 @@
     };
 
     const computedCats = REGIONAL_CATS
-      .filter((cat) => catFilter === "all" || GEO_CAT_GROUPS[catFilter]?.has(cat.key))
+      .filter((cat) => {
+        if (catFilter === "all") return true;
+        if (catFilter.startsWith("cat:")) return cat.key === catFilter.slice(4);
+        if (catFilter === "animals") return GEO_CAT_GROUPS.animals.has(cat.key);
+        return true;
+      })
       .map((cat) => {
         const found = uniqueLocal.filter((s) => {
           const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
