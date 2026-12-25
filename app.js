@@ -2452,10 +2452,15 @@
             rankKey: key,
             rankLabel: label,
             name: val,
-            speciesSet: new Set()
+            speciesSet: new Set(),
+            kingdoms: new Set(),
+            groups: new Set()
           });
         }
-        buckets.get(bucketKey).speciesSet.add(speciesKey);
+        const bk = buckets.get(bucketKey);
+        bk.speciesSet.add(speciesKey);
+        if (s.kingdom) bk.kingdoms.add(String(s.kingdom).trim());
+        if (s.group) bk.groups.add(String(s.group).trim());
       });
     });
 
@@ -2469,7 +2474,9 @@
         name: b.name,
         seen,
         total,
-        pct
+        pct,
+        kingdoms: Array.from(b.kingdoms),
+        groups: Array.from(b.groups)
       };
     });
 
@@ -2604,14 +2611,53 @@
     }
   }
 
+  function populatePctFilterSelect(sel, values, allLabel, currentVal) {
+    if (!sel) return "all";
+    const sorted = Array.from(new Set(values.filter(Boolean))).sort();
+    const keep = sorted.includes(currentVal) ? currentVal : "all";
+    sel.innerHTML = [`<option value="all">${escapeHtml(allLabel)}</option>`]
+      .concat(sorted.map((v) => `<option value="${escapeHtml(v)}"${v === keep ? " selected" : ""}>${escapeHtml(v)}</option>`))
+      .join("");
+    return keep;
+  }
+
+  function filterAndSortPctEntries(entries, { kingdomSel, groupSel, sortSel }) {
+    const allKingdoms = [];
+    const allGroups = [];
+    entries.forEach((e) => {
+      (e.kingdoms || []).forEach((k) => allKingdoms.push(k));
+      (e.groups || []).forEach((g) => allGroups.push(g));
+    });
+    const kVal = populatePctFilterSelect(kingdomSel, allKingdoms, "All Kingdoms", kingdomSel?.value || "all");
+    const byK = kVal === "all" ? entries : entries.filter((e) => (e.kingdoms || []).includes(kVal));
+    const gPool = [];
+    byK.forEach((e) => (e.groups || []).forEach((g) => gPool.push(g)));
+    const gVal = populatePctFilterSelect(groupSel, gPool, "All Groups", groupSel?.value || "all");
+    const out = (gVal === "all" ? byK : byK.filter((e) => (e.groups || []).includes(gVal))).slice();
+    const sortMode = sortSel?.value || "pct_desc";
+    out.sort((a, b) => {
+      if (sortMode === "pct_asc") return a.pct - b.pct || a.name.localeCompare(b.name);
+      if (sortMode === "seen_desc") return b.seen - a.seen || b.pct - a.pct;
+      if (sortMode === "total_asc") return a.total - b.total || b.pct - a.pct;
+      if (sortMode === "alpha") return a.name.localeCompare(b.name);
+      return b.pct - a.pct || b.seen - a.seen || a.name.localeCompare(b.name);
+    });
+    return out;
+  }
+
   function renderTaxonomySidebar() {
     const listEl = $("taxonomyCompletionList");
     const entries = computeCompletionEntries();
     const tab = state.taxonomyRankTab;
-    const filtered = tab === "all" ? entries : entries.filter((e) => e.rankKey === tab);
+    const byRank = tab === "all" ? entries : entries.filter((e) => e.rankKey === tab);
+    const filtered = filterAndSortPctEntries(byRank, {
+      kingdomSel: $("taxPctKingdomFilter"),
+      groupSel: $("taxPctGroupFilter"),
+      sortSel: $("taxPctSortSelect")
+    });
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="empty-state"><h4>No living wild native taxa yet</h4>Log a living Wild Native sighting to track completion % here (signs, shells &amp; fossils don't count).</div>`;
+      listEl.innerHTML = `<div class="empty-state"><h4>No matching wild native taxa</h4>Try switching Kingdom/Group filters or log a living Wild Native sighting.</div>`;
       return;
     }
 
@@ -9270,6 +9316,8 @@
             rankLabel: label,
             name: val,
             speciesSet: new Set(),
+            kingdoms: new Set(),
+            groups: new Set(),
             samplePhoto: r.sample_photo || "",
             bestCommon: r.common_name || val,
             bestSci: r.scientific_name || ""
@@ -9277,6 +9325,9 @@
         }
         const b = buckets.get(bKey);
         b.speciesSet.add(skey);
+        if (r.kingdom) b.kingdoms.add(String(r.kingdom).trim());
+        const grpVal = r.tax_group || r.tax_class || "";
+        if (grpVal) b.groups.add(String(grpVal).trim());
         if (!b.samplePhoto && r.sample_photo) {
           b.samplePhoto = r.sample_photo;
           b.bestCommon = r.common_name || val;
@@ -9296,6 +9347,8 @@
         seen,
         total,
         pct,
+        kingdoms: Array.from(b.kingdoms),
+        groups: Array.from(b.groups),
         samplePhoto: b.samplePhoto,
         bestCommon: b.bestCommon,
         bestSci: b.bestSci
@@ -9314,9 +9367,14 @@
   function renderCollectiveProgressAndBadges(allRows) {
     const entries = computeCollectiveCompletionEntries(allRows);
     const unlocked = entries.filter((e) => e.pct >= 100);
-    const filteredBars = collectiveRankFilter === "all"
+    const byCollRank = collectiveRankFilter === "all"
       ? entries
       : entries.filter((e) => e.rankKey === collectiveRankFilter);
+    const filteredBars = filterAndSortPctEntries(byCollRank, {
+      kingdomSel: $("collPctKingdomFilter"),
+      groupSel: $("collPctGroupFilter"),
+      sortSel: $("collPctSortSelect")
+    });
 
     if ($("collectiveKpiBadges")) $("collectiveKpiBadges").textContent = String(unlocked.length);
     if ($("collectiveBadgesCountPill")) $("collectiveBadgesCountPill").textContent = String(unlocked.length);
@@ -12401,13 +12459,37 @@
         : `${regionName}: ${uniqueLocal.length} species`;
     }
 
-    grid.innerHTML = REGIONAL_CATS.map((cat) => {
-      const found = uniqueLocal.filter((s) => {
-        const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
-        return cat.match(s, t);
-      }).length;
-      const total = Number(totals[cat.key]) || 0;
-      const pct = total > 0 ? Math.min(100, (found / total) * 100) : 0;
+    const catFilter = $("geoCatFilterSelect")?.value || "all";
+    const catSort = $("geoCatSortSelect")?.value || "default";
+    const GEO_CAT_GROUPS = {
+      animals: new Set(["animals", "snakes", "birds", "reptiles", "mammals", "turtles", "lizards", "amphibians", "frogs", "fishes", "insects", "lepidoptera", "spiders", "mollusks"]),
+      herps: new Set(["reptiles", "snakes", "turtles", "lizards", "amphibians", "frogs"]),
+      warm: new Set(["birds", "mammals"]),
+      bugs: new Set(["insects", "lepidoptera", "spiders"]),
+      water: new Set(["fishes", "mollusks"]),
+      plants: new Set(["plants"]),
+      fungi: new Set(["fungi"])
+    };
+
+    const computedCats = REGIONAL_CATS
+      .filter((cat) => catFilter === "all" || GEO_CAT_GROUPS[catFilter]?.has(cat.key))
+      .map((cat) => {
+        const found = uniqueLocal.filter((s) => {
+          const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+          return cat.match(s, t);
+        }).length;
+        const total = Number(totals[cat.key]) || 0;
+        const pct = total > 0 ? Math.min(100, (found / total) * 100) : 0;
+        return { cat, found, total, pct };
+      });
+
+    if (catSort === "pct_desc") computedCats.sort((a, b) => b.pct - a.pct || b.found - a.found);
+    else if (catSort === "pct_asc") computedCats.sort((a, b) => a.pct - b.pct || a.cat.label.localeCompare(b.cat.label));
+    else if (catSort === "found_desc") computedCats.sort((a, b) => b.found - a.found || b.pct - a.pct);
+    else if (catSort === "total_asc") computedCats.sort((a, b) => (a.total || 999999) - (b.total || 999999));
+    else if (catSort === "alpha") computedCats.sort((a, b) => a.cat.label.localeCompare(b.cat.label));
+
+    grid.innerHTML = computedCats.map(({ cat, found, total, pct }) => {
       const isComplete = total > 0 && found >= total;
       const pctText = total > 0 ? (pct >= 10 || pct === 0 ? `${pct.toFixed(pct === 100 || pct === 0 ? 0 : 1)}%` : `${pct.toFixed(2)}%`) : "…";
       return `
@@ -16929,6 +17011,16 @@
       if (!val) return;
       geoSelectedRegion = val;
       renderGeographicCoverage(true);
+    });
+    // v92: Filter & sort listeners across all 3 percentage panels
+    ["taxPctKingdomFilter", "taxPctGroupFilter", "taxPctSortSelect"].forEach((id) => {
+      $(id)?.addEventListener("change", () => renderTaxonomySidebar());
+    });
+    ["collPctKingdomFilter", "collPctGroupFilter", "collPctSortSelect"].forEach((id) => {
+      $(id)?.addEventListener("change", () => renderCollectiveSpecies());
+    });
+    ["geoCatFilterSelect", "geoCatSortSelect"].forEach((id) => {
+      $(id)?.addEventListener("change", () => renderGeographicCoverage(false));
     });
     $("quickOfflineSyncBtn")?.addEventListener("click", flushOfflineQueue);
     $("syncOfflineQueueBtn")?.addEventListener("click", flushOfflineQueue);
