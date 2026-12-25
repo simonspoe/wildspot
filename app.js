@@ -2553,23 +2553,45 @@
     return out;
   }
 
+  // ---------- Completion-Based Medal System (v96: Bronze 10%, Silver 50%, Gold 100%) ----------
+  const MEDAL_TIERS = {
+    bronze: { key: "bronze", label: "BRONZE", icon: "🥉", minPct: 10, rim1: "#9a5b25", rim2: "#f5cfa0", glow: "#d97706" },
+    silver: { key: "silver", label: "SILVER", icon: "🥈", minPct: 50, rim1: "#64748b", rim2: "#f1f5f9", glow: "#cbd5e1" },
+    gold:   { key: "gold",   label: "GOLD",   icon: "🥇", minPct: 100, rim1: "#b45309", rim2: "#fef08a", glow: "#f59e0b" }
+  };
+
+  function getMedalForPct(pct) {
+    const p = Number(pct) || 0;
+    if (p >= 100) return MEDAL_TIERS.gold;
+    if (p >= 50) return MEDAL_TIERS.silver;
+    if (p >= 10) return MEDAL_TIERS.bronze;
+    return null;
+  }
+
   function computeFirstDiscoveryBadges() {
-    // Strictly 1 badge per fully completed (100%) taxonomic group (Wild Native) + 1 unique badge per completed Challenge
+    // 1 medal per taxonomic group (Wild Native), tiered purely by %: Bronze 10%, Silver 50%, Gold 100% + Challenge badges
     const badges = [];
     const seenGroups = new Set();
 
     const completionEntries = computeCompletionEntries();
     completionEntries.forEach((e) => {
-      if (e.seen >= e.total && e.total > 0) {
+      const medal = getMedalForPct(e.pct);
+      if (medal && e.total > 0) {
         const key = `${e.rankKey}::${e.name.toLowerCase()}`;
         if (seenGroups.has(key)) return;
         seenGroups.add(key);
         badges.push({
           type: "category",
           rankKey: e.rankKey,
-          rankLabel: `${e.rankLabel} Master`,
+          rankLabel: `${e.rankLabel} • ${medal.icon} ${medal.label}`,
+          medalTier: medal.key,
+          medalLabel: medal.label,
+          medalIcon: medal.icon,
+          pct: e.pct,
+          seen: e.seen,
+          total: e.total,
           name: e.name,
-          detail: `100% complete (${e.seen.toLocaleString()} / ${e.total.toLocaleString()} species)`
+          detail: `${formatPct(e.pct)} (${e.seen.toLocaleString()} / ${e.total.toLocaleString()} species)`
         });
       }
     });
@@ -3384,16 +3406,16 @@
     bindAudioPlayButtons(container);
   }
 
-  // ---------- Unique Procedural SVG Badge Generator (Rank Shape + Taxon Emblem + Unique Palette) ----------
+  // ---------- Unique Procedural SVG Badge Generator (Rank Frame Shape + Medal Color by %: 10% Bronze, 50% Silver, 100% Gold) ----------
   const BADGE_RANK_THEMES = {
-    genus:    { shape: "shield",   rim1: "#9a5b25", rim2: "#f5cfa0", glow: "#d97706", tier: "BRONZE" },
-    family:   { shape: "hex",      rim1: "#64748b", rim2: "#f1f5f9", glow: "#94a3b8", tier: "SILVER" },
-    order:    { shape: "octagon",  rim1: "#047857", rim2: "#a7f3d0", glow: "#10b981", tier: "EMERALD" },
-    group:    { shape: "diamond",  rim1: "#b45309", rim2: "#fef08a", glow: "#f59e0b", tier: "GOLD" },
-    taxClass: { shape: "starburst",rim1: "#0369a1", rim2: "#bae6fd", glow: "#38bdf8", tier: "SAPPHIRE" },
-    phylum:    { shape: "crown",    rim1: "#800000", rim2: "#fda4af", glow: "#e11d48", tier: "RUBY" },
-    kingdom:   { shape: "laurel",   rim1: "#991b1b", rim2: "#fde047", glow: "#ef4444", tier: "MYTHIC" },
-    challenge: { shape: "laurel",   rim1: "#0284c7", rim2: "#fde047", glow: "#38bdf8", tier: "CHALLENGE" }
+    genus:     { shape: "shield",    rim1: "#9a5b25", rim2: "#f5cfa0", glow: "#d97706", tier: "GENUS" },
+    family:    { shape: "hex",       rim1: "#64748b", rim2: "#f1f5f9", glow: "#94a3b8", tier: "FAMILY" },
+    order:     { shape: "octagon",   rim1: "#047857", rim2: "#a7f3d0", glow: "#10b981", tier: "ORDER" },
+    group:     { shape: "diamond",   rim1: "#b45309", rim2: "#fef08a", glow: "#f59e0b", tier: "GROUP" },
+    taxClass:  { shape: "starburst", rim1: "#0369a1", rim2: "#bae6fd", glow: "#38bdf8", tier: "CLASS" },
+    phylum:    { shape: "crown",     rim1: "#800000", rim2: "#fda4af", glow: "#e11d48", tier: "PHYLUM" },
+    kingdom:   { shape: "laurel",    rim1: "#991b1b", rim2: "#fde047", glow: "#ef4444", tier: "KINGDOM" },
+    challenge: { shape: "laurel",    rim1: "#0284c7", rim2: "#fde047", glow: "#38bdf8", tier: "CHALLENGE" }
   };
 
   function hashStringSeed(str) {
@@ -3528,8 +3550,10 @@
 
   let trophyRenderToken = 0;
 
-  function buildUniqueBadgeSvg(rankKey, name, { size = 72, locked = false, photoUrl = "", imgId = "", fallbackId = "" } = {}) {
-    const theme = BADGE_RANK_THEMES[rankKey] || BADGE_RANK_THEMES.genus;
+  function buildUniqueBadgeSvg(rankKey, name, { size = 72, locked = false, photoUrl = "", imgId = "", fallbackId = "", medalTier = "" } = {}) {
+    const baseTheme = BADGE_RANK_THEMES[rankKey] || BADGE_RANK_THEMES.genus;
+    const medalObj = medalTier && MEDAL_TIERS[medalTier] ? MEDAL_TIERS[medalTier] : null;
+    const theme = medalObj ? { ...baseTheme, rim1: medalObj.rim1, rim2: medalObj.rim2, glow: medalObj.glow, tier: medalObj.label } : baseTheme;
     const seed = hashStringSeed(`${rankKey}::${name}`);
     const innerHue = seed % 360;
     const innerHue2 = (innerHue + 42 + (seed % 50)) % 360;
@@ -3682,8 +3706,8 @@
 
       grid.innerHTML = `
         <div class="trophy-progress-hint">
-          <h4>No 100% completed badges unlocked yet${tab !== "all" ? " in this rank" : ""}</h4>
-          <p>Reach <strong>100%</strong> in any Wild Native group to unlock its unique crest featuring the real species photo! Each rank has its own frame (Bronze Shield &rarr; Silver Hex &rarr; Emerald Octagon &rarr; Gold Diamond &rarr; Sapphire Starburst &rarr; Ruby Crown &rarr; Mythic Laurel).</p>
+          <h4>No medals unlocked yet${tab !== "all" ? " in this rank" : ""}</h4>
+          <p>Reach <strong>10% (&#129353; Bronze)</strong>, <strong>50% (&#129352; Silver)</strong>, or <strong>100% (&#129351; Gold)</strong> in any Wild Native taxonomic group to earn its medal! Each group keeps its own frame shape while its medal metal reflects your completion %.</p>
         </div>
         ${previewCards}
       `;
@@ -3693,7 +3717,9 @@
     }
 
     grid.innerHTML = filtered.map((b, idx) => {
-      const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+      const baseTheme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+      const medalObj = b.medalTier && MEDAL_TIERS[b.medalTier] ? MEDAL_TIERS[b.medalTier] : null;
+      const theme = medalObj ? { ...baseTheme, glow: medalObj.glow, tier: medalObj.label } : baseTheme;
       const localPhoto = b.rankKey === "challenge"
         ? (b.targetValue ? findBestLocalPhotoForTaxon("group", b.targetValue) || findBestLocalPhotoForTaxon("family", b.targetValue) : "")
         : findBestLocalPhotoForTaxon(b.rankKey, b.name);
@@ -3711,9 +3737,9 @@
       return `
         <div class="trophy-card category-badge" style="--badge-glow:${theme.glow};">
           <div class="trophy-emblem-wrap unlocked">
-            ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 84, locked: false, photoUrl: localPhoto, imgId, fallbackId })}
+            ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 84, locked: false, photoUrl: localPhoto, imgId, fallbackId, medalTier: b.medalTier || "" })}
           </div>
-          <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${theme.tier}</span>
+          <span class="trophy-rank">${escapeHtml(b.rankLabel)}</span>
           <div class="trophy-name">${escapeHtml(b.name)}</div>
           ${repLabel ? `<div style="font-size:0.75rem;color:#e4e4e7;font-weight:600;">${escapeHtml(repLabel)}</div>` : ""}
           <div class="trophy-origin">${escapeHtml(b.detail)}</div>
@@ -9406,7 +9432,7 @@
 
   function renderCollectiveProgressAndBadges(allRows) {
     const entries = computeCollectiveCompletionEntries(allRows);
-    const unlocked = entries.filter((e) => e.pct >= 100);
+    const unlocked = entries.filter((e) => e.pct >= 10);
     const byCollRank = collectiveRankFilter === "all"
       ? entries
       : entries.filter((e) => e.rankKey === collectiveRankFilter);
@@ -9488,20 +9514,20 @@
       const token = ++collectiveBadgeToken;
       const cards = [];
       unlocked.forEach((b, idx) => {
-        const theme = BADGE_RANK_THEMES[b.rankKey] || BADGE_RANK_THEMES.genus;
+        const medalObj = getMedalForPct(b.pct) || MEDAL_TIERS.bronze;
         cards.push(`
-          <button type="button" class="trophy-card" data-coll-badge-rank="${escapeHtml(b.rankKey)}" data-coll-badge-val="${escapeHtml(b.name)}" title="Click to filter ${escapeHtml(b.name)}">
+          <button type="button" class="trophy-card" data-coll-badge-rank="${escapeHtml(b.rankKey)}" data-coll-badge-val="${escapeHtml(b.name)}" title="Click to filter ${escapeHtml(b.name)}" style="--badge-glow:${medalObj.glow};">
             <div class="trophy-emblem-wrap">
-              ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 68, photoUrl: b.samplePhoto || "", imgId: `cb_u_${token}_${idx}`, fallbackId: `cb_uf_${token}_${idx}` })}
+              ${buildUniqueBadgeSvg(b.rankKey, b.name, { size: 68, photoUrl: b.samplePhoto || "", imgId: `cb_u_${token}_${idx}`, fallbackId: `cb_uf_${token}_${idx}`, medalTier: medalObj.key })}
             </div>
-            <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${escapeHtml(theme.tier)}</span>
+            <span class="trophy-rank">${escapeHtml(b.rankLabel)} &bull; ${medalObj.icon} ${escapeHtml(medalObj.label)}</span>
             <div class="trophy-name">${escapeHtml(b.name)}</div>
-            <div class="trophy-origin">${b.seen}/${b.total} &bull; 100% Collective</div>
+            <div class="trophy-origin">${b.seen}/${b.total} &bull; ${formatPct(b.pct)} Community</div>
           </button>
         `);
       });
 
-      const upcoming = entries.filter((e) => e.pct < 100).slice(0, unlocked.length ? 3 : 6);
+      const upcoming = entries.filter((e) => e.pct < 10).slice(0, unlocked.length ? 3 : 6);
       upcoming.forEach((c, idx) => {
         const theme = BADGE_RANK_THEMES[c.rankKey] || BADGE_RANK_THEMES.genus;
         const pctLabel = c.pct < 1 ? `${c.pct.toFixed(2)}%` : `${c.pct.toFixed(1)}%`;
