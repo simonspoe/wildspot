@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v55",
+      version: "v55",
+      date: "Dec 24, 2026",
+      title: "Smarter Peak Activity Now Predictions",
+      highlights: [
+        "Upgraded Around You → Peak Activity Now to combine confirmed iNaturalist & GBIF nearby records WITH real regional ecological predictions based on live temperature, wind, humidity, rain, daylight/night, and season.",
+        "Automatically queries nocturnal/crepuscular, rain-loving, or sun-loving wildlife so Peak Activity Now stays genuinely accurate day or night in any weather!"
+      ]
+    },
+    {
       id: "v54",
       version: "v54",
       date: "Dec 24, 2026",
