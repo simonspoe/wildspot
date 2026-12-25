@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v70",
+      version: "v70",
+      date: "Dec 24, 2026",
+      title: "Much Faster Sign & Photo Gallery Loading (No More Hanging!)",
+      highlights: [
+        "Added 3.5–4.5s timeouts to every photo source (iNaturalist, GBIF, Wikipedia, Wikimedia, Archive.org & Openverse) so a single slow server can never stall a gallery.",
+        "Parallelized iNaturalist sign searches (removed 4 sequential chained waits and duplicate Openverse calls) so tracks, droppings, dens & sign photos pop in right away."
+      ]
+    },
+    {
       id: "v69",
       version: "v69",
       date: "Dec 24, 2026",
