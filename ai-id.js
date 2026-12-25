@@ -758,6 +758,20 @@ window.WILDSPOT_AI = (() => {
       { "label": "Ecosystem / Agriculture", "detail": "Pollination, pest control, soil aeration, water filtration, or indicator species value." }
     ]
   },
+  "healthBenefits": {
+    "hasBenefits": true,
+    "summary": "Honest evidence-based summary of ANY researched health benefits, nutritional value, or medical/biotech discoveries linked to this species (or state clearly if none are established and it is inedible/toxic!).",
+    "compounds": ["Active compound / nutrient 1", "Compound 2"],
+    "benefits": [
+      {
+        "icon": "🧠",
+        "title": "Specific Benefit (list up to 10 real researched benefits for famous medicinal fungi/plants like Lion's Mane, Reishi, Turkey Tail, Elderberry, etc.)",
+        "evidence": "human | lab | traditional | biotech",
+        "detail": "Honest plain-English explanation. NEVER claim a cure — specify whether findings come from small human trials, animal/cell lab studies, traditional use, or medical drug/biotech discoveries."
+      }
+    ],
+    "safety": "Critical safety warnings, allergies, drug interactions, toxicity, and look-alike dangers."
+  },
   "ageAndSexGuide": {
     "canTellExternally": true,
     "sexDiffSummary": "Clear explanation of whether and how you can tell male vs. female in the field for THIS exact species (e.g., color, size, crest, eye color, shell shape, wing spots, vocalizations, or DNA/venting only if monomorphic).",
@@ -820,6 +834,7 @@ window.WILDSPOT_AI = (() => {
       fieldSigns: parsed?.fieldSigns && typeof parsed.fieldSigns === "object" ? parsed.fieldSigns : null,
       safetyAndFirstAid: parsed?.safetyAndFirstAid && typeof parsed.safetyAndFirstAid === "object" ? parsed.safetyAndFirstAid : null,
       humanUses: parsed?.humanUses && typeof parsed.humanUses === "object" ? parsed.humanUses : null,
+      healthBenefits: parsed?.healthBenefits && typeof parsed.healthBenefits === "object" ? parsed.healthBenefits : null,
       ageAndSexGuide: parsed?.ageAndSexGuide && typeof parsed.ageAndSexGuide === "object" ? parsed.ageAndSexGuide : null,
       soundRepertoire: Array.isArray(parsed?.soundRepertoire) ? parsed.soundRepertoire.filter((s) => s && s.name).slice(0, 12) : [],
       generatedAt: new Date().toISOString(),
