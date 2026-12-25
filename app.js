@@ -11985,7 +11985,173 @@
     return null;
   }
 
-  function renderGeographicCoverage() {
+  const REGIONAL_CACHE_KEY = "wildspot_regional_totals_v1";
+  let geoRegionMode = "state"; // "state" | "country"
+  let geoSelectedRegion = ""; // e.g. "Florida" or "United States"
+  let geoTotalsCache = {};
+  let geoFetchSeq = 0;
+
+  try {
+    geoTotalsCache = JSON.parse(localStorage.getItem(REGIONAL_CACHE_KEY) || "{}") || {};
+  } catch {
+    geoTotalsCache = {};
+  }
+  function saveGeoTotalsCache() {
+    try { localStorage.setItem(REGIONAL_CACHE_KEY, JSON.stringify(geoTotalsCache)); } catch {}
+  }
+
+  const REGIONAL_CATS = [
+    { key: "snakes", label: "Snakes", icon: "🐍", taxonId: 85553, match: (s, t) => /serpentes|snake|viper|elapid|colubr|boa|python|cottonmouth|moccasin|rattlesnake|cobra|mamba|copperhead|garter|rat snake|king snake|indigo snake|racer\b|ribbon snake|water snake|hognose|coral snake/.test(t) },
+    { key: "birds", label: "Birds", icon: "🦅", taxonId: 3, match: (s, t) => /aves|birds?\b/.test(t) },
+    { key: "reptiles", label: "Reptiles", icon: "🦎", taxonId: 26036, match: (s, t) => /reptilia|reptiles?\b|alligator|crocodil|turtle|tortoise|snake|lizard|anole|skink|gecko/.test(t) },
+    { key: "mammals", label: "Mammals", icon: "🐻", taxonId: 40151, match: (s, t) => /mammalia|mammals?\b/.test(t) },
+    { key: "turtles", label: "Turtles & Tortoises", icon: "🐢", taxonId: 39532, match: (s, t) => /testudines|turtle|tortoise|terrapin/.test(t) },
+    { key: "lizards", label: "Lizards", icon: "🦎", taxonId: 85552, match: (s, t) => /lacertilia|iguana|gecko|anole|skink|lizard|chameleon|monitor/.test(t) },
+    { key: "amphibians", label: "Amphibians", icon: "🐸", taxonId: 20978, match: (s, t) => /amphibia|amphibian|frog|toad|salamander|newt/.test(t) },
+    { key: "frogs", label: "Frogs & Toads", icon: "🐸", taxonId: 20979, match: (s, t) => /anura|frog|toad|peeper|hyla/.test(t) },
+    { key: "fishes", label: "Fishes", icon: "🐟", taxonId: 47178, match: (s, t) => /actinopterygii|chondrichthyes|fishes?\b|shark|ray\b|bass\b|trout|catfish|mullet|gar\b|perch|bream|snapper|flounder/.test(t) },
+    { key: "insects", label: "Insects", icon: "🐞", taxonId: 47158, match: (s, t) => /insecta|insects?\b/.test(t) },
+    { key: "lepidoptera", label: "Butterflies & Moths", icon: "🦋", taxonId: 47157, match: (s, t) => /lepidoptera|butterfl|moth|monarch|swallowtail|skipper/.test(t) },
+    { key: "spiders", label: "Spiders", icon: "🕷️", taxonId: 47118, match: (s, t) => /araneae|spider|widow|recluse|orb.?weaver|tarantula/.test(t) },
+    { key: "mollusks", label: "Mollusks & Shells", icon: "🐚", taxonId: 47115, match: (s, t) => /mollusca|mollusk|snail|slug|clam|oyster|mussel|shell|scallop|whelk|conch|squid|octopus/.test(t) },
+    { key: "plants", label: "Plants", icon: "🌿", taxonId: 47126, match: (s) => String(s.kingdom || "").toLowerCase() === "plantae" },
+    { key: "fungi", label: "Fungi & Mushrooms", icon: "🍄", taxonId: 47170, match: (s) => String(s.kingdom || "").toLowerCase() === "fungi" },
+    { key: "animals", label: "All Animals", icon: "🐾", taxonId: 1, match: (s) => String(s.kingdom || "").toLowerCase() === "animalia" },
+    { key: "all", label: "All Life", icon: "🌍", taxonId: 0, match: () => true }
+  ];
+
+  function sightingMatchesRegion(s, regionName, mode) {
+    const loc = String(s?.location || "").trim();
+    if (!loc || !regionName) return false;
+    const targetLow = regionName.toLowerCase();
+    if (mode === "state") {
+      const detected = detectUsStateOrTerritory(loc);
+      if (detected && detected.toLowerCase() === targetLow) return true;
+      return new RegExp(`\\b${regionName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(loc);
+    }
+    const detectedState = detectUsStateOrTerritory(loc);
+    const detectedCountry = detectCountryName(loc, detectedState);
+    if (detectedCountry && detectedCountry.toLowerCase() === targetLow) return true;
+    return new RegExp(`\\b${regionName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(loc);
+  }
+
+  async function resolveInatPlaceForRegion(regionName, mode) {
+    const q = encodeURIComponent(regionName);
+    const res = await fetch(`https://api.inaturalist.org/v1/places/autocomplete?q=${q}&per_page=8`);
+    if (!res.ok) throw new Error("Could not look up that place on iNaturalist.");
+    const json = await res.json();
+    const list = Array.isArray(json?.results) ? json.results : [];
+    if (!list.length) throw new Error(`No matching place found for "${regionName}".`);
+    const desiredAdmin = mode === "country" ? 0 : 10;
+    const exact = list.find((p) => String(p.name || "").toLowerCase() === regionName.toLowerCase() && (p.admin_level === desiredAdmin || p.admin_level == null))
+      || list.find((p) => p.admin_level === desiredAdmin)
+      || list.find((p) => String(p.name || "").toLowerCase() === regionName.toLowerCase())
+      || list[0];
+    return { id: exact.id, displayName: exact.display_name || exact.name || regionName };
+  }
+
+  async function loadRegionalTotalsForPlace(regionName, mode) {
+    const cacheKey = `${mode}::${regionName.toLowerCase()}`;
+    const cached = geoTotalsCache[cacheKey];
+    const SEVEN_DAYS = 7 * 86400 * 1000;
+    if (cached && cached.fetchedAt && (Date.now() - cached.fetchedAt < SEVEN_DAYS) && cached.totals) {
+      return cached;
+    }
+
+    const mySeq = ++geoFetchSeq;
+    const statusPill = $("geoRegionStatusPill");
+    if (statusPill) statusPill.textContent = "Loading live counts...";
+
+    try {
+      const place = await resolveInatPlaceForRegion(regionName, mode);
+      if (mySeq !== geoFetchSeq) return null;
+      const totals = {};
+      // Fetch in polite batches of 4 so iNaturalist never rate-limits us
+      for (let i = 0; i < REGIONAL_CATS.length; i += 4) {
+        const batch = REGIONAL_CATS.slice(i, i + 4);
+        await Promise.all(batch.map(async (cat) => {
+          const url = `https://api.inaturalist.org/v1/observations/species_counts?place_id=${place.id}${cat.taxonId ? `&taxon_id=${cat.taxonId}` : ""}&rank=species&per_page=1&verifiable=true`;
+          try {
+            const r = await fetch(url);
+            if (r.ok) {
+              const j = await r.json();
+              totals[cat.key] = Number(j?.total_results) || 0;
+            }
+          } catch {}
+        }));
+        if (mySeq !== geoFetchSeq) return null;
+        // Progressive render as batches arrive!
+        geoTotalsCache[cacheKey] = { placeId: place.id, displayName: place.displayName, totals: { ...totals }, fetchedAt: Date.now() };
+        renderRegionalCategoryGrid(regionName, mode, geoTotalsCache[cacheKey]);
+      }
+      saveGeoTotalsCache();
+      if (statusPill) statusPill.textContent = "Live iNaturalist Totals";
+      return geoTotalsCache[cacheKey];
+    } catch (err) {
+      if (mySeq === geoFetchSeq && statusPill) {
+        statusPill.textContent = err?.message || "Totals unavailable offline";
+      }
+      return null;
+    }
+  }
+
+  function renderRegionalCategoryGrid(regionName, mode, entry) {
+    const grid = $("geoCategoryGrid");
+    if (!grid) return;
+    const pool = geoCoverageScope === "all"
+      ? [...state.sightings, ...(friendsCache?.friendSightings || [])]
+      : state.sightings;
+
+    // Only count unique wild living species spotted INSIDE this exact region!
+    const localWild = pool.filter((s) => countsAsWildLiving(s) && sightingMatchesRegion(s, regionName, mode));
+    const seenByKey = new Map();
+    localWild.forEach((s) => {
+      const spKey = String(s.scientificName || s.commonName || "").trim().toLowerCase();
+      if (!spKey) return;
+      if (!seenByKey.has(spKey)) seenByKey.set(spKey, s);
+    });
+    const uniqueLocal = Array.from(seenByKey.values());
+    const totals = entry?.totals || {};
+
+    if ($("geoActiveRegionBanner")) $("geoActiveRegionBanner").classList.remove("hidden");
+    if ($("geoActiveRegionTitle")) $("geoActiveRegionTitle").textContent = `${mode === "state" ? "📍" : "🌍"} ${entry?.displayName || regionName}`;
+    if ($("geoActiveRegionMeta")) $("geoActiveRegionMeta").textContent = `${uniqueLocal.length} unique wild species logged here (${geoCoverageScope === "all" ? "You + Friends" : "You"})`;
+    if ($("geoCoverageSummaryPill")) {
+      const snakeTot = totals.snakes || 0;
+      const snakeHave = uniqueLocal.filter((s) => {
+        const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+        return REGIONAL_CATS[0].match(s, t);
+      }).length;
+      $("geoCoverageSummaryPill").textContent = snakeTot > 0
+        ? `${regionName}: ${snakeHave}/${snakeTot} snakes (${((snakeHave / snakeTot) * 100).toFixed(1)}%)`
+        : `${regionName}: ${uniqueLocal.length} species`;
+    }
+
+    grid.innerHTML = REGIONAL_CATS.map((cat) => {
+      const found = uniqueLocal.filter((s) => {
+        const t = `${s.commonName || ""} ${s.scientificName || ""} ${s.kingdom || ""} ${s.phylum || ""} ${s.taxClass || s.tax_class || ""} ${s.order || s.tax_order || ""} ${s.family || ""} ${s.genus || ""} ${s.group || s.tax_group || ""}`.toLowerCase();
+        return cat.match(s, t);
+      }).length;
+      const total = Number(totals[cat.key]) || 0;
+      const pct = total > 0 ? Math.min(100, (found / total) * 100) : 0;
+      const isComplete = total > 0 && found >= total;
+      const pctText = total > 0 ? (pct >= 10 || pct === 0 ? `${pct.toFixed(pct === 100 || pct === 0 ? 0 : 1)}%` : `${pct.toFixed(2)}%`) : "…";
+      return `
+        <div class="geo-cat-card ${isComplete ? "is-complete" : ""}" title="${escapeHtml(`${found} of ${total || "?"} ${cat.label.toLowerCase()} species in ${regionName}`)}">
+          <div class="geo-cat-top">
+            <span class="geo-cat-name">${cat.icon} ${escapeHtml(cat.label)}${isComplete ? " 🏆" : ""}</span>
+            <span class="geo-cat-pct">${pctText}</span>
+          </div>
+          <div class="taxon-bar-track" style="height:6px;margin:0.35rem 0 0;">
+            <div class="taxon-bar-fill" style="width:${pct}%;background:${isComplete ? "linear-gradient(90deg,#fbbf24,#f59e0b)" : "linear-gradient(90deg,#10b981,#38bdf8)"};"></div>
+          </div>
+          <div class="geo-cat-count">${total > 0 ? `${found.toLocaleString()} / ${total.toLocaleString()} species` : `${found.toLocaleString()} found • loading total...`}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderGeographicCoverage(triggerFetch = false) {
     if (!$("geoCoveragePanel")) return;
     const pool = geoCoverageScope === "all"
       ? [...state.sightings, ...(friendsCache?.friendSightings || [])]
@@ -12001,28 +12167,38 @@
       if (co) countryCounts.set(co, (countryCounts.get(co) || 0) + 1);
     });
 
-    const TOTAL_STATES = US_STATES_TERRITORIES.length; // 56 (50 states + DC + 5 territories)
-    const TOTAL_COUNTRIES = 195;
-    const stPct = Math.round((stateCounts.size / TOTAL_STATES) * 1000) / 10;
-    const coPct = Math.round((countryCounts.size / TOTAL_COUNTRIES) * 1000) / 10;
+    if ($("geoStatesSub")) $("geoStatesSub").textContent = `${stateCounts.size}/56 US States & Territories`;
+    if ($("geoCountriesSub")) $("geoCountriesSub").textContent = `${countryCounts.size}/195 Countries`;
 
-    if ($("geoCoverageSummaryPill")) $("geoCoverageSummaryPill").textContent = `${stateCounts.size} State${stateCounts.size === 1 ? "" : "s"} • ${countryCounts.size} Countr${countryCounts.size === 1 ? "y" : "ies"}`;
-    if ($("geoStatesSub")) $("geoStatesSub").textContent = `${stateCounts.size} of ${TOTAL_STATES} states & territories visited`;
-    if ($("geoStatesPct")) $("geoStatesPct").textContent = `${stPct}%`;
-    if ($("geoStatesBar")) $("geoStatesBar").style.width = `${Math.min(100, stPct)}%`;
-    if ($("geoStatesChips")) {
-      $("geoStatesChips").innerHTML = stateCounts.size
-        ? Array.from(stateCounts.entries()).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span class="geo-cov-chip">${escapeHtml(n)} (${c})</span>`).join("")
-        : `<span style="font-size:0.72rem;color:var(--text-muted);">Log sightings with state names (e.g. "FL", "Texas") to track!</span>`;
+    // Build quick chips from regions present in the user's sightings for the active mode
+    const activeMap = geoRegionMode === "state" ? stateCounts : countryCounts;
+    const sortedRegions = Array.from(activeMap.entries()).sort((a, b) => b[1] - a[1]);
+    if (!geoSelectedRegion || (sortedRegions.length && triggerFetch === "mode" && !activeMap.has(geoSelectedRegion))) {
+      geoSelectedRegion = sortedRegions[0]?.[0] || (geoRegionMode === "state" ? "Florida" : "United States");
     }
 
-    if ($("geoCountriesSub")) $("geoCountriesSub").textContent = `${countryCounts.size} of ${TOTAL_COUNTRIES} UN countries visited`;
-    if ($("geoCountriesPct")) $("geoCountriesPct").textContent = `${coPct}%`;
-    if ($("geoCountriesBar")) $("geoCountriesBar").style.width = `${Math.min(100, coPct)}%`;
-    if ($("geoCountriesChips")) {
-      $("geoCountriesChips").innerHTML = countryCounts.size
-        ? Array.from(countryCounts.entries()).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span class="geo-cov-chip is-country">${escapeHtml(n)} (${c})</span>`).join("")
-        : `<span style="font-size:0.72rem;color:var(--text-muted);">Log sightings with country names (e.g. "USA", "Canada") to track!</span>`;
+    const chipRow = $("geoQuickRegionChips");
+    if (chipRow) {
+      const fallbackList = geoRegionMode === "state" ? ["Florida", "Texas", "California", "Puerto Rico"] : ["United States", "Canada", "Mexico", "Costa Rica"];
+      const list = sortedRegions.length ? sortedRegions : fallbackList.map((n) => [n, 0]);
+      chipRow.innerHTML = list.map(([name, cnt]) => {
+        const active = name.toLowerCase() === geoSelectedRegion.toLowerCase();
+        return `<button type="button" class="geo-region-chip ${active ? "active" : ""}" data-geo-chip="${escapeHtml(name)}">${escapeHtml(name)}${cnt ? ` (${cnt})` : ""}</button>`;
+      }).join("");
+      chipRow.querySelectorAll("[data-geo-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          geoSelectedRegion = btn.dataset.geoChip;
+          if ($("geoRegionInput")) $("geoRegionInput").value = geoSelectedRegion;
+          renderGeographicCoverage(true);
+        });
+      });
+    }
+
+    const cacheKey = `${geoRegionMode}::${geoSelectedRegion.toLowerCase()}`;
+    const entry = geoTotalsCache[cacheKey] || null;
+    renderRegionalCategoryGrid(geoSelectedRegion, geoRegionMode, entry);
+    if (triggerFetch || !entry) {
+      loadRegionalTotalsForPlace(geoSelectedRegion, geoRegionMode);
     }
   }
 
@@ -16358,6 +16534,25 @@
       $("geoScopeAllBtn")?.classList.add("active");
       $("geoScopeMineBtn")?.classList.remove("active");
       renderGeographicCoverage();
+    });
+    $("geoModeStateBtn")?.addEventListener("click", () => {
+      geoRegionMode = "state";
+      $("geoModeStateBtn")?.classList.add("active");
+      $("geoModeCountryBtn")?.classList.remove("active");
+      renderGeographicCoverage("mode");
+    });
+    $("geoModeCountryBtn")?.addEventListener("click", () => {
+      geoRegionMode = "country";
+      $("geoModeCountryBtn")?.classList.add("active");
+      $("geoModeStateBtn")?.classList.remove("active");
+      renderGeographicCoverage("mode");
+    });
+    $("geoRegionLookupForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = ($("geoRegionInput")?.value || "").trim();
+      if (!val) return;
+      geoSelectedRegion = val;
+      renderGeographicCoverage(true);
     });
     $("quickOfflineSyncBtn")?.addEventListener("click", flushOfflineQueue);
     $("syncOfflineQueueBtn")?.addEventListener("click", flushOfflineQueue);
