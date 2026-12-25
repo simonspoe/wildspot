@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v86",
+      version: "v86",
+      date: "Dec 25, 2026",
+      title: "AI Size & Weight Estimation (US + Metric + Scale Basis!)",
+      highlights: [
+        "Smart AI Photo ID now estimates approximate Size (length/height/wingspan) and Weight in both US & metric units!",
+        "Uses visible scale cues (hands, leaves, grass, coins, fence posts, etc.) when present, or clearly labels when it's using the typical species + age/sex range — and appends both estimates automatically to Field Notes!"
+      ]
+    },
+    {
       id: "v85",
       version: "v85",
       date: "Dec 25, 2026",
