@@ -6316,6 +6316,11 @@
     99: ["⛈️", "Severe Storm", "rain"]
   };
 
+  const AROUND_PHOTO_CACHE_KEY = "wildspot_around_photo_cache_v1";
+  let aroundPhotoCache = {};
+  try { aroundPhotoCache = JSON.parse(localStorage.getItem(AROUND_PHOTO_CACHE_KEY) || "{}") || {}; } catch { aroundPhotoCache = {}; }
+  let aroundPhotoToken = 0;
+
   let aroundState = {
     loaded: false,
     lat: 30.2455,
@@ -6625,9 +6630,68 @@
       return;
     }
 
+    function normalizeAroundPhotoUrl(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      return s
+        .replace(/^http:\/\//i, "https://")
+        .replace(/\/(square|thumb|small)\./i, "/medium.");
+    }
+
+    function findLocalPhotoForAroundSpecies(sciName, commonName) {
+      const sk = String(sciName || "").trim().toLowerCase();
+      const ck = String(commonName || "").trim().toLowerCase();
+      const match = (state.sightings || []).find((s) => {
+        if (!s.photo) return false;
+        const ss = String(s.scientificName || "").trim().toLowerCase();
+        const sc = String(s.commonName || "").trim().toLowerCase();
+        return (sk && ss === sk) || (ck && sc === ck);
+      });
+      return match?.photo || "";
+    }
+
+    function getBestAroundCardPhoto(r) {
+      const direct = normalizeAroundPhotoUrl(r.default_photo?.medium_url || r.default_photo?.url || r.default_photo?.square_url || "");
+      if (direct) return direct;
+      const cacheKey = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
+      if (cacheKey && aroundPhotoCache[cacheKey]) return aroundPhotoCache[cacheKey];
+      const local = findLocalPhotoForAroundSpecies(r.name, r.preferred_common_name);
+      if (local) return local;
+      return "";
+    }
+
+    async function fetchRealAroundPhoto(sciName, commonName) {
+      const query = String(sciName || commonName || "").trim();
+      if (!query || query.length < 2) return "";
+      // 1. iNaturalist taxa photo (fast, high-accuracy wildlife photos)
+      try {
+        const res = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(query)}&per_page=1&is_active=true`);
+        if (res.ok) {
+          const json = await res.json();
+          const dp = json?.results?.[0]?.default_photo;
+          const url = normalizeAroundPhotoUrl(dp?.medium_url || dp?.url || dp?.square_url || "");
+          if (url) return url;
+        }
+      } catch {}
+      // 2. Wikipedia REST summary thumbnail fallback
+      try {
+        const wikiTitle = encodeURIComponent(query.replace(/\s+/g, "_"));
+        const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${wikiTitle}`);
+        if (res.ok) {
+          const json = await res.json();
+          const url = normalizeAroundPhotoUrl(json?.thumbnail?.source || json?.originalimage?.source || "");
+          if (url) return url;
+        }
+      } catch {}
+      return "";
+    }
+
+    const activePhotoToken = ++aroundPhotoToken;
+
     gridEl.innerHTML = `<div class="collective-grid">${list.map((r, idx) => {
       const title = r.preferred_common_name || r.name;
-      const photoUrl = r.default_photo?.medium_url || r.default_photo?.url || "";
+      const cacheKey = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
+      const photoUrl = getBestAroundCardPhoto(r);
       const icon = getGroupIcon(r.iconic_taxon_name, r.iconic_taxon_name);
       const actClass = r._act.basis === "predicted"
         ? "around-predicted-pill"
@@ -6636,11 +6700,11 @@
         ? "Predicted Peak"
         : (r._act.basis === "both" ? "Peak • Obs+Pred" : (r._act.level === "peak" ? "Peak Now" : (r._act.level === "active" ? "Active" : "Quieter")));
       const media = photoUrl
-        ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(title)}" loading="lazy" />`
-        : `<div class="card-media-placeholder" style="height:100%;"><img src="${escapeHtml(icon)}" alt="" style="width:60px;height:60px;" /></div>`;
+        ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(title)}" loading="lazy" data-around-img="${idx}" data-around-fallback-icon="${escapeHtml(icon)}" />`
+        : `<div class="card-media-placeholder" data-around-ph="${idx}" style="height:100%;"><img src="${escapeHtml(icon)}" alt="" style="width:60px;height:60px;" /></div>`;
       return `
-        <article class="sighting-card clickable-encyc-card" data-around-card="${idx}" title="Click to open full Encyclopedia dossier for ${escapeHtml(title)}">
-          <div class="collective-card-media">
+        <article class="sighting-card clickable-encyc-card" data-around-card="${idx}" data-around-ckey="${escapeHtml(cacheKey)}" title="Click to open full Encyclopedia dossier for ${escapeHtml(title)}">
+          <div class="collective-card-media" data-around-media="${idx}">
             ${media}
             <div style="position:absolute;top:0.5rem;left:0.5rem;right:0.5rem;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:0.3rem;">
               <span class="${actClass}">${actLabel}</span>
@@ -6671,12 +6735,59 @@
       `;
     }).join("")}</div>`;
 
+    // Gracefully replace broken image URLs with the group icon fallback
+    gridEl.querySelectorAll("img[data-around-fallback-icon]").forEach((img) => {
+      img.addEventListener("error", () => {
+        const fb = img.dataset.aroundFallbackIcon;
+        if (fb && img.src !== fb) img.src = fb;
+      }, { once: true });
+    });
+
+    // Hydrate real online photos in parallel for every predicted/photoless Around You card!
+    const missingTargets = list
+      .map((r, idx) => ({ r, idx, hasPhoto: Boolean(getBestAroundCardPhoto(r)) }))
+      .filter((t) => !t.hasPhoto)
+      .slice(0, 24);
+
+    if (missingTargets.length) {
+      let cacheDirty = false;
+      Promise.allSettled(
+        missingTargets.map(async ({ r, idx }) => {
+          const url = await fetchRealAroundPhoto(r.name, r.preferred_common_name);
+          if (!url || activePhotoToken !== aroundPhotoToken) return;
+          const ck = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
+          if (ck) {
+            aroundPhotoCache[ck] = url;
+            cacheDirty = true;
+          }
+          // Cache on object too so Info / Log It get the real photo immediately
+          r.default_photo = { medium_url: url, url };
+          const mediaWrap = gridEl.querySelector(`[data-around-media="${idx}"]`);
+          const ph = mediaWrap?.querySelector(`[data-around-ph="${idx}"]`);
+          if (ph && mediaWrap) {
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = r.preferred_common_name || r.name || "Wildlife";
+            img.loading = "lazy";
+            img.addEventListener("error", () => {
+              img.src = getGroupIcon(r.iconic_taxon_name, r.iconic_taxon_name);
+            }, { once: true });
+            ph.replaceWith(img);
+          }
+        })
+      ).then(() => {
+        if (cacheDirty) {
+          try { localStorage.setItem(AROUND_PHOTO_CACHE_KEY, JSON.stringify(aroundPhotoCache)); } catch {}
+        }
+      });
+    }
+
     const buildSpObj = (r) => ({
       commonName: r.preferred_common_name || r.name,
       scientificName: r.name || "",
       group: r.iconic_taxon_name || "",
       taxClass: r.iconic_taxon_name || "",
-      photo: r.default_photo?.medium_url || r.default_photo?.url || "",
+      photo: getBestAroundCardPhoto(r),
       location: aroundState.locationLabel
     });
 
