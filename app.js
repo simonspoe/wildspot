@@ -16101,6 +16101,60 @@
     window.addEventListener("online", () => {
       if (offlineQueue.length > 0) flushOfflineQueue();
     });
+
+    // v80: Complete Searchable Quick Guide & One-Click Jump Links
+    const guideGoHandlers = {
+      dashboard: () => { switchPageTab("dashboard"); window.scrollTo({ top: 0, behavior: "smooth" }); },
+      map: () => {
+        switchPageTab("dashboard");
+        setTimeout(() => document.querySelector(".map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      },
+      feed: () => {
+        switchPageTab("dashboard");
+        setTimeout(() => $("sightingsFeedContainer")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      },
+      camera: () => openCameraIdModal({ target: "standalone", mode: "instant" }),
+      ai: () => { openAiModal({ sourceMode: "standalone" }); switchAiMode("photo"); },
+      "ai-sound": () => { openAiModal({ sourceMode: "standalone" }); switchAiMode("sound"); },
+      log: () => openLogModalNew(),
+      recap: () => openRecapModal(),
+      around: () => switchPageTab("around"),
+      encyclopedia: () => switchPageTab("encyclopedia"),
+      foodweb: () => switchPageTab("foodweb"),
+      collective: () => switchPageTab("collective"),
+      friends: () => switchPageTab("friends"),
+      wishlist: () => { renderWishListModal(); openModal("wishListModal"); },
+      trips: () => { renderTripsModal(); openModal("tripsModal"); },
+      soundscape: () => openSoundscapeModal(),
+      trophies: () => { $("openTrophiesBtn")?.click(); },
+      backup: () => { $("openBackupBtn")?.click(); },
+      alerts: () => { $("openAlertsBtn")?.click(); },
+      updates: () => { $("openUpdatesBtn")?.click(); },
+      install: () => { $("installAppBtn")?.click(); },
+      share: () => { $("headerShareBtn")?.click(); }
+    };
+
+    document.querySelectorAll("[data-guide-go]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.guideGo;
+        closeModal("guideModal");
+        const fn = guideGoHandlers[key];
+        if (typeof fn === "function") fn();
+      });
+    });
+
+    $("guideSearchInput")?.addEventListener("input", (e) => {
+      const q = String(e.target.value || "").trim().toLowerCase();
+      const cards = document.querySelectorAll("#guideModal .guide-card");
+      let shown = 0;
+      cards.forEach((card) => {
+        const hay = `${card.dataset.guideKeywords || ""} ${card.textContent || ""}`.toLowerCase();
+        const match = !q || hay.includes(q);
+        card.classList.toggle("hidden", !match);
+        if (match) shown++;
+      });
+      $("guideNoResults")?.classList.toggle("hidden", shown > 0);
+    });
   }
 
   // ---------- Initialize App ----------
