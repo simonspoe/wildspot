@@ -4401,6 +4401,14 @@
   function resolveSightingCoords(s) {
     // 1. Exact numeric coordinates saved on the sighting (EXIF GPS / Pin Picker / Device / Manual)
     if (hasValidCoords(s.lat, s.lng)) {
+      const src = String(s.coordSource || s.coord_source || "").toLowerCase();
+      if (src === "geocoded" || src === "place" || src === "approx") {
+        return {
+          coords: [Number(s.lat), Number(s.lng)],
+          accuracy: "geocoded",
+          label: "Auto-placed from Location"
+        };
+      }
       const srcLabelMap = {
         exif: "EXIF GPS",
         pin: "Exact Pin",
@@ -4410,7 +4418,7 @@
       return {
         coords: [Number(s.lat), Number(s.lng)],
         accuracy: "exact",
-        label: srcLabelMap[s.coordSource] || "Exact GPS"
+        label: srcLabelMap[src] || "Exact GPS"
       };
     }
 
@@ -4423,9 +4431,9 @@
     const loc = String(s.location || "").trim();
     const key = loc.toLowerCase().replace(/\s+/g, " ");
 
-    // 3. Cached Nominatim geocode (exact parks, trails, street addresses, towns)
+    // 3. Cached Nominatim / Open-Meteo geocode (exact parks, trails, street addresses, towns)
     if (state.geocodeCache[key]) {
-      return { coords: state.geocodeCache[key], accuracy: "geocoded", label: "Geocoded Place" };
+      return { coords: state.geocodeCache[key], accuracy: "geocoded", label: "Auto-placed from Location" };
     }
 
     // 4. Exact bare city name in built-in dictionary (NO greedy partial match!)
@@ -4434,34 +4442,134 @@
       return { coords: exactCity, accuracy: "city", label: "Approx. City Center" };
     }
 
-    // 5. Unknown park/address/city -> queue Nominatim geocode
+    // 5. Unknown park/address/city -> queue progressive geocode
     return null;
   }
 
-  async function geocodeUnknownLocation(location) {
-    const key = location.trim().toLowerCase().replace(/\s+/g, " ");
-    if (!key || state.geocodeCache[key] || state.pendingGeocodes.has(key)) return;
-    state.pendingGeocodes.add(key);
+  const geocodeFailedKeys = new Set();
+  const geocodeInFlightPromises = new Map();
+  let geocodeQueueTail = Promise.resolve();
+  let geocodeRerenderTimer = null;
 
+  function scheduleGeocodeMapRefresh() {
+    if (geocodeRerenderTimer) return;
+    geocodeRerenderTimer = setTimeout(() => {
+      geocodeRerenderTimer = null;
+      renderFeedAndMap();
+    }, 180);
+  }
+
+  function buildGeocodeCandidates(rawLocation) {
+    const clean = String(rawLocation || "").trim().replace(/\s+/g, " ");
+    if (!clean || /^unknown\s*location$/i.test(clean)) return [];
+    const out = [];
+    const pushUnique = (s) => {
+      const t = String(s || "").trim().replace(/^[,;\s]+|[,;\s]+$/g, "");
+      if (t.length >= 2 && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+    };
+
+    // Original text + gentle spelling fix (e.g. Waikaloa -> Waikoloa)
+    pushUnique(clean);
+    const fixedSpell = clean.replace(/\bwaikaloa\b/gi, "Waikoloa");
+    if (fixedSpell !== clean) pushUnique(fixedSpell);
+
+    // Strip informal descriptor words ("Boulevard Buffs neighborhood, Everett, WA" -> "Everett, WA")
+    const stripped = fixedSpell.replace(/\b(neighborhood|neighbourhood|subdivision|district|vicinity|area|near|beach\s+at)\b/gi, "").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ");
+    pushUnique(stripped);
+
+    const parts = stripped.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 3) {
+      pushUnique(parts.slice(-2).join(", "));
+      pushUnique(parts.slice(1).join(", "));
+    } else if (parts.length === 2) {
+      // Handle "Salina ks" / "City, ST" or "Neighborhood, City"
+      pushUnique(parts[0]);
+      pushUnique(parts[1]);
+    }
+    return out.slice(0, 5);
+  }
+
+  async function tryGeocodeNominatim(query) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(location)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
       const res = await fetch(url);
-      if (!res.ok) return;
+      if (!res.ok) return null;
       const json = await res.json();
       if (Array.isArray(json) && json[0]) {
         const lat = Number(json[0].lat);
         const lng = Number(json[0].lon);
-        if (hasValidCoords(lat, lng)) {
-          state.geocodeCache[key] = [lat, lng];
-          saveGeocodeCache();
-          renderFeedAndMap();
+        if (hasValidCoords(lat, lng)) return [lat, lng];
+      }
+    } catch {}
+    return null;
+  }
+
+  async function tryGeocodeOpenMeteo(query) {
+    try {
+      // Open-Meteo works best with the bare city/town name
+      const town = String(query || "").split(",")[0].trim();
+      if (town.length < 2) return null;
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(town)}&count=5&language=en&format=json`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const results = Array.isArray(json?.results) ? json.results : [];
+      if (!results.length) return null;
+      const ql = String(query || "").toLowerCase();
+      // Prefer a match whose state/country appears in the original query
+      const best = results.find((r) => {
+        const adm = String(r.admin1 || "").toLowerCase();
+        const ctry = String(r.country || "").toLowerCase();
+        const cc = String(r.country_code || "").toLowerCase();
+        return (adm && ql.includes(adm)) || (ctry && ql.includes(ctry)) || (cc && new RegExp(`\\b${cc}\\b`).test(ql));
+      }) || results[0];
+      const lat = Number(best?.latitude);
+      const lng = Number(best?.longitude);
+      if (hasValidCoords(lat, lng)) return [lat, lng];
+    } catch {}
+    return null;
+  }
+
+  function geocodeUnknownLocation(location) {
+    const raw = String(location || "").trim();
+    const key = raw.toLowerCase().replace(/\s+/g, " ");
+    if (!key || /^unknown\s*location$/i.test(key)) return Promise.resolve(null);
+    if (state.geocodeCache[key]) return Promise.resolve(state.geocodeCache[key]);
+    if (geocodeFailedKeys.has(key)) return Promise.resolve(null);
+    if (geocodeInFlightPromises.has(key)) return geocodeInFlightPromises.get(key);
+
+    state.pendingGeocodes.add(key);
+    const task = geocodeQueueTail.then(async () => {
+      if (state.geocodeCache[key]) return state.geocodeCache[key];
+      const candidates = buildGeocodeCandidates(raw);
+      let found = null;
+      for (const cand of candidates) {
+        found = await tryGeocodeNominatim(cand);
+        if (found) break;
+        await new Promise((r) => setTimeout(r, 180));
+      }
+      if (!found) {
+        for (const cand of candidates) {
+          found = await tryGeocodeOpenMeteo(cand);
+          if (found) break;
         }
       }
-    } catch {
-      // Silently ignore offline/rate-limit errors
-    } finally {
+      if (found) {
+        state.geocodeCache[key] = found;
+        saveGeocodeCache();
+        scheduleGeocodeMapRefresh();
+      } else {
+        geocodeFailedKeys.add(key);
+      }
+      return found;
+    }).catch(() => null).finally(() => {
       state.pendingGeocodes.delete(key);
-    }
+      geocodeInFlightPromises.delete(key);
+    });
+
+    geocodeInFlightPromises.set(key, task);
+    geocodeQueueTail = task.then(() => new Promise((r) => setTimeout(r, 180)));
+    return task;
   }
 
   let lastRenderedMapSightings = null;
@@ -4692,7 +4800,12 @@
       const { items: friendMapItems } = applyMapFilters(normalizedFriends);
       friendMapItems.forEach((s) => {
         const resolved = resolveSightingCoords(s);
-        if (!resolved) return;
+        if (!resolved) {
+          if (s.location && !/^unknown\s*location$/i.test(String(s.location).trim())) {
+            geocodeUnknownLocation(s.location);
+          }
+          return;
+        }
         let [lat, lng] = resolved.coords;
         if (resolved.accuracy === "exact") {
           const bk = `${lat.toFixed(5)},${lng.toFixed(5)}`;
@@ -4912,7 +5025,18 @@
     if (!ECO) return;
     const s = state.sightings.find((item) => item.id === id);
     if (!s) return;
-    const resolved = resolveSightingCoords(s);
+    let resolved = resolveSightingCoords(s);
+    if (!resolved && s.location && !/^unknown\s*location$/i.test(String(s.location).trim())) {
+      const geoCoords = await geocodeUnknownLocation(s.location);
+      if (geoCoords) {
+        resolved = { coords: geoCoords, accuracy: "geocoded", label: "Auto-placed from Location" };
+        if (!hasValidCoords(s.lat, s.lng)) {
+          s.lat = geoCoords[0];
+          s.lng = geoCoords[1];
+          s.coordSource = "geocoded";
+        }
+      }
+    }
     const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
     const rarity = await ECO.computeContextualRarity(s, coords);
     s.rarity = rarity;
@@ -4938,7 +5062,18 @@
     try {
       for (const s of state.sightings) {
         if (!forceAll && s.rarity && s.rarity.v === 2 && s.rarity.computedAt) continue;
-        const resolved = resolveSightingCoords(s);
+        let resolved = resolveSightingCoords(s);
+        if (!resolved && s.location && !/^unknown\s*location$/i.test(String(s.location).trim())) {
+          const geoCoords = await geocodeUnknownLocation(s.location);
+          if (geoCoords) {
+            resolved = { coords: geoCoords, accuracy: "geocoded", label: "Auto-placed from Location" };
+            if (!hasValidCoords(s.lat, s.lng)) {
+              s.lat = geoCoords[0];
+              s.lng = geoCoords[1];
+              s.coordSource = "geocoded";
+            }
+          }
+        }
         const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
         const rarity = await ECO.computeContextualRarity(s, coords);
         s.rarity = rarity;
