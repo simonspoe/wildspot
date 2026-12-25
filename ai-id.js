@@ -369,6 +369,9 @@ window.WILDSPOT_AI = (() => {
         morphOrPhase: String(traitsRaw.morphOrPhase || "").trim(),
         lifeStageOrAge: String(traitsRaw.lifeStageOrAge || "").trim(),
         estimatedAge: String(traitsRaw.estimatedAge || "").trim(),
+        estimatedSize: String(traitsRaw.estimatedSize || "").trim(),
+        estimatedWeight: String(traitsRaw.estimatedWeight || "").trim(),
+        sizeBasis: String(traitsRaw.sizeBasis || "").trim(),
         sex: String(traitsRaw.sex || "").trim(),
         conditionOrSign,
         variantMutation,
@@ -414,6 +417,7 @@ window.WILDSPOT_AI = (() => {
       "- Subspecies & regional races matching the sighting location.",
       "- Color morphs, phases, and plumage variations (melanistic, leucistic, albino, piebald, dark/light/rufous morph, erythrism, breeding vs non-breeding, winter vs summer).",
       "- Age / life stage (adult, subadult/immature, juvenile, chick/hatchling, caterpillar/larva/nymph, seedling/flowering/fruiting), PLUS an approximate age estimate range when visually feasible (e.g. '~3–6 months (juvenile)', '~2+ years (adult)').",
+      "- Estimated size & weight: ALWAYS estimate approximate length/height/wingspan (give US + metric, e.g. '~2.5–3.5 ft / 0.8–1.1 m') and weight (e.g. '~1.2–2.0 lb / 0.5–0.9 kg' or '~0.5 oz / 14 g' for tiny creatures). Look for real scale clues in the photo first (hand, shoe, coin, pine needle, leaf, fence post, blade of grass, road line, water ripples). If no scale object is visible, give the typical size/weight range for that species + detected age/sex and state clearly in sizeBasis that it's a species/stage typical range.",
       "- Sex / sexual dimorphism (male vs female coloration, crests, horns, body shape, eye color, dimorphic markings; say Indeterminate if not reliably distinguishable).",
       "- Subtle diagnostic field marks (beak/bill shape, leg color, wing bars, leaf margins, venation, shell pattern, dorsal striping, eye ring, scale count impressions).",
       "- Health, possible sickness/injury/parasites, and practical needs: inspect posture, plumage/fur/scale/shell/leaf integrity, eye clarity, discharge, wounds, swelling, emaciation, fungal/bacterial spots, mites/ticks, wilting, or nutritional stress. Suggest plausible sicknesses/injuries cautiously (never claim certainty) and clear safe next steps / what it needs (leave undisturbed if healthy wild animal, keep pets back, contact licensed wildlife rehabber/vet if injured/sick, or care notes for domestic species/plants).",
@@ -427,6 +431,9 @@ window.WILDSPOT_AI = (() => {
     "morphOrPhase": "Color morph, seasonal phase, breeding plumage, or 'Standard'",
     "lifeStageOrAge": "Adult | Subadult / Immature | Juvenile | Larva / Nymph | Unknown",
     "estimatedAge": "Approximate age range (e.g., '~6–12 months', 'Mature adult (2+ yrs)', 'Early seedling (~2–4 weeks)', or 'Unable to estimate')",
+    "estimatedSize": "Approx. length/height/wingspan in US + metric (e.g., '~3–4 ft / 0.9–1.2 m total length', '~1.8–2.2 in / 4.5–5.5 cm', or 'Unable to estimate')",
+    "estimatedWeight": "Approx. weight in US + metric (e.g., '~1.5–2.5 lb / 0.7–1.1 kg', '~0.3–0.5 oz / 8–14 g', or 'Unable to estimate')",
+    "sizeBasis": "How size/weight was judged (e.g., 'Scaled against oak leaves & hand in photo' or 'Typical range for adult female — no scale object visible')",
     "sex": "Male | Female | Indeterminate",
     "conditionOrSign": "alive | tracks | trail | scat | pellet | nest | burrow | web | hive | lodge | eggs | shed | antlers | feather | chew | gall | remains | fossil | deceased | other_sign",
     "variantMutation": "standard | seasonal_plumage | color_morph_common | dark_light_morph | piebald | melanistic | erythristic | axanthic | leucistic | albino | calico_chimaera | gynandromorph",
@@ -753,8 +760,11 @@ window.WILDSPOT_AI = (() => {
       if (t.morphOrPhase && t.morphOrPhase.toLowerCase() !== "standard") parts.push(`Morph/Phase: ${t.morphOrPhase}`);
       if (t.lifeStageOrAge && t.lifeStageOrAge.toLowerCase() !== "unknown") parts.push(`Stage: ${t.lifeStageOrAge}`);
       if (t.estimatedAge && !/unable to estimate/i.test(t.estimatedAge)) parts.push(`Approx Age: ${t.estimatedAge}`);
+      if (t.estimatedSize && !/unable to estimate/i.test(t.estimatedSize)) parts.push(`Est. Size: ${t.estimatedSize}`);
+      if (t.estimatedWeight && !/unable to estimate/i.test(t.estimatedWeight)) parts.push(`Est. Weight: ${t.estimatedWeight}`);
       if (t.sex && t.sex.toLowerCase() !== "indeterminate") parts.push(`Sex: ${t.sex}`);
       if (parts.length) lines.push(`[AI Traits] ${parts.join(" | ")}`);
+      if (t.sizeBasis) lines.push(`[Size Basis] ${t.sizeBasis}`);
       if (t.keyFieldMarks?.length) lines.push(`[Field Marks] ${t.keyFieldMarks.join(", ")}`);
     }
     if (result?.health) {
