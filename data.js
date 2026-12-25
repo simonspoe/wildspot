@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v103",
+      version: "v103",
+      date: "Dec 25, 2026",
+      title: "Health Benefits & Medical Research in the Encyclopedia!",
+      highlights: [
+        "Added a dedicated, evidence-graded 'Health Benefits & Medical Research' section right inside the Encyclopedia — clearly separating Human Studies, Lab/Animal Research, Traditional Use, and Medical/Biotech Discoveries!",
+        "Includes rich offline profiles for medicinal fungi & plants — headlined by Lion's Mane Mushroom (10 researched benefits: memory/NGF, mood, gut, immune, antioxidant, nerve recovery, metabolic, sleep & nutrition!), Reishi, Turkey Tail, Chaga, Shiitake, Maitake, Elderberry, Saw Palmetto, Dandelion, Prickly Pear, Yaupon Holly, Pine, Oak, Beautyberry, Magnolia, Clover & Raw Honey — plus biotech heroes like Horseshoe Crab, Axolotl, Tardigrade & Pit Vipers!",
+        "Every profile includes active compound chips, strict safety/drug-interaction/lookalike warnings, and AI dossier support for any other species!"
+      ]
+    },
+    {
       id: "v102",
       version: "v102",
       date: "Dec 25, 2026",
