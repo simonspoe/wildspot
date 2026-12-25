@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v107",
+      version: "v107",
+      date: "Dec 25, 2026",
+      title: "No Self-Voting in Community Contests + Friends Sightings Filters!",
+      highlights: [
+        "Blocked voting for your own finds in Find of the Month, Season & Year — enforced both in the UI ('Your Find' badge) AND at the Supabase database RLS level!",
+        "Added full filter & sort controls to Friends' Sightings: Search, Type (Wild Living / Signs / Domestic / Unseen by Me), Species Group, Conservation Status, Media (Photo / Video / Audio), Sort (Newest / Oldest / Rarest First / Highest Points / A–Z), and Clear Filters!"
+      ]
+    },
+    {
       id: "v106",
       version: "v106",
       date: "Dec 25, 2026",
