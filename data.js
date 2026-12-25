@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v112",
+      version: "v112",
+      date: "Dec 25, 2026",
+      title: "Regional State & Country Badges for ALL 7 Taxonomic Ranks!",
+      highlights: [
+        "Regional Badges (State/Territory & Country) now track ALL 7 taxonomic ranks (Genus, Family, Order, Group, Class, Phylum & Kingdom) in addition to the 17 broad categories — so finding an Osprey immediately earns 💎 Diamond (100%) for BOTH Pandion & Pandionidae in your State AND Country!",
+        "Auto-detects every State/Territory & Country straight from your sightings (no need to click 'Load %' first!) with State/Country filter, Rank tabs & Search right inside the Trophy Case!"
+      ]
+    },
+    {
       id: "v111",
       version: "v111",
       date: "Dec 25, 2026",
