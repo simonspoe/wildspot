@@ -3962,6 +3962,183 @@ details[open] > .form-details-summary {
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
+/* ---------- Wildlife Sound Examples Library ---------- */
+.sound-lib-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sound-lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sound-rec-card {
+  background: rgba(18, 18, 24, 0.88);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.sound-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.sound-rec-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.sound-type-pill {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sound-type-pill.alarm {
+  background: rgba(244, 63, 94, 0.15);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.4);
+}
+
+.sound-type-pill.song,
+.sound-type-pill.mating {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.sound-type-pill.mechanical,
+.sound-type-pill.juvenile {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.sound-rec-src {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--text-muted);
+}
+
+.sound-rec-title {
+  font-size: 0.78rem;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.sound-rec-audio {
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  filter: invert(0.88) hue-rotate(180deg);
+  opacity: 0.92;
+}
+
+.sound-rec-links {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.15rem;
+}
+
+.sound-ext-link {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #7dd3fc;
+  text-decoration: none;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(14, 165, 233, 0.08);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.sound-ext-link:hover {
+  background: rgba(14, 165, 233, 0.2);
+  color: #fff;
+}
+
+.sound-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.sound-guide-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.sound-guide-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.sound-guide-desc {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.38;
+}
+
+.sound-guide-when {
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.ai-cand-sound-toggle {
+  font-size: 0.68rem;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: rgba(14, 165, 233, 0.1);
+  color: #bae6fd;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ai-cand-sound-toggle:hover,
+.ai-cand-sound-toggle.active {
+  background: rgba(14, 165, 233, 0.24);
+  color: #fff;
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
 .ref-gallery-status {
   font-size: 0.69rem;
   font-family: var(--font-mono);
