@@ -2736,6 +2736,7 @@
           <div class="card-media">
             ${mediaHtml}
             ${s.videoPath ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : (s.audioPath ? `<button type="button" class="audio-pill-badge" data-play-audio-path="${escapeHtml(s.audioPath)}" title="Play recorded wildlife sound">&#9834; AUDIO</button>` : "")}
+            ${hasPhoto ? buildPhotoCreditPillHtml("mine", "Your Photo", `Original photo by ${getMyPhotoAuthorName()} — not pulled from online!`) : ""}
             <button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(myOwnerId)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.commonName)}" title="${starred ? "Remove from Starred" : "Add to Starred"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.commonName)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>
             <div class="card-media-overlay">
               <span class="badge ${cm.badgeClass}" title="${escapeHtml(cm.label)}">${cm.code}</span>
@@ -2745,6 +2746,7 @@
           <div class="card-body">
             <div class="card-title-row">
               <div>
+                ${hasPhoto ? `<div class="card-owner-tag">&#10003; Original by ${escapeHtml(getMyPhotoAuthorName())}</div>` : ""}
                 <h3 class="card-common">${escapeHtml(s.commonName)}</h3>
                 <div class="card-sci">${escapeHtml(s.scientificName || "Scientific name unspecified")}</div>
               </div>
@@ -3057,6 +3059,7 @@
         <div style="position:relative;">
           ${media}
           ${s.video_path ? `<span class="video-pill-badge">&#9654; VIDEO</span>` : (s.audio_path ? `<button type="button" class="audio-pill-badge" data-play-audio-path="${escapeHtml(s.audio_path)}" title="Play friend's sound recording">&#9834; AUDIO</button>` : "")}
+          ${hasPhoto ? buildPhotoCreditPillHtml("friend", `${ownerName}'s Photo`, `Original field photo shared by your friend ${ownerName}`) : ""}
           ${showStarBtn ? `<button type="button" class="star-btn ${starred ? "is-starred" : ""}" data-star-owner="${escapeHtml(s.user_id)}" data-star-id="${escapeHtml(s.id)}" data-star-label="${escapeHtml(s.common_name)}" title="${starred ? "Remove from Starred" : "Star friend's sighting"}" aria-label="${starred ? "Unstar" : "Star"} ${escapeHtml(s.common_name)}" aria-pressed="${starred ? "true" : "false"}">${starred ? "&#9733;" : "&#9734;"}</button>` : ""}
           <div class="card-media-overlay">
             <span class="badge ${cm.badgeClass}">${cm.code}</span>
@@ -3095,6 +3098,8 @@
       url: row.photo || "",
       fullUrl: row.photo || "",
       videoPath: row.video_path || "",
+      creditType: "friend",
+      creditLabel: `FRIEND'S ORIGINAL PHOTO • By ${prof.display_name || prof.username}`,
       caption: `${row.common_name} (${row.scientific_name || "unknown"}) — Spotted by ${prof.display_name || prof.username} • ${row.location || ""} • ${formatDisplayDate(row.datetime)}`
     }], 0);
   }
@@ -4997,6 +5002,33 @@
       imgEl.src = item.fullUrl || item.url || "";
       imgEl.alt = item.caption || "Reference photo";
       imgEl.classList.remove("hidden");
+    }
+
+    const creditEl = $("lightboxCreditBadge");
+    if (creditEl) {
+      let cType = item.creditType || "";
+      let cLabel = item.creditLabel || "";
+      if (!cType) {
+        // Any photo coming from an external web URL is clearly labeled as an Online Reference!
+        const srcUrl = String(item.fullUrl || item.url || "");
+        if (/^https?:\/\//i.test(srcUrl)) {
+          let site = "Online Reference";
+          if (/inaturalist/i.test(srcUrl)) site = "iNaturalist";
+          else if (/wikimedia|wikipedia/i.test(srcUrl)) site = "Wikimedia / Wikipedia";
+          else if (/gbif/i.test(srcUrl)) site = "GBIF";
+          else if (/archive\.org/i.test(srcUrl)) site = "Archive.org";
+          else if (/openverse|flickr/i.test(srcUrl)) site = "Openverse / Flickr";
+          cType = "online";
+          cLabel = `ONLINE REFERENCE PHOTO • ${site} (Not yours or a friend's)`;
+        }
+      }
+      if (cType && cLabel) {
+        creditEl.className = `lightbox-credit-pill is-${cType}`;
+        creditEl.textContent = cType === "mine" ? `✓ ${cLabel}` : (cType === "friend" ? `👤 ${cLabel}` : (cType === "community" ? `🌎 ${cLabel}` : `🌐 ${cLabel}`));
+        creditEl.classList.remove("hidden");
+      } else {
+        creditEl.classList.add("hidden");
+      }
     }
 
     $("lightboxCaption").textContent = item.caption || "";
@@ -8240,13 +8272,46 @@
     if (!anyOpen) document.body.style.overflow = "";
   }
 
+  // ---------- v81: Photo Ownership & Originality Credit Helpers ----------
+  function getMyPhotoAuthorName() {
+    return (
+      friendsCache?.myProfile?.display_name
+      || friendsCache?.myProfile?.username
+      || CLOUD?.getCurrentUser?.()?.user_metadata?.display_name
+      || CLOUD?.getCurrentUser?.()?.email?.split?.("@")?.[0]
+      || "You"
+    );
+  }
+
+  function resolveCollectivePhotoCredit(samplePhoto) {
+    if (!samplePhoto) return null;
+    if (state.sightings.some((s) => s.photo && s.photo === samplePhoto)) {
+      return { type: "mine", label: `Original • ${getMyPhotoAuthorName()}`, short: "By You", title: `Original photo taken/uploaded by ${getMyPhotoAuthorName()} (not from online)` };
+    }
+    const frMatch = (friendsCache?.friendSightings || []).find((f) => f.photo && f.photo === samplePhoto);
+    if (frMatch) {
+      const prof = friendsCache?.profileMap?.[frMatch.user_id] || {};
+      const fname = prof.display_name || prof.username || "Friend";
+      return { type: "friend", label: `Friend's Photo • ${fname}`, short: `By ${fname}`, title: `Original field photo shared by your friend ${fname}` };
+    }
+    return { type: "community", label: "Community Explorer Photo", short: "Community Photo", title: "Submitted by a WildSpot explorer (not an online stock photo)" };
+  }
+
+  function buildPhotoCreditPillHtml(type, label, title = "") {
+    const icon = type === "mine" ? "&#10003;" : (type === "friend" ? "&#128100;" : (type === "community" ? "&#127758;" : "&#127760;"));
+    return `<span class="photo-credit-pill is-${escapeHtml(type)}" title="${escapeHtml(title || label)}">${icon} ${escapeHtml(label)}</span>`;
+  }
+
   function openLightbox(sightingId) {
     const s = state.sightings.find((item) => item.id === sightingId);
     if (!s || (!s.photo && !s.videoPath)) return;
+    const myName = getMyPhotoAuthorName();
     openLightboxGallery([{
       url: s.photo || "",
       fullUrl: s.photo || "",
       videoPath: s.videoPath || "",
+      creditType: "mine",
+      creditLabel: `YOUR ORIGINAL PHOTO • By ${myName} (Not from online)`,
       caption: `${s.commonName} (${s.scientificName || "unknown"}) — ${s.location} • ${formatDisplayDate(s.datetime)}`
     }], 0);
   }
@@ -9338,10 +9403,12 @@
       const rarityBadge = r.best_rarity_score !== null && r.best_rarity_score !== undefined && r.best_rarity_tier
         ? `<span class="badge badge-rare">${escapeHtml(r.best_rarity_tier)} &middot; ${r.best_rarity_score}</span>`
         : "";
+      const credit = hasPhoto ? resolveCollectivePhotoCredit(r.sample_photo) : null;
       return `
         <article class="sighting-card clickable-encyc-card" data-coll-card="${idx}" title="Click to open full Encyclopedia dossier for ${escapeHtml(r.common_name)}">
           <div class="collective-card-media">
             ${media}
+            ${credit ? buildPhotoCreditPillHtml(credit.type, credit.short, credit.title) : ""}
             <div style="position:absolute;top:0.5rem;left:0.5rem;right:0.5rem;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:0.3rem;">
               <span class="badge ${cm.badgeClass}">${cm.code}</span>
               <span class="${seenByMe ? "collective-seen-pill" : "collective-unseen-pill"}">${seenByMe ? "Seen by you &#10003;" : "Not yet spotted"}</span>
@@ -9380,9 +9447,12 @@
       img.addEventListener("click", () => {
         const r = filtered[Number(img.dataset.collLightbox)];
         if (!r || !r.sample_photo) return;
+        const credit = resolveCollectivePhotoCredit(r.sample_photo);
         openLightboxGallery([{
           url: r.sample_photo,
           fullUrl: r.sample_photo,
+          creditType: credit?.type || "community",
+          creditLabel: credit?.label || "Community Explorer Photo",
           caption: `${r.common_name}${r.scientific_name ? ` (${r.scientific_name})` : ""} — WildSpot Collective Dex`
         }], 0);
       });
@@ -15522,6 +15592,19 @@
     ctx.strokeStyle = "rgba(255,255,255,0.22)";
     ctx.lineWidth = 4;
     ctx.strokeRect(imgBoxX, imgBoxY, imgBoxW, imgBoxH);
+
+    // Original photo ownership watermark strip inside photo frame
+    if (s.photo) {
+      const author = getMyPhotoAuthorName();
+      ctx.fillStyle = "rgba(6, 78, 59, 0.88)";
+      ctx.fillRect(imgBoxX + 18, imgBoxY + imgBoxH - 64, 560, 46);
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(imgBoxX + 18, imgBoxY + imgBoxH - 64, 560, 46);
+      ctx.fillStyle = "#a7f3d0";
+      ctx.font = "bold 24px Inter, sans-serif";
+      ctx.fillText(`✓ ORIGINAL PHOTO • BY ${String(author).toUpperCase().slice(0, 22)}`, imgBoxX + 34, imgBoxY + imgBoxH - 33);
+    }
 
     // Species Info
     ctx.fillStyle = "#ffffff";
