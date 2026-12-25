@@ -8094,3 +8094,18 @@ details[open] > .form-details-summary {
   font-size: 0.66rem;
   color: #fed7aa;
 }
+
+/* ==================== v92: Percentage Filter & Sort Bars ==================== */
+.pct-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+.pct-ctrl {
+  flex: 1 1 115px;
+  min-width: 105px;
+  height: 30px;
+  font-size: 0.72rem;
+  padding: 0 0.5rem;
+}
