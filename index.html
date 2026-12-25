@@ -501,6 +501,27 @@
         <span id="geoRegionStatusPill" class="mono-pill" style="font-size:0.65rem;">Live iNaturalist Totals</span>
       </div>
 
+      <div class="pct-filter-bar" style="padding:0 1.1rem 0.55rem;">
+        <select id="geoCatFilterSelect" class="toolbar-select pct-ctrl" aria-label="Filter regional categories">
+          <option value="all">All Categories (17)</option>
+          <option value="animals">Animals Only</option>
+          <option value="herps">Reptiles &amp; Amphibians</option>
+          <option value="warm">Birds &amp; Mammals</option>
+          <option value="bugs">Insects, Butterflies &amp; Spiders</option>
+          <option value="water">Fishes &amp; Mollusks</option>
+          <option value="plants">Plants Kingdom Only</option>
+          <option value="fungi">Fungi Kingdom Only</option>
+        </select>
+        <select id="geoCatSortSelect" class="toolbar-select pct-ctrl" aria-label="Sort regional percentages">
+          <option value="default">Sort: Featured</option>
+          <option value="pct_desc">Sort: % High &rarr; Low</option>
+          <option value="pct_asc">Sort: % Low &rarr; High</option>
+          <option value="found_desc">Sort: Most Found</option>
+          <option value="total_asc">Sort: Smallest Group</option>
+          <option value="alpha">Sort: A &ndash; Z</option>
+        </select>
+      </div>
+
       <div id="geoCategoryGrid" class="geo-cat-grid"></div>
 
       <!-- Compact visited summary strip -->
@@ -533,6 +554,22 @@
           <button type="button" class="rank-tab" data-rank="taxClass">Class</button>
           <button type="button" class="rank-tab" data-rank="phylum">Phylum</button>
           <button type="button" class="rank-tab" data-rank="kingdom">Kingdom</button>
+        </div>
+
+        <div class="pct-filter-bar" aria-label="Filter and sort taxonomic percentages">
+          <select id="taxPctKingdomFilter" class="toolbar-select pct-ctrl" aria-label="Filter percentages by Kingdom">
+            <option value="all">All Kingdoms</option>
+          </select>
+          <select id="taxPctGroupFilter" class="toolbar-select pct-ctrl" aria-label="Filter percentages by Group">
+            <option value="all">All Groups</option>
+          </select>
+          <select id="taxPctSortSelect" class="toolbar-select pct-ctrl" aria-label="Sort percentages">
+            <option value="pct_desc">Sort: % High &rarr; Low</option>
+            <option value="pct_asc">Sort: % Low &rarr; High</option>
+            <option value="seen_desc">Sort: Most Found</option>
+            <option value="total_asc">Sort: Smallest Group</option>
+            <option value="alpha">Sort: A &ndash; Z</option>
+          </select>
         </div>
 
         <div id="taxonomyCompletionList" class="taxonomy-list"></div>
@@ -1114,6 +1151,21 @@
               <button type="button" class="rank-tab" data-coll-rank="taxClass">Class</button>
               <button type="button" class="rank-tab" data-coll-rank="phylum">Phylum</button>
               <button type="button" class="rank-tab" data-coll-rank="kingdom">Kingdom</button>
+            </div>
+            <div class="pct-filter-bar" aria-label="Filter and sort community percentages">
+              <select id="collPctKingdomFilter" class="toolbar-select pct-ctrl" aria-label="Filter community percentages by Kingdom">
+                <option value="all">All Kingdoms</option>
+              </select>
+              <select id="collPctGroupFilter" class="toolbar-select pct-ctrl" aria-label="Filter community percentages by Group">
+                <option value="all">All Groups</option>
+              </select>
+              <select id="collPctSortSelect" class="toolbar-select pct-ctrl" aria-label="Sort community percentages">
+                <option value="pct_desc">Sort: % High &rarr; Low</option>
+                <option value="pct_asc">Sort: % Low &rarr; High</option>
+                <option value="seen_desc">Sort: Most Found</option>
+                <option value="total_asc">Sort: Smallest Group</option>
+                <option value="alpha">Sort: A &ndash; Z</option>
+              </select>
             </div>
             <div id="collectiveTaxonBars" class="taxon-bars-list collective-bars-scroll"></div>
           </div>
