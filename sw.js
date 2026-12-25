@@ -2,7 +2,7 @@
    WildSpot — Offline-Ready Service Worker (App Shell Caching)
    ========================================================================== */
 
-const CACHE_NAME = "wildspot-shell-v107";
+const CACHE_NAME = "wildspot-shell-v108";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -27,7 +27,16 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
   );
-  self.skipWaiting();
+  // Wait cleanly until the user taps "Update Now" (or reopens) so we never interrupt mid-form!
+});
+
+self.addEventListener("message", (event) => {
+  if (!event?.data) return;
+  if (event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  } else if (event.data.type === "GET_VERSION" && event.ports?.[0]) {
+    event.ports[0].postMessage({ version: CACHE_NAME });
+  }
 });
 
 self.addEventListener("activate", (event) => {
