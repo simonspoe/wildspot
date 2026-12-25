@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v68",
+      version: "v68",
+      date: "Dec 24, 2026",
+      title: "Age Stage Photos & Male vs. Female ID Guides",
+      highlights: [
+        "Added dedicated 'Subadult / Immature' and 'Young / Chick / Baby' photo tabs alongside Adult, Juvenile, Larva, Pupa, Nymph, Egg, Male & Female across Smart AI ID, Log Sighting & Encyclopedia.",
+        "Added a visual 'Age Stages & Male vs. Female (How to Tell)' section in every Encyclopedia entry with live side-by-side Male, Female, Young, Juvenile, Subadult & Adult photo cards (click any card to browse all photos of that stage/sex!) plus offline & AI sexing clues (e.g., Osprey female necklace, Cardinal color, Box Turtle eye color, Monarch scent spots, Gopher Tortoise shell shape, and more)."
+      ]
+    },
+    {
       id: "v67",
       version: "v67",
       date: "Dec 24, 2026",
