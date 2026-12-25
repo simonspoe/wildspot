@@ -535,16 +535,20 @@ window.WILDSPOT_FRIENDS = (() => {
       if (!friends.length) return;
 
       const who = myProf?.display_name || myProf?.username || "A friend";
+      const medalPrefix = badge.medalIcon || "🏆";
+      const medalPart = badge.medalLabel ? `${badge.medalLabel} medal` : "badge";
       const rows = friends.map((f) => ({
         recipient_id: f.otherId,
         sender_id: user.id,
         type: "badge",
-        title: `🏆 ${who} earned a badge: ${badge.name}!`,
-        body: `${badge.rankLabel || "Group Master"} — ${badge.detail || "100% taxonomic group completed!"}`,
+        title: `${medalPrefix} ${who} earned a ${medalPart}: ${badge.name}!`,
+        body: `${badge.rankLabel || "Milestone"} — ${badge.detail || "Badge completed!"}`,
         payload: {
           rankKey: badge.rankKey || "",
           rankLabel: badge.rankLabel || "",
           name: badge.name || "",
+          medalTier: badge.medalTier || "",
+          medalLabel: badge.medalLabel || "",
           detail: badge.detail || ""
         }
       }));
@@ -552,6 +556,32 @@ window.WILDSPOT_FRIENDS = (() => {
       await client.from("friend_notifications").insert(rows);
     } catch {
       // non-fatal background notify
+    }
+  }
+
+  async function notifyOwnerOfStar(ownerId, sightingId, sightingLabel = "your sighting") {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !ownerId || String(ownerId) === String(user.id)) return false;
+    try {
+      const myProf = await ensureMyProfile();
+      const who = myProf?.display_name || myProf?.username || "A friend";
+      const label = String(sightingLabel || "your sighting").trim();
+      const { error } = await client.from("friend_notifications").insert({
+        recipient_id: ownerId,
+        sender_id: user.id,
+        type: "star_received",
+        title: `⭐ ${who} starred your discovery: ${label}!`,
+        body: "Someone loved your find! Check it out in your sightings log & Starred list.",
+        payload: {
+          sightingId: String(sightingId || ""),
+          label
+        }
+      });
+      if (error) return false;
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1336,6 +1366,7 @@ window.WILDSPOT_FRIENDS = (() => {
     markAllNotificationsRead,
     notifyFriendsOfSighting,
     notifyFriendsOfBadge,
+    notifyOwnerOfStar,
     fetchChallenges,
     createChallenge,
     joinChallenge,
