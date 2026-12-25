@@ -7593,3 +7593,85 @@ details[open] > .form-details-summary {
 .card-owner-tag.is-friend {
   color: #7dd3fc;
 }
+
+/* ==================== v82: Geographic Coverage (% States/Territories & Countries) & Drag Pin Cursor ==================== */
+.geo-coverage-panel {
+  margin-bottom: 1rem;
+}
+.geo-coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 0 1.1rem 1rem;
+}
+@media (max-width: 760px) {
+  .geo-coverage-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.geo-cov-card {
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+}
+.geo-cov-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.geo-cov-label {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #fff;
+}
+.geo-cov-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.geo-cov-pct {
+  font-family: var(--font-mono);
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #6ee7b7;
+  line-height: 1;
+}
+.geo-cov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  max-height: 82px;
+  overflow-y: auto;
+}
+.geo-cov-chip {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+.geo-cov-chip.is-country {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fde68a;
+}
+
+.map-is-dragging .leaflet-container {
+  cursor: crosshair !important;
+}
+.ws-drag-pin-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.35), 0 6px 18px rgba(0, 0, 0, 0.65);
+  cursor: grab;
+  animation: tripPulse 1.4s ease-in-out infinite;
+}
