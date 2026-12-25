@@ -9593,7 +9593,8 @@
           last_sighted_at: s.datetime || "",
           best_rarity_tier: wildLiving && s.rarity?.tier ? s.rarity.tier : "",
           best_rarity_score: wildLiving ? score : null,
-          sample_photo: s.photo || ""
+          sample_photo: s.photo || "",
+          best_location: /^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(String(s.location || "").trim()) ? "" : (s.location || "")
         });
       } else {
         existing.sighting_count++;
@@ -9604,6 +9605,9 @@
         if (wildLiving && score !== null && (existing.best_rarity_score === null || score > existing.best_rarity_score)) {
           existing.best_rarity_score = score;
           existing.best_rarity_tier = s.rarity?.tier || existing.best_rarity_tier;
+          if (s.location && !/^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(String(s.location).trim())) {
+            existing.best_location = s.location;
+          }
         }
       }
     });
@@ -9716,6 +9720,7 @@
             <div class="community-rarest-sci">${escapeHtml(rarestRow.scientific_name || "")}</div>
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.35rem;align-items:center;">
               <span class="badge ${rcm.badgeClass}">${rcm.code}</span>
+              ${rarestRow.best_location ? `<span class="mono-pill" style="font-size:0.65rem;color:#fde68a;border-color:rgba(251,191,36,0.45);">&#128205; Found in ${escapeHtml(rarestRow.best_location)}</span>` : ""}
               <span class="mono-pill" style="font-size:0.64rem;">${rObs} explorer${rObs === 1 ? "" : "s"}</span>
               ${rarestRow.first_sighted_at ? `<span class="mono-pill" style="font-size:0.64rem;">First found ${escapeHtml(formatDisplayDate(rarestRow.first_sighted_at))}</span>` : ""}
             </div>
