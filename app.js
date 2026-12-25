@@ -16114,9 +16114,11 @@
           ? `<span class="badge" style="background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;">⭐ Starred</span>`
           : n.type === "badge"
             ? `<span class="badge" style="background:rgba(168,85,247,0.2);border:1px solid rgba(168,85,247,0.45);color:#d8b4fe;">🏆 Badge</span>`
-            : "";
+            : n.type === "message"
+              ? `<span class="badge" style="background:rgba(14,165,233,0.2);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;">💬 Chat</span>`
+              : "";
       return `
-      <div class="friend-notif-item ${n.is_read ? "" : "unread"}"${wishHit ? ` style="border-color:rgba(16,185,129,0.45);"` : n.type === "star_received" ? ` style="border-color:rgba(245,158,11,0.4);"` : ""}>
+      <div class="friend-notif-item ${n.is_read ? "" : "unread"}"${wishHit ? ` style="border-color:rgba(16,185,129,0.45);"` : n.type === "star_received" ? ` style="border-color:rgba(245,158,11,0.4);"` : n.type === "message" ? ` style="border-color:rgba(56,189,248,0.38);"` : ""}>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
           <strong style="font-size:0.82rem;color:#fff;">${escapeHtml(n.title)}</strong>
           <div style="display:flex;gap:0.3rem;flex-shrink:0;align-items:center;">
@@ -16652,6 +16654,16 @@
     }
   }
 
+  const recentChatNotifIds = new Set();
+  function markChatNotifDelivered(key) {
+    if (!key) return;
+    recentChatNotifIds.add(String(key));
+    if (recentChatNotifIds.size > 120) {
+      const first = recentChatNotifIds.values().next().value;
+      recentChatNotifIds.delete(first);
+    }
+  }
+
   function ensureChatRealtimeSubscription() {
     if (!FRIENDS || !CLOUD?.getCurrentUser()) return;
     FRIENDS.subscribeToIncomingMessages(
@@ -16660,7 +16672,7 @@
         if (!myId) return;
         const otherId = msg.sender_id === myId ? msg.recipient_id : msg.sender_id;
 
-        if (activePageTab === "friends" && friendsCache.activeChatFriendId === otherId) {
+        if (activePageTab === "friends" && activeChatMode === "dm" && friendsCache.activeChatFriendId === otherId) {
           if (!friendsCache.chatMessages.some((m) => m.id === msg.id)) {
             friendsCache.chatMessages.push(msg);
             renderChatThread();
@@ -16668,6 +16680,7 @@
           if (msg.recipient_id === myId && !msg.is_read) {
             FRIENDS.markChatRead(otherId).catch(() => {});
           }
+          markChatNotifDelivered(`dm:${msg.id}`);
         } else if (msg.recipient_id === myId) {
           friendsCache.unreadChatByFriend[msg.sender_id] = (friendsCache.unreadChatByFriend[msg.sender_id] || 0) + 1;
           renderChatFriendsList();
@@ -16675,13 +16688,14 @@
           const senderProf = friendsCache.profileMap[msg.sender_id];
           const senderName = senderProf?.display_name || senderProf?.username || "A friend";
           const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+          markChatNotifDelivered(`dm:${msg.id}`);
           deliverAlertNotification({
-            title: `Message from ${senderName}`,
+            title: `💬 Message from ${senderName}`,
             body: preview,
             toastKind: "info",
             category: "message",
             tag: `ws-msg-${msg.sender_id}`,
-            duration: 5500
+            duration: 6000
           });
         }
       },
@@ -16705,19 +16719,21 @@
             unreadPoolCount = 0;
             renderPoolChatThread();
             updateFriendsTabBadge();
+            markChatNotifDelivered(`pool:${msg.id}`);
           } else if (msg.sender_id !== myId) {
             recomputeUnreadPoolCount();
             updateFriendsTabBadge();
             const senderProf = friendsCache.profileMap?.[msg.sender_id];
             const senderName = senderProf?.display_name || senderProf?.username || "A friend";
             const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+            markChatNotifDelivered(`pool:${msg.id}`);
             deliverAlertNotification({
-              title: `${senderName} in All-Friends Chat`,
+              title: `💬 ${senderName} in All-Friends Chat`,
               body: preview,
               toastKind: "info",
               category: "message",
               tag: `ws-pool-${msg.id}`,
-              duration: 5500
+              duration: 6000
             });
           }
         },
@@ -16741,18 +16757,20 @@
               groupMessages.push(msg);
               renderGroupChatThread();
             }
+            markChatNotifDelivered(`grp:${msg.id}`);
           } else if (msg.sender_id !== myId) {
             const grp = chatGroups.find((g) => g.id === msg.group_id);
             const senderProf = friendsCache.profileMap?.[msg.sender_id];
             const senderName = senderProf?.display_name || senderProf?.username || "A friend";
             const preview = msg.body.length > 80 ? `${msg.body.slice(0, 77)}...` : msg.body;
+            markChatNotifDelivered(`grp:${msg.id}`);
             deliverAlertNotification({
-              title: grp ? `${senderName} in ${grp.name}` : `${senderName} in Group Chat`,
+              title: grp ? `💬 ${senderName} in ${grp.name}` : `💬 ${senderName} in Group Chat`,
               body: preview,
               toastKind: "info",
               category: "message",
               tag: `ws-grp-${msg.id}`,
-              duration: 5500
+              duration: 6000
             });
           }
         },
@@ -16771,8 +16789,27 @@
           renderFriendNotificationsPanel();
           updateFriendsTabBadge();
         }
-        // Avoid double toast for chat messages (chat subscription already notifies)
-        if (notif.type !== "message") {
+        if (notif.type === "message") {
+          const p = notif.payload || {};
+          const dedupeKey = p.messageId
+            ? `dm:${p.messageId}`
+            : p.poolMessageId
+              ? `pool:${p.poolMessageId}`
+              : p.groupMessageId
+                ? `grp:${p.groupMessageId}`
+                : `notif:${notif.id}`;
+          if (!recentChatNotifIds.has(dedupeKey)) {
+            markChatNotifDelivered(dedupeKey);
+            deliverAlertNotification({
+              title: notif.title || "💬 New Chat Message",
+              body: notif.body || "",
+              toastKind: "info",
+              category: "message",
+              tag: `ws-notif-${notif.id}`,
+              duration: 6500
+            });
+          }
+        } else {
           const wishHit = notif.type === "sighting" && typeof findWishListMatchForNotif === "function"
             ? findWishListMatchForNotif(notif)
             : null;
