@@ -6357,52 +6357,164 @@
     return { month, monthName: MONTH_NAMES[month - 1] || "This Month", timeOfDay, weatherCat, tempF };
   }
 
+  // ---------- Ecological Predictor (Region + Season + Time + Temp + Rain + Wind) ----------
+  const REGIONAL_PREDICTION_POOL = [
+    // Nocturnal / Crepuscular Birds & Owls
+    { name: "Strix varia", preferred_common_name: "Barred Owl", iconic_taxon_name: "Aves", times: ["night", "dusk", "dawn"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: 15, maxTemp: 105, maxWind: 20, regions: ["se", "ne", "midwest"], why: "Calls actively in calm dark woods" },
+    { name: "Bubo virginianus", preferred_common_name: "Great Horned Owl", iconic_taxon_name: "Aves", times: ["night", "dusk", "dawn"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: -10, maxTemp: 105, maxWind: 22, regions: ["all"], why: "Winter courtship hooting & night hunting" },
+    { name: "Megascops asio", preferred_common_name: "Eastern Screech-Owl", iconic_taxon_name: "Aves", times: ["night", "dusk"], weathers: ["sunny", "cloudy", "humid", "cold"], minTemp: 10, maxTemp: 100, maxWind: 16, regions: ["se", "ne", "midwest"], why: "Active twilight/night cavity hunter" },
+    // Nocturnal / Crepuscular Mammals
+    { name: "Procyon lotor", preferred_common_name: "Northern Raccoon", iconic_taxon_name: "Mammalia", times: ["night", "dusk", "dawn"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: 10, maxTemp: 105, maxWind: 28, regions: ["all"], why: "Forages heavily after dusk & near water" },
+    { name: "Didelphis virginiana", preferred_common_name: "Virginia Opossum", iconic_taxon_name: "Mammalia", times: ["night", "dusk"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: 20, maxTemp: 100, maxWind: 25, regions: ["se", "ne", "midwest", "sw"], why: "Slow nocturnal scavenger active year-round" },
+    { name: "Odocoileus virginianus", preferred_common_name: "White-tailed Deer", iconic_taxon_name: "Mammalia", times: ["dawn", "dusk", "night"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: -15, maxTemp: 100, maxWind: 28, regions: ["se", "ne", "midwest"], why: "Peak feeding at dawn, dusk & calm nights" },
+    { name: "Canis latrans", preferred_common_name: "Coyote", iconic_taxon_name: "Mammalia", times: ["dawn", "dusk", "night"], weathers: ["sunny", "cloudy", "rain", "humid", "cold"], minTemp: -20, maxTemp: 105, maxWind: 28, regions: ["all"], why: "Vocal & roaming from dusk through dawn" },
+    { name: "Vulpes vulpes", preferred_common_name: "Red Fox", iconic_taxon_name: "Mammalia", times: ["dawn", "dusk", "night"], weathers: ["sunny", "cloudy", "cold"], minTemp: -15, maxTemp: 95, maxWind: 24, regions: ["se", "ne", "midwest", "west"], why: "Crepuscular & cold-tolerant hunter" },
+    { name: "Dasypus novemcinctus", preferred_common_name: "Nine-banded Armadillo", iconic_taxon_name: "Mammalia", times: ["dusk", "night"], weathers: ["cloudy", "rain", "humid", "sunny"], minTemp: 48, maxTemp: 102, maxWind: 22, regions: ["se", "sw"], why: "Digs for grubs after dusk in soft/damp soil" },
+    { name: "Glaucomys volans", preferred_common_name: "Southern Flying Squirrel", iconic_taxon_name: "Mammalia", times: ["night", "dusk"], weathers: ["sunny", "cloudy", "cold", "humid"], minTemp: 25, maxTemp: 100, maxWind: 18, regions: ["se", "ne", "midwest"], why: "Strictly nocturnal glider at feeders & oaks" },
+    { name: "Lasiurus borealis", preferred_common_name: "Eastern Red Bat", iconic_taxon_name: "Mammalia", times: ["dusk", "night"], weathers: ["sunny", "cloudy", "humid"], minTemp: 52, maxTemp: 100, maxWind: 14, regions: ["se", "ne", "midwest"], why: "Flies over calm yards & lights on mild nights" },
+    // Amphibians (Warm/Wet/Night)
+    { name: "Hyla cinerea", preferred_common_name: "Green Treefrog", iconic_taxon_name: "Amphibia", times: ["night", "dusk"], weathers: ["rain", "humid", "cloudy"], minTemp: 56, maxTemp: 100, maxWind: 15, regions: ["se"], why: "Calls loudly on warm humid or rainy nights" },
+    { name: "Anaxyrus terrestris", preferred_common_name: "Southern Toad", iconic_taxon_name: "Amphibia", times: ["night", "dusk"], weathers: ["rain", "humid"], minTemp: 54, maxTemp: 100, maxWind: 18, regions: ["se"], why: "Emerges near porch lights in damp evenings" },
+    { name: "Pseudacris crucifer", preferred_common_name: "Spring Peeper", iconic_taxon_name: "Amphibia", times: ["dusk", "night", "dawn"], weathers: ["rain", "humid", "cloudy"], minTemp: 44, maxTemp: 82, maxWind: 16, regions: ["se", "ne", "midwest"], why: "Peeping chorus after cool-to-mild rains" },
+    { name: "Anaxyrus americanus", preferred_common_name: "American Toad", iconic_taxon_name: "Amphibia", times: ["night", "dusk"], weathers: ["rain", "humid", "cloudy"], minTemp: 52, maxTemp: 95, maxWind: 18, regions: ["ne", "midwest"], why: "Active ground forager after warm rain" },
+    // Reptiles (Warm Sunny Day)
+    { name: "Anolis carolinensis", preferred_common_name: "Green Anole", iconic_taxon_name: "Reptilia", times: ["day"], weathers: ["sunny", "humid", "cloudy"], minTemp: 62, maxTemp: 102, maxWind: 20, regions: ["se"], why: "Basks on sunny fences, shrubs & walls" },
+    { name: "Plestiodon laticeps", preferred_common_name: "Broad-headed Skink", iconic_taxon_name: "Reptilia", times: ["day"], weathers: ["sunny", "humid"], minTemp: 66, maxTemp: 102, maxWind: 18, regions: ["se", "midwest"], why: "Basks on warm tree trunks & decks" },
+    { name: "Sceloporus undulatus", preferred_common_name: "Eastern Fence Lizard", iconic_taxon_name: "Reptilia", times: ["day"], weathers: ["sunny"], minTemp: 60, maxTemp: 100, maxWind: 20, regions: ["se", "ne", "midwest"], why: "Sun-basking ambush hunter on logs/fences" },
+    { name: "Terrapene carolina", preferred_common_name: "Eastern Box Turtle", iconic_taxon_name: "Reptilia", times: ["dawn", "day"], weathers: ["rain", "humid", "cloudy"], minTemp: 60, maxTemp: 90, maxWind: 20, regions: ["se", "ne", "midwest"], why: "Crosses trails actively after morning rain" },
+    // Insects & Pollinators
+    { name: "Danaus plexippus", preferred_common_name: "Monarch Butterfly", iconic_taxon_name: "Insecta", times: ["day"], weathers: ["sunny"], minTemp: 58, maxTemp: 98, maxWind: 16, regions: ["all"], why: "Flies & nectars in calm sunny daylight" },
+    { name: "Anax junius", preferred_common_name: "Common Green Darner", iconic_taxon_name: "Insecta", times: ["day"], weathers: ["sunny", "humid"], minTemp: 62, maxTemp: 102, maxWind: 15, regions: ["all"], why: "Patrols sunlit ponds & yards in calm air" },
+    { name: "Xylocopa virginica", preferred_common_name: "Eastern Carpenter Bee", iconic_taxon_name: "Insecta", times: ["day"], weathers: ["sunny"], minTemp: 58, maxTemp: 98, maxWind: 16, regions: ["se", "ne", "midwest"], why: "Active pollinator in warm sunny weather" },
+    { name: "Gryllus pennsylvanicus", preferred_common_name: "Fall Field Cricket", iconic_taxon_name: "Insecta", times: ["dusk", "night"], weathers: ["sunny", "cloudy", "humid"], minTemp: 54, maxTemp: 100, maxWind: 18, regions: ["all"], why: "Chirps faster as nighttime temps rise" },
+    { name: "Actias luna", preferred_common_name: "Luna Moth", iconic_taxon_name: "Insecta", times: ["night"], weathers: ["cloudy", "humid", "sunny"], minTemp: 56, maxTemp: 95, maxWind: 12, regions: ["se", "ne", "midwest"], why: "Drawn to porch lights on warm calm nights" },
+    // Daytime / Winter-Reliable Birds
+    { name: "Cardinalis cardinalis", preferred_common_name: "Northern Cardinal", iconic_taxon_name: "Aves", times: ["dawn", "day", "dusk"], weathers: ["sunny", "cloudy", "rain", "cold", "humid"], minTemp: -10, maxTemp: 105, maxWind: 28, regions: ["se", "ne", "midwest"], why: "Vocal & active first at dawn and last at dusk" },
+    { name: "Buteo lineatus", preferred_common_name: "Red-shouldered Hawk", iconic_taxon_name: "Aves", times: ["day", "dawn"], weathers: ["sunny", "cloudy", "cold"], minTemp: 15, maxTemp: 105, maxWind: 24, regions: ["se", "ne", "midwest"], why: "Calls & soars over woodland edges by day" },
+    { name: "Pandion haliaetus", preferred_common_name: "Osprey", iconic_taxon_name: "Aves", times: ["day", "dawn"], weathers: ["sunny", "cloudy", "humid"], minTemp: 35, maxTemp: 105, maxWind: 22, regions: ["se", "ne", "west"], why: "Hunts shallow sunlit water with low wind" },
+    // Fungi & Mollusks
+    { name: "Leucocoprinus birnbaumii", preferred_common_name: "Flowerpot Parasol", iconic_taxon_name: "Fungi", times: ["dawn", "day", "dusk", "night"], weathers: ["rain", "humid", "cloudy"], minTemp: 62, maxTemp: 100, maxWind: 40, regions: ["se", "sw"], why: "Fruits rapidly in warm damp mulch & soil" },
+    { name: "Pleurotus ostreatus", preferred_common_name: "Oyster Mushroom", iconic_taxon_name: "Fungi", times: ["dawn", "day", "dusk", "night"], weathers: ["rain", "cold", "cloudy", "humid"], minTemp: 34, maxTemp: 76, maxWind: 40, regions: ["all"], why: "Fruits on damp hardwood logs after cool rains" }
+  ];
+
+  function detectBiomeRegion(lat, lng) {
+    if (lat < 35.5 && lng > -96) return "se";
+    if (lat >= 35.5 && lng >= -86) return "ne";
+    if (lat >= 35 && lng < -86 && lng >= -104) return "midwest";
+    if (lat < 37 && lng <= -96) return "sw";
+    return "west";
+  }
+
+  function buildPredictedSpeciesForConditions(ctx) {
+    const region = detectBiomeRegion(aroundState.lat, aroundState.lng);
+    const wind = Number(aroundState.weather?.wind_speed_10m ?? 6);
+    const hasLiveTemp = Number.isFinite(Number(ctx.tempF));
+    const tempF = hasLiveTemp ? Number(ctx.tempF) : (ctx.weatherCat === "cold" ? 40 : (ctx.weatherCat === "humid" ? 78 : (ctx.weatherCat === "rain" ? 64 : 68)));
+
+    const out = [];
+    REGIONAL_PREDICTION_POOL.forEach((p) => {
+      if (!p.regions.includes("all") && !p.regions.includes(region)) return;
+      if (!p.times.includes(ctx.timeOfDay)) return;
+      if (!p.weathers.includes(ctx.weatherCat)) return;
+      if (tempF < p.minTemp || tempF > p.maxTemp) return;
+      if (wind > p.maxWind + 6) return;
+
+      let predScore = 62;
+      if (p.times[0] === ctx.timeOfDay) predScore += 14;
+      else predScore += 6;
+      if (p.weathers[0] === ctx.weatherCat) predScore += 10;
+      if (wind <= 10) predScore += 6;
+      const reasonBits = [p.why];
+      if (hasLiveTemp) reasonBits.push(`${Math.round(tempF)}°F`);
+      if (wind <= 8 && (p.iconic_taxon_name === "Insecta" || p.iconic_taxon_name === "Amphibia" || p.name.includes("Strix") || p.name.includes("Bubo"))) {
+        reasonBits.push("calm air");
+      }
+
+      out.push({
+        name: p.name,
+        preferred_common_name: p.preferred_common_name,
+        iconic_taxon_name: p.iconic_taxon_name,
+        obsCount: 0,
+        _isPredictedOnly: true,
+        _predScore: predScore,
+        _predReason: reasonBits.join(" • ")
+      });
+    });
+    return out;
+  }
+
   function scoreAroundSpecies(row, ctx) {
     const iconic = String(row.iconic_taxon_name || "");
     const nameLower = `${row.preferred_common_name || ""} ${row.name || ""}`.toLowerCase();
-    let score = Math.min(45, Math.round(Math.log10((row.obsCount || 1) + 1) * 14));
+    const wind = Number(aroundState.weather?.wind_speed_10m ?? 6);
+    const hasLiveTemp = Number.isFinite(Number(ctx.tempF));
+    const tempF = hasLiveTemp ? Number(ctx.tempF) : (ctx.weatherCat === "cold" ? 40 : (ctx.weatherCat === "humid" ? 78 : 68));
+
+    // If injected from our pure bio-ecological predictor (no confirmed obs needed!)
+    if (row._isPredictedOnly) {
+      return {
+        score: row._predScore || 72,
+        level: (row._predScore || 72) >= 68 ? "peak" : "active",
+        basis: "predicted",
+        reason: row._predReason || `Predicted active now`
+      };
+    }
+
+    let score = Math.min(42, Math.round(Math.log10((row.obsCount || 1) + 1) * 13));
     const reasons = [];
 
     const isOwlOrBat = /\b(owl|strix|bubo|megascops|tyto|bat|myotis|lasiurus|nycticeius|nighthawk|chuck-will|whip-poor)\b/.test(nameLower);
     const isMothOrCricket = /\b(moth|cricket|katydid|firefly|lightning bug|gryll|scudderia|saturniid|sphingid)\b/.test(nameLower);
-    const isNocturnalMammal = /\b(raccoon|opossum|skunk|fox|coyote|bobcat|armadillo|deer|beaver|otter|flying squirrel)\b/.test(nameLower);
-    const isFrogOrToad = iconic === "Amphibia" || /\b(frog|toad|treefrog|salamander|newt|hyla|bufo|rana|lithobates)\b/.test(nameLower);
+    const isNocturnalMammal = /\b(raccoon|opossum|skunk|fox|coyote|bobcat|armadillo|deer|beaver|otter|flying squirrel|procyon|didelphis|canis|vulpes|dasypus|odocoileus)\b/.test(nameLower);
+    const isFrogOrToad = iconic === "Amphibia" || /\b(frog|toad|treefrog|salamander|newt|hyla|bufo|anaxyrus|pseudacris|rana|lithobates)\b/.test(nameLower);
     const isReptile = iconic === "Reptilia";
     const isButterflyOrPollinator = /\b(butterfly|monarch|swallowtail|skipper|bee|bumble|carpenter bee|wasp|dragonfly|damselfly|hummingbird)\b/.test(nameLower);
     const isRaptor = /\b(hawk|eagle|osprey|falcon|kestrel|kite|vulture|harrier)\b/.test(nameLower);
 
-    // Time of day activity
+    // 1. Time-of-day ecology
+    let condMatches = 0;
     if (ctx.timeOfDay === "night") {
-      if (isOwlOrBat || isMothOrCricket || isFrogOrToad) { score += 38; reasons.push("Peak nocturnal activity"); }
-      else if (isNocturnalMammal) { score += 30; reasons.push("Active after dark"); }
-      else if (iconic === "Fungi" || iconic === "Mollusca" || iconic === "Plantae") { score += 10; reasons.push("Always findable"); }
-      else if (iconic === "Aves" || isButterflyOrPollinator || isReptile) { score -= 18; reasons.push("Mostly daytime"); }
+      if (isOwlOrBat || isMothOrCricket || (isFrogOrToad && tempF >= 50)) { score += 42; condMatches++; reasons.push("Peak nocturnal activity"); }
+      else if (isNocturnalMammal) { score += 36; condMatches++; reasons.push("Active after dark"); }
+      else if (iconic === "Fungi" || iconic === "Mollusca") { score += 18; reasons.push("Findable at night"); }
+      else if (iconic === "Plantae") { score += 4; reasons.push("Present (best seen by day)"); }
+      else if (iconic === "Aves" || isButterflyOrPollinator || isReptile) { score -= 24; reasons.push("Resting (mostly daytime)"); }
     } else if (ctx.timeOfDay === "dawn" || ctx.timeOfDay === "dusk") {
-      if (iconic === "Aves" || isNocturnalMammal || isFrogOrToad || isOwlOrBat) { score += 32; reasons.push(`Peak at ${ctx.timeOfDay}`); }
-      else if (iconic === "Mammalia") { score += 24; reasons.push(`Active at ${ctx.timeOfDay}`); }
+      if (iconic === "Aves" || isNocturnalMammal || isFrogOrToad || isOwlOrBat) { score += 34; condMatches++; reasons.push(`Peak at ${ctx.timeOfDay}`); }
+      else if (iconic === "Mammalia") { score += 26; condMatches++; reasons.push(`Active at ${ctx.timeOfDay}`); }
     } else {
-      if (iconic === "Aves" || isButterflyOrPollinator || isRaptor || isReptile) { score += 28; reasons.push("Active in daylight"); }
-      else if (iconic === "Plantae" || iconic === "Fungi") { score += 22; reasons.push("Easy to spot by day"); }
-      else if (isOwlOrBat || isMothOrCricket) { score -= 18; reasons.push("Usually active at night"); }
+      if (iconic === "Aves" || isButterflyOrPollinator || isRaptor) { score += 28; condMatches++; reasons.push("Active in daylight"); }
+      else if (isReptile && tempF >= 60) { score += 30; condMatches++; reasons.push(`Basks at ${Math.round(tempF)}°F`); }
+      else if (iconic === "Plantae" || iconic === "Fungi") { score += 20; reasons.push("Easy to spot by day"); }
+      else if (isOwlOrBat || isMothOrCricket) { score -= 20; reasons.push("Mostly nocturnal"); }
     }
 
-    // Weather activity
+    // 2. Temperature + Weather + Wind biology
     if (ctx.weatherCat === "rain" || ctx.weatherCat === "humid") {
-      if (isFrogOrToad || iconic === "Mollusca" || iconic === "Fungi") { score += 28; reasons.push(ctx.weatherCat === "rain" ? "Thrives in rain" : "Loves humidity"); }
-      else if (isButterflyOrPollinator || isRaptor) { score -= 12; reasons.push("Less active in wet weather"); }
+      if ((isFrogOrToad && tempF >= 48) || iconic === "Mollusca" || iconic === "Fungi") { score += 26; condMatches++; reasons.push(ctx.weatherCat === "rain" ? "Thrives in rain" : "Loves warm humidity"); }
+      else if (isButterflyOrPollinator || isRaptor) { score -= 14; reasons.push("Shelters in wet weather"); }
     } else if (ctx.weatherCat === "sunny") {
-      if (isReptile || isButterflyOrPollinator || isRaptor) { score += 25; reasons.push("Basks / flies in sun"); }
-      else if (iconic === "Aves") { score += 12; reasons.push("Good visibility"); }
+      if ((isReptile && tempF >= 60) || (isButterflyOrPollinator && tempF >= 58) || isRaptor) { score += 26; condMatches++; reasons.push("Basks / flies in sun"); }
+      else if (iconic === "Aves") { score += 12; reasons.push("High visibility"); }
     } else if (ctx.weatherCat === "cold") {
-      if (iconic === "Aves" || iconic === "Mammalia" || iconic === "Fungi" || iconic === "Plantae") { score += 20; reasons.push("Active in cool weather"); }
-      else if (isReptile || isFrogOrToad || iconic === "Insecta") { score -= 16; reasons.push("Quieter in the cold"); }
+      if (iconic === "Aves" || iconic === "Mammalia" || iconic === "Fungi" || iconic === "Plantae") { score += 18; condMatches++; reasons.push("Hardy in cool weather"); }
+      else if (isReptile || isFrogOrToad || iconic === "Insecta") { score -= 22; reasons.push("Inactive in the cold"); }
     }
 
-    const level = score >= 68 ? "peak" : (score >= 42 ? "active" : "quiet");
+    // Wind penalty on delicate flyers & nocturnal listeners
+    if (wind > 16 && (isButterflyOrPollinator || isOwlOrBat || isMothOrCricket)) {
+      score -= 10;
+    } else if (wind <= 9 && (isFrogOrToad || isOwlOrBat || isButterflyOrPollinator)) {
+      score += 6;
+      reasons.push("calm wind");
+    }
+
+    const level = score >= 66 ? "peak" : (score >= 42 ? "active" : "quiet");
     return {
       score,
       level,
-      reason: reasons[0] || `Common in ${ctx.monthName}`
+      basis: condMatches >= 1 && level === "peak" ? "both" : "confirmed",
+      reason: reasons.slice(0, 2).join(" • ") || `Common in ${ctx.monthName}`
     };
   }
 
@@ -6446,7 +6558,22 @@
     const myKeys = new Set(state.sightings.map(getSpeciesKeyFromSighting).filter(Boolean));
     const groupVal = $("aroundGroupSelect")?.value || "all";
 
-    const scored = (aroundState.species || []).map((r) => {
+    // Combine confirmed local species WITH live ecological predictions (so Peak Now works day/night/rain/cold!)
+    const confirmedMap = new Map();
+    const combined = [];
+    (aroundState.species || []).forEach((r) => {
+      const k = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
+      if (!k || confirmedMap.has(k)) return;
+      confirmedMap.set(k, true);
+      combined.push(r);
+    });
+    buildPredictedSpeciesForConditions(ctx).forEach((pred) => {
+      const k = String(pred.name || pred.preferred_common_name || "").trim().toLowerCase();
+      if (!k || confirmedMap.has(k)) return;
+      combined.push(pred);
+    });
+
+    const scored = combined.map((r) => {
       const act = scoreAroundSpecies(r, ctx);
       const skey = String(r.name || r.preferred_common_name || "").trim().toLowerCase();
       return { ...r, _act: act, _seen: myKeys.has(skey) };
@@ -6478,8 +6605,12 @@
       const title = r.preferred_common_name || r.name;
       const photoUrl = r.default_photo?.medium_url || r.default_photo?.url || "";
       const icon = getGroupIcon(r.iconic_taxon_name, r.iconic_taxon_name);
-      const actClass = r._act.level === "peak" ? "around-peak-pill" : (r._act.level === "active" ? "around-active-pill" : "around-quiet-pill");
-      const actLabel = r._act.level === "peak" ? "Peak Now" : (r._act.level === "active" ? "Active" : "Quieter");
+      const actClass = r._act.basis === "predicted"
+        ? "around-predicted-pill"
+        : (r._act.level === "peak" ? "around-peak-pill" : (r._act.level === "active" ? "around-active-pill" : "around-quiet-pill"));
+      const actLabel = r._act.basis === "predicted"
+        ? "Predicted Peak"
+        : (r._act.basis === "both" ? "Peak • Obs+Pred" : (r._act.level === "peak" ? "Peak Now" : (r._act.level === "active" ? "Active" : "Quieter")));
       const media = photoUrl
         ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(title)}" loading="lazy" />`
         : `<div class="card-media-placeholder" style="height:100%;"><img src="${escapeHtml(icon)}" alt="" style="width:60px;height:60px;" /></div>`;
@@ -6499,11 +6630,13 @@
             </div>
             <div class="card-badges">
               <span class="mono-pill" style="font-size:0.65rem;color:#7dd3fc;">${escapeHtml(r._act.reason)}</span>
-              <span class="mono-pill" style="font-size:0.65rem;">${Number(r.obsCount || 0).toLocaleString()} ${escapeHtml(ctx.monthName.slice(0, 3))} logs</span>
+              ${r._isPredictedOnly
+                ? `<span class="mono-pill" style="font-size:0.65rem;color:#e9d5ff;">Bio-Forecast</span>`
+                : `<span class="mono-pill" style="font-size:0.65rem;">${Number(r.obsCount || 0).toLocaleString()} ${escapeHtml(ctx.monthName.slice(0, 3))} logs</span>`}
               ${r.iconic_taxon_name ? `<span class="badge badge-dd">${escapeHtml(r.iconic_taxon_name)}</span>` : ""}
             </div>
             <div class="card-footer">
-              <span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Within 25 mi</span>
+              <span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">${r._isPredictedOnly ? "Predicted for region" : "Confirmed within 25 mi"}</span>
               <div class="card-actions-right">
                 <button type="button" class="card-action-btn" data-around-info="${idx}">Info</button>
                 <button type="button" class="card-action-btn" data-around-log="${idx}">Log It</button>
@@ -6562,21 +6695,35 @@
 
     try {
       const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(aroundState.lat)}&longitude=${encodeURIComponent(aroundState.lng)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
-      const inatUrl = `https://api.inaturalist.org/v1/observations/species_counts?lat=${encodeURIComponent(aroundState.lat)}&lng=${encodeURIComponent(aroundState.lng)}&radius=25&month=${ctx.month}&quality_grade=research&per_page=40`;
+      const inatBase = `https://api.inaturalist.org/v1/observations/species_counts?lat=${encodeURIComponent(aroundState.lat)}&lng=${encodeURIComponent(aroundState.lng)}&radius=25&month=${ctx.month}&quality_grade=research`;
 
-      const [wRes, iRes] = await Promise.allSettled([
+      // Targeted secondary query pulls fauna likely active in the current condition (so owls/mammals/frogs/fungi aren't drowned out by daytime birds & plants!)
+      const targetTaxa = (ctx.timeOfDay === "night" || ctx.timeOfDay === "dusk")
+        ? "Mammalia,Amphibia"
+        : (ctx.weatherCat === "rain" || ctx.weatherCat === "humid" ? "Amphibia,Fungi,Mollusca" : "Reptilia,Insecta,Aves");
+
+      const [wRes, iRes, tRes] = await Promise.allSettled([
         fetch(weatherUrl).then((r) => r.ok ? r.json() : null),
-        fetch(inatUrl).then((r) => r.ok ? r.json() : null)
+        fetch(`${inatBase}&per_page=35`).then((r) => r.ok ? r.json() : null),
+        fetch(`${inatBase}&iconic_taxa=${encodeURIComponent(targetTaxa)}&per_page=20`).then((r) => r.ok ? r.json() : null)
       ]);
 
       if (wRes.status === "fulfilled" && wRes.value?.current) {
         aroundState.weather = wRes.value.current;
       }
-      if (iRes.status === "fulfilled" && Array.isArray(iRes.value?.results)) {
-        aroundState.species = iRes.value.results.map((item) => ({
-          ...item.taxon,
-          obsCount: item.count || 0
-        })).filter((t) => t && (t.preferred_common_name || t.name));
+      const merged = new Map();
+      [iRes, tRes].forEach((res) => {
+        if (res.status === "fulfilled" && Array.isArray(res.value?.results)) {
+          res.value.results.forEach((item) => {
+            const t = item?.taxon;
+            if (!t || (!t.preferred_common_name && !t.name)) return;
+            const k = String(t.name || t.preferred_common_name).toLowerCase();
+            if (!merged.has(k)) merged.set(k, { ...t, obsCount: item.count || 0 });
+          });
+        }
+      });
+      if (merged.size > 0) {
+        aroundState.species = Array.from(merged.values());
       }
 
       aroundState.loaded = true;
