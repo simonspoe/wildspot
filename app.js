@@ -12347,6 +12347,11 @@
     $("friendsRefreshBtn")?.addEventListener("click", () => loadAndRenderFriendsTab(true));
     $("addFriendForm")?.addEventListener("submit", handleAddFriendSubmit);
     $("markNotifsReadBtn")?.addEventListener("click", handleMarkNotifsRead);
+    $("toggleFriendNotifsBtn")?.addEventListener("click", () => {
+      const next = localStorage.getItem(FRIEND_NOTIFS_COLLAPSED_KEY) === "1" ? "0" : "1";
+      localStorage.setItem(FRIEND_NOTIFS_COLLAPSED_KEY, next);
+      applyFriendNotifsCollapsedUI();
+    });
     $("filterFriendSelect")?.addEventListener("change", renderFriendsSightingsOnly);
     $("toggleStarredFriendsBtn")?.addEventListener("click", () => {
       showOnlyStarredFriends = !showOnlyStarredFriends;
@@ -14811,15 +14816,30 @@
     });
   }
 
+  const FRIEND_NOTIFS_COLLAPSED_KEY = "wildspot_friend_notifs_collapsed_v1";
+
+  function applyFriendNotifsCollapsedUI() {
+    const collapsed = localStorage.getItem(FRIEND_NOTIFS_COLLAPSED_KEY) === "1";
+    $("friendNotifsContainer")?.classList.toggle("hidden", collapsed);
+    const btn = $("toggleFriendNotifsBtn");
+    if (btn) {
+      btn.textContent = collapsed ? "Expand" : "Collapse";
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    }
+  }
+
   function renderFriendNotificationsPanel() {
     const el = $("friendNotifsContainer");
     if (!el) return;
     const list = friendsCache.notifications || [];
-    if (!list.length) {
-      el.innerHTML = `<div class="empty-state" style="padding:1rem;">No friend notifications yet. When friends log sightings or invite you to challenges, they appear here.</div>`;
-      return;
+    const unread = list.filter((n) => !n.is_read);
+    const read = list.filter((n) => n.is_read);
+
+    if ($("friendNotifsCountPill")) {
+      $("friendNotifsCountPill").textContent = unread.length > 0 ? `${unread.length} new` : String(list.length);
     }
-    el.innerHTML = list.slice(0, 15).map((n) => `
+
+    const renderRow = (n) => `
       <div class="friend-notif-item ${n.is_read ? "" : "unread"}">
         <div style="display:flex;justify-content:space-between;gap:0.5rem;">
           <strong style="font-size:0.82rem;color:#fff;">${escapeHtml(n.title)}</strong>
@@ -14828,7 +14848,31 @@
         ${n.body ? `<div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(n.body)}</div>` : ""}
         <div class="encyc-item-sci">${escapeHtml(formatDisplayDate(n.created_at))}</div>
       </div>
-    `).join("");
+    `;
+
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state" style="padding:1rem;">No friend notifications yet. When friends log sightings or invite you to challenges, they appear here.</div>`;
+      applyFriendNotifsCollapsedUI();
+      return;
+    }
+
+    const unreadHtml = unread.length
+      ? unread.map(renderRow).join("")
+      : `<div style="font-size:0.78rem;color:var(--text-muted);padding:0.35rem 0.2rem;">All caught up — no new unread notifications.</div>`;
+
+    const savedReadHtml = read.length
+      ? `<details class="saved-notifs-details">
+           <summary class="saved-notifs-summary">
+             <span>Earlier / Saved Notifications (${read.length})</span>
+           </summary>
+           <div class="saved-notifs-body">
+             ${read.slice(0, 30).map(renderRow).join("")}
+           </div>
+         </details>`
+      : "";
+
+    el.innerHTML = `${unreadHtml}${savedReadHtml}`;
+    applyFriendNotifsCollapsedUI();
   }
 
   function renderFriendsLeaderboards() {
