@@ -134,6 +134,14 @@
           <span class="soundscape-live-dot hidden" id="soundscapeLiveDot"></span>
         </button>
 
+        <button type="button" id="checkUpdateBtn" class="icon-btn" title="Check for App Updates" aria-label="Check for App Updates">
+          <svg id="checkUpdateIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+          <span class="update-ready-dot hidden" id="updateReadyDot"></span>
+        </button>
+
         <button type="button" id="openUpdatesBtn" class="icon-btn" title="What's New — App Update Log" aria-label="Open Update Log">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 8v4l3 3" />
@@ -175,6 +183,21 @@
   </header>
 
   <main class="container">
+    <!-- Live In-App Update Banner (appears automatically when a newer version is published!) -->
+    <div id="updateAppBanner" class="update-app-banner hidden" role="status" aria-live="polite">
+      <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;flex:1;">
+        <span class="update-banner-icon" aria-hidden="true">&#10024;</span>
+        <div style="min-width:0;">
+          <div style="font-size:0.84rem;font-weight:700;color:#ecfdf5;" id="updateBannerTitle">New WildSpot Update Available!</div>
+          <div style="font-size:0.72rem;color:#a7f3d0;" id="updateBannerSub">Tap Update Now to get the latest features without closing the app.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:0.4rem;flex-shrink:0;">
+        <button type="button" id="applyAppUpdateBtn" class="btn-update-now">Update Now</button>
+        <button type="button" id="dismissUpdateBannerBtn" class="btn-ghost btn-sm" style="color:#a7f3d0;" aria-label="Dismiss update banner">Later</button>
+      </div>
+    </div>
+
     <!-- Primary Page Tabs: Dashboard | Encyclopedia -->
     <nav class="page-tabs" aria-label="WildSpot workspace views">
       <button type="button" id="tabDashboardBtn" class="page-tab active" data-page-tab="dashboard">
@@ -2596,7 +2619,8 @@
         </div>
         <div id="updatesListContainer" style="display:flex;flex-direction:column;gap:0.65rem;"></div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+        <button type="button" id="modalUpdateAppBtn" class="btn-secondary btn-sm">&#8635; Check for Updates</button>
         <button type="button" id="markUpdatesReadBtn" class="btn-primary">Got It — Mark All Seen</button>
       </div>
     </div>
