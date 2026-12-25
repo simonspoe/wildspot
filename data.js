@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v100",
+      version: "v100",
+      date: "Dec 25, 2026",
+      title: "141 Real-Life Recordholder Badges & 57 Dynamic Community Records!",
+      highlights: [
+        "Added 141 verified real-life nature recordholder badges in the Trophy Case (Speed, Size & Mass, Length, Smallest & Lightest, Power/Bite/Venom, Senses & Biology, Lifespan & Extremes, Plants & Fungi, and North American Classics) with search, category filters, Earned-Only toggle & + Wish List buttons!",
+        "Added a live Community Recordholders board right under the Community Hall of Fame powered by 264 species trait profiles — showing up to 57 dynamic records computed strictly out of species found in the community (Lightest/Heaviest overall & by every group, Fastest Flyer/Runner/Swimmer, Longest/Shortest, Strongest Bite, Most Venomous, Loudest Call, Longest/Shortest-Lived, Deepest Diver, Best Jumper, Tallest/Smallest Plant, Largest Fungus & Live Stats)!",
+        "Includes a 'Most Community Records' leaderboard chip strip and sends celebration/friend alerts whenever you unlock a new Recordholder badge!"
+      ]
+    },
+    {
       id: "v99",
       version: "v99",
       date: "Dec 25, 2026",
