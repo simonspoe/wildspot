@@ -6322,7 +6322,8 @@
             <span class="badge ${sBadge}">${escapeHtml(quickSafety.dangerLabel)}</span>
           </div>
           <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:0.35rem;">${escapeHtml(quickSafety.firstAidEmergency || "")}</div>
-          ${quickSafety.soothingHomeRemedies?.length ? `<div style="font-size:0.75rem;color:#cbd5e1;"><strong>Soothing Tips:</strong> ${escapeHtml(quickSafety.soothingHomeRemedies[0])}</div>` : ""}
+          ${quickSafety.soothingHomeRemedies?.length ? `<div style="font-size:0.75rem;color:#cbd5e1;"><strong>Feel Better:</strong> ${escapeHtml(quickSafety.soothingHomeRemedies[0])}</div>` : ""}
+          ${quickSafety.healingFaster?.length ? `<div style="font-size:0.74rem;color:#6ee7b7;margin-top:0.2rem;"><strong>Heal Faster:</strong> ${escapeHtml(quickSafety.healingFaster[0])}</div>` : ""}
         `;
         wrap.prepend(banner);
       }
@@ -8535,35 +8536,58 @@
       ]
     };
 
-    if (/cottonmouth|water moccasin|rattlesnake|crotalus|agkistrodon|copperhead|coral snake|micrurus|cobra|naja|viper|elapid|pit viper/.test(txt)) {
+    if (/coral snake|micrurus|cobra|naja|krait|mamba|taipan|sea snake|elapid/.test(txt)) {
       safety = {
         dangerLevel: "venomous_toxic",
-        dangerLabel: "Venomous — Keep Wide Distance",
-        risks: "Potentially life-threatening venomous bite! Stay well back (6+ feet) — snakes can strike roughly half to two-thirds of their body length.",
+        dangerLabel: "Neurotoxic Venom — CALL 911",
+        risks: "Elapid venoms (coral snakes, cobras) are primarily neurotoxic — bites may look minor at first with little swelling, then cause slurred speech, drooping eyelids, weakness, or breathing failure hours later!",
         howToStaySafe: [
-          "Watch where you step and place hands around tall grass, logs, rocks, and water edges.",
-          "Wear closed-toe boots/shoes on trails; back away slowly if you see one — most bites happen when trying to catch or kill a snake."
+          "Keep 6+ feet away and never touch colorful banded snakes or hooded snakes — remember Florida coral snakes are small and shy, not aggressive unless stepped on or handled.",
+          "Watch where you put hands in leaf litter, pine straw, logs, and sandy brush."
         ],
-        firstAidEmergency: "CALL 911 IMMEDIATELY and go to the nearest ER for antivenom evaluation! Keep the person calm and still, remove rings/watches/tight shoes near the bite, and keep the bitten limb at or slightly below heart level.",
-        whatNotToDo: ["NEVER cut the bite or try to suck out venom!", "NEVER apply a tourniquet or pack the bite in ice.", "NEVER try to catch or kill the snake — a safe photo from afar helps ID it if easy."],
-        soothingHomeRemedies: ["Do NOT rely on home remedies for a venomous snakebite — get ER antivenom first! After medical clearance, doctors may recommend cool gentle cloths & elevation instructions for recovery."]
+        firstAidEmergency: "CALL 911 IMMEDIATELY even if the bite looks tiny or barely hurts! Keep the person calm and still, remove rings/watches/tight clothes, keep the limb still at/below heart level, and get to an ER for antivenom & airway monitoring.",
+        whatNotToDo: ["NEVER wait for symptoms to start — neurotoxic venom can be delayed!", "NEVER cut, suck, ice, or apply a tight tourniquet."],
+        soothingHomeRemedies: ["No home remedy works for elapid venom — emergency antivenom and hospital monitoring save lives."],
+        healingFaster: ["Follow ER wound-care, tetanus, and follow-up monitoring closely after antivenom clearance.", "Rest the affected limb and watch closely for delayed swelling, weakness, or allergy (serum sickness) over the next 1–2 weeks."]
       };
       uses = {
-        summary: "Venomous snakes are vital rodent controllers and have inspired life-saving modern medicines.",
+        summary: "Elapid snakes play key ecological roles controlling other reptiles/rodents and power vital neurological medicine research.",
         categories: [
-          { label: "Medicine / Science", detail: "Snake venoms led to blood-pressure drugs (like captopril from pit vipers), blood-clotting diagnostics, and pain/stroke research." },
-          { label: "Ecosystem", detail: "Keeps rodent and pest populations in balance across wetlands, forests, and grasslands." }
+          { label: "Medicine / Science", detail: "Neurotoxins from cobras and coral snakes help researchers study nerve pathways, chronic pain blockers, and blood-pressure regulation." },
+          { label: "Ecosystem", detail: "Natural predator of small snakes, lizards, and rodents." }
         ]
       };
-    } else if (/snake|serpent|colubr|thamnophis|nerodia|pantherophis|python|boa|garter|rat snake|corn snake|water snake/.test(txt)) {
+    } else if (/cottonmouth|water moccasin|rattlesnake|crotalus|sistrurus|agkistrodon|copperhead|pit viper|viper|gaboon|fer-de-lance/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Hemotoxic Pit Viper — CALL 911",
+        risks: "Pit viper venom causes rapid painful swelling, tissue damage, bruising, and clotting changes! Stay 6+ feet back — snakes can strike roughly half to two-thirds of their body length.",
+        howToStaySafe: [
+          "Watch where you step and place hands around tall grass, logs, rocks, and water edges.",
+          "Wear closed-toe boots/shoes on trails; back away slowly — most bites happen when trying to catch or kill a snake."
+        ],
+        firstAidEmergency: "CALL 911 IMMEDIATELY and go to the nearest ER for antivenom evaluation! Keep calm and still, remove rings/watches/tight shoes immediately BEFORE swelling traps them, mark the swelling edge with a pen + time, and keep the limb at or slightly below heart level.",
+        whatNotToDo: ["NEVER cut the bite or try to suck out venom!", "NEVER apply a tourniquet or pack the bite in ice.", "NEVER try to catch or kill the snake (a safe zoomed photo from afar is plenty)."],
+        soothingHomeRemedies: ["Do NOT rely on home remedies for a pit viper bite — hospital antivenom is the only effective treatment!"],
+        healingFaster: ["After ER clearance, elevate the recovering limb slightly above heart level (only once cleared by your doctor!) to ease residual swelling.", "Keep puncture sites clean, finish prescribed checks/antibiotics if any, and watch for fever or delayed swelling/rash."]
+      };
+      uses = {
+        summary: "Venomous pit vipers are vital rodent controllers and have inspired life-saving modern medicines.",
+        categories: [
+          { label: "Medicine / Science", detail: "Pit viper venom led directly to blood-pressure drugs (like captopril) and blood-clotting/stroke research." },
+          { label: "Ecosystem", detail: "Keeps rodent and pest populations balanced across wetlands, forests, and grasslands." }
+        ]
+      };
+    } else if (/snake|serpent|colubr|thamnophis|nerodia|pantherophis|python|boa|garter|rat snake|corn snake|water snake|king snake|racer/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Non-Venomous (Can Bite)",
-        risks: "Non-venomous species still bite defensively and often release foul-smelling musk if picked up. Always double-check ID since some harmless snakes mimic venomous ones.",
+        dangerLabel: "Non-Venomous (Can Bite / Musk)",
+        risks: "Non-venomous snakes still bite defensively (leaving pinprick rows of tiny teeth) and often release foul-smelling musk if picked up. Always double-check ID since harmless snakes mimic venomous ones.",
         howToStaySafe: ["Admire without grabbing — even harmless snakes can break skin if handled.", "Never assume a snake is harmless unless ID is 100% certain."],
-        firstAidEmergency: "Wash thoroughly with soap and water, apply antibiotic ointment and a clean bandage. Check tetanus status if skin is broken.",
-        whatNotToDo: ["Do not handle if you are unsure of the species.", "Do not pull a snake off quickly if teeth catch (stays calmer if still)."],
-        soothingHomeRemedies: ["Cool wet compress for 10 minutes to reduce minor stinging or swelling.", "Wash gently with warm soapy water (removes musk smell too — diluted lemon juice or baking soda helps eliminate lingering musk odor)."]
+        firstAidEmergency: "Wash thoroughly with warm soap and water (check closely that no tiny curved tooth snapped off in the skin), apply antibiotic ointment and a clean bandage. Check tetanus status if skin is broken.",
+        whatNotToDo: ["Do not handle if unsure of the species.", "Do not yank a snake off forcefully if teeth hook skin — stay still so it releases cleanly."],
+        soothingHomeRemedies: ["Cool wet compress for 10 min to calm minor pinprick soreness.", "Scrub gently with warm soapy water + a dab of baking soda or lemon juice to remove stubborn musk odor."],
+        healingFaster: ["Apply a thin layer of plain petroleum jelly or antibiotic ointment under a clean bandage so tiny tooth punctures heal quickly without scabbing or infection.", "Replace the bandage daily and seek care if warmth, redness, or pus develops."]
       };
       uses = {
         summary: "Harmless snakes are some of nature's best free rodent and slug controllers.",
@@ -8572,92 +8596,345 @@
           { label: "Education & Research", detail: "Helps biologists study mimicry, camouflage, thermoregulation, and ecosystem health." }
         ]
       };
-    } else if (/widow|latrodectus|recluse|loxosceles/.test(txt)) {
-      safety = {
-        dangerLevel: "venomous_toxic",
-        dangerLabel: "Medically Significant Spider",
-        risks: "Black widows (neurotoxic venom) and brown recluses (cytotoxic venom) can cause severe muscle cramps, nausea, or slow-healing tissue wounds.",
-        howToStaySafe: ["Wear gloves when moving firewood, yard debris, boxes, or reaching into dark sheds.", "Shake out boots, gloves, and clothing stored in garages."],
-        firstAidEmergency: "Wash gently with soap and water, apply a cool pack, and contact Poison Control (1-800-222-1222) or seek medical care — go to the ER for severe pain, chest tightness, muscle spasms, or spreading dark skin.",
-        whatNotToDo: ["Do not cut, squeeze, or apply heat to a spider bite.", "Do not ignore worsening pain, fever, or vomiting."],
-        soothingHomeRemedies: ["Wrapped ice/cool compress (10–15 min on/off) for swelling.", "Baking soda paste or calamine/hydrocortisone cream for minor localized itching after cleaning."]
-      };
-    } else if (/wasp|bee|hornet|yellowjacket|fire ant|solenopsis|ant|bumble|polistes|vespid|apidae|xylocopa/.test(txt)) {
+    } else if (/fire ant|solenopsis|red imported fire ant/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Stinging Insect — Allergy Risk",
-        risks: "Stings cause burning pain and local swelling; multiple stings or severe allergies (anaphylaxis) can be life-threatening.",
-        howToStaySafe: ["Stay calm — swatting triggers alarm pheromones and more stings.", "Check shoes, drinks, and ground mounds (especially fire ants) before sitting or stepping."],
-        firstAidEmergency: "If a honeybee stinger is stuck, scrape it out sideways (credit card/fingernail). Call 911 immediately if trouble breathing, throat/lip swelling, hives spreading, or dizziness occurs (use an EpiPen if prescribed!).",
-        whatNotToDo: ["Do not squeeze a venom sac with tweezers.", "Do not scratch stings open (risks skin infection)."],
-        soothingHomeRemedies: ["Thick baking soda + water paste (10–15 min) to soothe acidic bee/ant sting discomfort.", "Cold compress / ice wrapped in cloth for 10–15 min to calm swelling and throbbing.", "Colloidal oatmeal paste, aloe vera gel, or calamine/hydrocortisone cream for itching (for wasp stings, a dab of dilute vinegar is a classic soothing option)."]
-      };
-      uses = {
-        summary: "Bees, wasps, and ants are essential pollinators, seed dispersers, and natural garden defenders.",
-        categories: [
-          { label: "Pollination & Food", detail: "Pollinates roughly one-third of human food crops; honeybees produce honey, beeswax, and propolis." },
-          { label: "Pest Control", detail: "Predatory wasps and ants eliminate thousands of caterpillars, flies, and garden pests every season." }
+        dangerLabel: "Fire Ant — Blistering Alkaloid Stings",
+        risks: "Fire ants bite to anchor their jaws, then pivot and sting repeatedly with alkaloid (solenopsin) venom — causing intense burning pain right away, followed by itchy white sterile pustule blisters 12–24 hours later.",
+        howToStaySafe: [
+          "Watch closely for loose dirt mounds with NO central entrance hole (classic fire ant mounds), especially after rain.",
+          "Don't stand still near disturbed mounds — ants swarm up shoes quietly before stinging all at once!"
+        ],
+        firstAidEmergency: "Step away fast and briskly BRUSH ants off (don't slap blindly — they grip tight). Wash immediately with cool soap and water. Call 911 immediately if trouble breathing, throat/lip swelling, hives spreading far from bites, or dizziness occurs (use an EpiPen if prescribed!).",
+        whatNotToDo: ["NEVER pop, squeeze, or scratch the white pustule blisters! Popping breaks the sterile seal and causes painful bacterial skin infections and scarring.", "Don't leave wet sweaty socks/shoes rubbing directly over active blisters."],
+        soothingHomeRemedies: [
+          "Apply a wrapped ice pack / cold compress (15 min on, 15 min off) right away to slow swelling and dull the burn.",
+          "Dab on a thick baking soda + cool water paste (10–15 min) or cool colloidal oatmeal compress to calm fierce burning/itching.",
+          "Apply chilled pure aloe vera gel or calamine lotion to soothe inflamed skin.",
+          "OTC 1% hydrocortisone cream (and an oral antihistamine like cetirizine/diphenhydramine if appropriate per label) dramatically reduces swelling and itch."
+        ],
+        healingFaster: [
+          "Keep the white blisters COMPLETELY INTACT — sterile fluid protects healing skin underneath; they flatten and fade cleanly on their own in ~7–10 days.",
+          "Elevate swollen feet/ankles above heart level during the first 24–48 hours to clear fluid faster.",
+          "Wash gently with mild soap daily and cover spots that rub against socks/shoes with a loose non-stick bandage + thin dab of plain ointment.",
+          "See a doctor if redness spreads outward after day 2, feels hot/throbbing, leaks cloudy yellow pus, or you develop a fever."
         ]
       };
-    } else if (/caterpillar|io moth|saddleback|puss|asp|megalopyge|lophocampa/.test(txt)) {
+      uses = {
+        summary: "While invasive red imported fire ants are a major yard pest, scientists study their venom, rafting physics, and ecological impacts.",
+        categories: [
+          { label: "Science / Biomimicry", detail: "Engineers study how fire ants interlock into waterproof living rafts during floods, inspiring self-assembling micro-robots and buoyant materials." },
+          { label: "Medicine / Research", detail: "Solenopsin venom compounds are researched for antibacterial, antifungal, and anti-inflammatory properties." }
+        ]
+      };
+    } else if (/velvet ant|cow killer|dasymutilla|mutillid/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Never Touch Fuzzy / Spiny Caterpillars",
-        risks: "Many fuzzy or spiny caterpillars (like puss/saddleback caterpillars) have hollow urticating spines that inject painful venom on contact.",
+        dangerLabel: "Velvet Ant — Extreme Pain Sting",
+        risks: "Actually a wingless parasitic wasp with an ultra-tough exoskeleton and one of the longest stingers in North America — excruciating burning pain (nicknamed 'cow killer'), though rarely medically dangerous unless allergic.",
+        howToStaySafe: ["Never touch bright red/orange fuzzy 'ants' scurrying on bare sand — males have wings and can't sting, females are wingless and pack the punch!"],
+        firstAidEmergency: "Wash gently with soap and water and apply an ice pack immediately. Call 911 if allergic symptoms (trouble breathing, throat tightness, widespread hives) appear.",
+        whatNotToDo: ["Do not try to step on one barefoot — their armor is extraordinarily hard to crush and they bend around to sting!"],
+        soothingHomeRemedies: [
+          "Immediate wrapped ice pack (15 min on/off) — intense pain typically peaks in the first 15–30 minutes then eases.",
+          "OTC 1% hydrocortisone or topical lidocaine cream + oral pain reliever/antihistamine (per label) helps dull the deep ache."
+        ],
+        healingFaster: [
+          "Elevate the stung area and rest it for a few hours while inflammation settles.",
+          "Keep clean and avoid scratching so secondary infection doesn't prolong swelling."
+        ]
+      };
+    } else if (/honey ?bee|apis mellifera|\bapis\b/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Honeybee — Barbed Stinger!",
+        risks: "Unlike wasps, a honeybee leaves its BARBED stinger + venom sac pulsing in your skin, pumping acidic melittin venom for up to a minute if not removed immediately!",
+        howToStaySafe: ["Walk calmly around flowers and clover; avoid wearing sweet perfumes or bright floral prints near hives."],
+        firstAidEmergency: "SCRAPE the stinger out sideways within seconds using a fingernail or credit card edge! Wash with soap & water. Call 911 immediately for throat/lip swelling, breathing difficulty, dizziness, or widespread hives (use EpiPen if prescribed).",
+        whatNotToDo: ["NEVER squeeze the venom sac with tweezers or fingers — squeezing injects MORE venom into your skin!"],
+        soothingHomeRemedies: [
+          "Thick baking soda + water paste (10–15 min) to soothe acidic venom discomfort.",
+          "Wrapped ice/cold compress (10–15 min on/off) to calm throbbing and swelling.",
+          "1% hydrocortisone cream, calamine lotion, or cool aloe vera gel + oral antihistamine for lingering itch."
+        ],
+        healingFaster: [
+          "Remove the stinger within 30 seconds — fast removal cuts total swelling significantly!",
+          "Elevate the stung hand/foot if swelling spreads and keep the spot clean and unscratched (most swelling fades within 48 hours)."
+        ]
+      };
+      uses = {
+        summary: "Honeybees are vital agricultural pollinators and produce honey, beeswax, propolis, and royal jelly.",
+        categories: [
+          { label: "Pollination & Food", detail: "Pollinates dozens of key food crops (almonds, apples, berries, squash) and makes antimicrobial raw honey." },
+          { label: "Medicine / Science", detail: "Bee venom (melittin) and propolis are studied in wound care and inflammation research." }
+        ]
+      };
+    } else if (/wasp|hornet|yellowjacket|polistes|vespula|dolichovespula|vespid|paper wasp|mud dauber/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Wasp / Hornet — Multiple Stings",
+        risks: "Smooth stinger (NO stinger left behind!) lets wasps, hornets, and yellowjackets sting repeatedly and inject alkaline venom + alarm pheromones that call backup.",
+        howToStaySafe: ["Check under eaves, deck rails, mailboxes, and ground holes before mowing/trimming.", "Move away calmly — swatting or crushing releases alarm pheromone that triggers a swarm."],
+        firstAidEmergency: "Get indoors/away immediately, wash with soap and cool water right away (washes off alarm scent too!). Call 911 immediately for breathing issues, throat/face swelling, dizziness, or widespread hives (use EpiPen if prescribed).",
+        whatNotToDo: ["Do NOT crush a wasp against your skin or swat near a nest.", "Do not scratch stings open."],
+        soothingHomeRemedies: [
+          "Dab a cotton ball with diluted white vinegar or apple cider vinegar (classic comfort for alkaline wasp/yellowjacket venom).",
+          "Apply a wrapped ice pack / cold compress (10–15 min on/off) immediately to curb intense burning.",
+          "1% hydrocortisone cream, calamine, or oral antihistamine (per label) to calm redness and itch."
+        ],
+        healingFaster: [
+          "Elevate the stung limb to reduce puffiness — large local reactions can peak at 24–48 hrs before shrinking.",
+          "Keep stings clean, avoid tight jewelry/rings on stung fingers, and watch for spreading hot redness after day 2."
+        ]
+      };
+      uses = {
+        summary: "Wasps and hornets are powerhouse natural pest controllers that protect gardens without pesticides.",
+        categories: [
+          { label: "Pest Control", detail: "A single paper wasp or yellowjacket colony removes thousands of caterpillars, grubs, and flies every summer." },
+          { label: "Pollination", detail: "Adult wasps visit flowers for nectar and help pollinate native plants." }
+        ]
+      };
+    } else if (/bumble|bombus|carpenter bee|xylocopa/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Gentle Bee (Males Can't Sting)",
+        risks: "Bumblebees and female carpenter bees are gentle and rarely sting unless squeezed or trapped; MALE carpenter bees (yellow/white face dot) cannot sting at all!",
+        howToStaySafe: ["Avoid grabbing bees off flowers or blocking wood-gallery holes — step aside calmly."],
+        firstAidEmergency: "Smooth stinger (usually no stinger left behind). Wash with soap and water; call 911 only for allergic signs (trouble breathing, throat swelling, hives).",
+        whatNotToDo: ["Do not swat gently hovering male carpenter bees — they are completely harmless!"],
+        soothingHomeRemedies: ["Cool compress + baking soda paste or aloe vera for rare minor stings.", "1% hydrocortisone cream if mildly itchy."],
+        healingFaster: ["Avoid scratching and let minor redness fade naturally within 24–48 hours."]
+      };
+    } else if (/harvester ant|pogonomyrmex|carpenter ant|sugar ant|ghost ant|army ant|\bant\b/.test(txt)) {
+      safety = {
+        dangerLevel: /harvester|pogonomyrmex|bullet/.test(txt) ? "caution" : "harmless",
+        dangerLabel: /harvester|pogonomyrmex|bullet/.test(txt) ? "Stinging Harvester Ant" : "Pinch / Mild Formic Acid",
+        risks: /harvester|pogonomyrmex|bullet/.test(txt)
+          ? "Harvester ants deliver an intensely painful venomous sting that throbs for hours (unlike tiny house ants)."
+          : "Most non-fire ants (sugar, carpenter, pavement ants) cannot sting badly — they only give a quick jaw pinch or spray mild formic acid.",
+        howToStaySafe: ["Shake out picnic blankets and check bare sand around anthills before sitting."],
+        firstAidEmergency: "Wash with soap and cool water. For harvester ant stings, watch for allergic reactions (911 if breathing trouble or widespread hives).",
+        whatNotToDo: ["Do not scratch bite spots open."],
+        soothingHomeRemedies: ["Cool compress (10–15 min) + baking soda paste to calm formic-acid sting/itch.", "OTC hydrocortisone or calamine if itchy."],
+        healingFaster: ["Keep skin clean and dry — minor ant pinches calm down in hours; harvester stings settle faster when iced and elevated."]
+      };
+    } else if (/black widow|brown widow|latrodectus/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Widow Spider — Neurotoxic Venom",
+        risks: "Neurotoxic venom (alpha-latrotoxin) can cause severe muscle cramps, tight abdomen/back pain, heavy sweating, nausea, and elevated blood pressure — especially serious for young kids, older adults, and pets.",
+        howToStaySafe: ["Wear thick leather gloves when moving firewood, patio chairs, pool boxes, or reaching under dark eaves."],
+        firstAidEmergency: "Wash gently with soap and water, apply an ice pack, and call Poison Control (1-800-222-1222) right away! Go to the ER for severe muscle spasms, stomach/chest pain, sweating, nausea, or high blood pressure.",
+        whatNotToDo: ["NEVER apply heat, cut the bite, or try to suck out venom.", "Do not drive yourself to the ER if dizzy or cramping."],
+        soothingHomeRemedies: ["Wrapped cold pack (10 min on/off) slows discomfort while seeking medical guidance."],
+        healingFaster: ["Doctors can provide targeted muscle relaxers, pain control, or antivenom when severe so recovery is much faster and safer.", "Keep the tiny twin-fang puncture clean and monitor for 24–48 hours."]
+      };
+    } else if (/brown recluse|recluse|loxosceles/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Recluse Spider — Tissue-Injury Risk",
+        risks: "Cytotoxic venom can occasionally cause a slow-healing necrotic skin ulcer ('bull's-eye' pale center turning dark/blistered) along with chills or aches.",
+        howToStaySafe: ["Shake out shoes, jackets, towels, and bedding kept in garages/attics; wear gloves when unpacking old cardboard boxes."],
+        firstAidEmergency: "Wash cleanly with soap and water, apply a COOL compress, elevate the limb, draw a pen ring around any redness with the time to track growth, and contact Poison Control (1-800-222-1222) or a doctor for evaluation.",
+        whatNotToDo: ["NEVER apply heat/hot compresses to a suspected recluse bite — heat speeds up venom tissue damage!", "NEVER pop blisters, cut, or use folk salves/suction."],
+        soothingHomeRemedies: ["COOL wrapped ice pack (15 min on/off) to slow local enzyme activity and calm burning.", "Plain cool wet cloth and gentle elevation."],
+        healingFaster: ["Take a daily phone photo next to a coin/ruler to show your doctor exact progress.", "Keep the wound gently washed, dry, and covered with a clean non-stick dressing; early medical care dramatically reduces ulcer scarring!"]
+      };
+    } else if (/spider|arachnid|orb.?weaver|jumping spider|wolf spider|argiope|nephila|lynx spider/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Generally Harmless Spider",
+        risks: "Almost all orb-weavers, jumping, crab, and wolf spiders are harmless pest-eaters; a rare defensive bite feels similar to a mild mosquito or bee sting.",
+        howToStaySafe: ["Walk gently around webs and brush off spiders gently rather than smashing them against your skin."],
+        firstAidEmergency: "Wash cleanly with soap and water. Seek medical care only if spreading redness, fever, or severe pain develops.",
+        whatNotToDo: ["Don't assume every bump is a spider bite (many skin infections like MRSA mimic spider bites!)."],
+        soothingHomeRemedies: ["Cool compress (10 min) + baking soda paste, aloe vera, or calamine/hydrocortisone for mild itch."],
+        healingFaster: ["Keep clean, cover if rubbing clothes, and resist scratching so minor bumps vanish in 1–3 days."]
+      };
+    } else if (/scorpion|centruroides|vaejovis|pandinus/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Scorpion — Neurotoxic Sting Risk",
+        risks: "Most US scorpions sting like a sharp bee sting, though bark scorpions (Southwest) cause numbness, tingling, muscle twitching, and drooling — high risk for small children.",
+        howToStaySafe: ["Shake out shoes/towels in dry garages or camping tents; use a UV blacklight at night to spot glowing scorpions!"],
+        firstAidEmergency: "Wash with soap and cool water, apply a cool compress, and call Poison Control (1-800-222-1222). Call 911/ER immediately for ANY child stung, or adults with tingling/numbness spreading away from the sting, slurred speech, twitching, or breathing trouble.",
+        whatNotToDo: ["Do not cut, suck, or apply a tourniquet.", "Do not give sedating medicines without medical advice."],
+        soothingHomeRemedies: ["Wrapped cold compress (10–15 min on/off) sharply dulls the hot electric sting.", "OTC pain reliever per label if cleared by Poison Control/doctor."],
+        healingFaster: ["Keep the stung limb calmly elevated and avoid hot showers for 24 hrs (heat can worsen tingling/throbbing)."]
+      };
+    } else if (/centipede|scolopendra|scutigera/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Centipede — Venomous Pinch",
+        risks: "Centipedes don't bite with fangs — their front legs (forcipules) inject sharp painful venom causing localized swelling and throbbing (rarely dangerous to healthy adults).",
+        howToStaySafe: ["Wear gloves when lifting damp logs, pavers, or garden mulch."],
+        firstAidEmergency: "Wash well with soap and water to prevent bacteria from soil. Seek medical care for severe swelling, spreading redness, or allergic symptoms.",
+        whatNotToDo: ["Do not grab large colorful centipedes bare-handed."],
+        soothingHomeRemedies: [
+          "Soak in comfortably warm water (NOT scalding) for 15–20 min — heat helps neutralize some heat-sensitive centipede venom proteins!",
+          "Alternate with a cool wrapped pack afterward to ease swelling and throbbing.",
+          "1% hydrocortisone cream or oral antihistamine for lingering itch."
+        ],
+        healingFaster: ["Elevate the affected finger/foot and keep the puncture clean with mild soap + antibiotic ointment to avoid soil-bacteria infection."]
+      };
+    } else if (/millipede|diplopod|narceus/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Does Not Bite — Irritating Fluid",
+        risks: "Millipedes NEVER bite or sting — when stressed they ooze a pungent benzoquinone liquid that can irritate skin/eyes and temporarily stain fingers brown-purple!",
+        howToStaySafe: ["Wash hands after picking up millipedes and don't rub your eyes."],
+        firstAidEmergency: "Wash immediately with plenty of soap and cool running water. If fluid hits eyes, flush continuously with lukewarm water for 15 minutes and call Poison Control (1-800-222-1222) or an eye doctor.",
+        whatNotToDo: ["Don't scrub stained skin with harsh bleach/solvents — harmless brown stains fade naturally as skin renews over several days!"],
+        soothingHomeRemedies: ["Cool wet compress + plain unscented moisturizer or mild hydrocortisone cream if skin tingles."],
+        healingFaster: ["Rinse promptly before fluid dries — quick washing prevents almost all redness or blistering."]
+      };
+    } else if (/caterpillar|io moth|saddleback|puss|asp|megalopyge|lophocampa|slug moth/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Stinging Spines — Never Touch!",
+        risks: "Fuzzy/spiny caterpillars (puss/asp, saddleback, Io moth) hide hollow venom-filled spines that break off invisibly in skin, causing instant burning pain & fiery welts.",
         howToStaySafe: ["Admire caterpillars with your eyes only unless 100% certain they are smooth & harmless.", "Wear long sleeves/gloves when brushing through dense shrubs."],
-        firstAidEmergency: "Gently press sticky tape (Scotch/masking tape) over the skin and lift off repeatedly to remove invisible hairs/spines, then wash with soap & water. Seek medical care for severe swelling, chest pain, or eye contact.",
-        whatNotToDo: ["Do not rub the area — rubbing drives spines deeper into skin!"],
-        soothingHomeRemedies: ["Baking soda paste or calamine/hydrocortisone cream after tape-removal.", "Cool damp compress or chilled aloe vera gel to ease stinging burn."]
+        firstAidEmergency: "Press STICKY TAPE (Scotch/masking/duct tape) lightly over the skin and peel off 5–10 times with fresh strips to lift out invisible spines! Then wash with cool soap & water. Seek medical care for severe swelling, chest pain, nausea, or eye exposure.",
+        whatNotToDo: ["NEVER rub, scratch, or slap the sting first — rubbing breaks and drives venom spines deeper into skin!"],
+        soothingHomeRemedies: [
+          "Baking soda + water paste (10–15 min) or calamine/hydrocortisone cream AFTER tape-removal.",
+          "Wrapped ice pack / cool damp compress or chilled aloe vera gel to calm the burning throb."
+        ],
+        healingFaster: ["Getting spines out immediately with tape is the #1 way to heal days faster!", "Change any irritated shirt/sleeve and launder separately so loose hairs don't re-sting you."]
       };
-    } else if (/tick|mosquito|culicid|ixod|amblyomma|dermacentor|deer fly|horse fly|chigger|flea/.test(txt)) {
+    } else if (/chigger|trombicul/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Biting Pest — Disease Vector",
-        risks: "Ticks, mosquitoes, and biting flies can transmit illnesses (e.g., Lyme, RMSF, alpha-gal, West Nile).",
-        howToStaySafe: ["Use EPA-registered repellent, wear long pants tucked into socks in tall grass, and do a full tick check after hikes."],
-        firstAidEmergency: "For embedded ticks, grasp right against the skin with fine tweezers and pull straight up steadily — clean with rubbing alcohol/soap. See a doctor if a bull's-eye rash, fever, or flu symptoms appear within 30 days.",
-        whatNotToDo: ["NEVER burn ticks, cover them in petroleum jelly/nail polish, or twist/crush their body!"],
-        soothingHomeRemedies: ["Cool compress or ice cube in cloth for itchy bite welts.", "Baking soda paste, dab of diluted witch hazel, aloe vera, or calamine/hydrocortisone lotion to calm itching."]
+        dangerLabel: "Chiggers — Intense Itchy Welts",
+        risks: "Tiny larval mites release digestive enzymes that dissolve tiny skin pockets, leaving fiercely itchy red welts for 1–2 weeks — usually around waistbands, ankles, and behind knees.",
+        howToStaySafe: ["Use repellent on ankles/waist, tuck pants into socks in tall grass, and avoid sitting directly on grassy banks."],
+        firstAidEmergency: "Take a HOT SOAPY SHOWER with gentle washcloth scrubbing as soon as you get home — wipes off crawling mites BEFORE they can bite! Wash trail clothes in hot water.",
+        whatNotToDo: ["MYTH: NEVER paint clear nail polish, bleach, or oil on bites! Chiggers do NOT burrow under your skin — they already dropped off once the itch begins!"],
+        soothingHomeRemedies: [
+          "1% hydrocortisone cream, calamine lotion, or colloidal oatmeal bath for relentless itching.",
+          "Cool compress / ice pack wrapped in cloth (numbs the itch nerves fast!).",
+          "Oral antihistamine at night so you don't scratch bites raw in your sleep."
+        ],
+        healingFaster: ["Keep fingernails trimmed short and cover itchy clusters loosely so they don't break open into slow-healing infected sores — intact bites heal cleanly in ~7–14 days."]
       };
-    } else if (/alligator|crocodil|shark|bear|ursus|boar|wild hog|sus scrofa|bobcat|cougar|mountain lion|coyote|bison/.test(txt)) {
-      safety = {
-        dangerLevel: "dangerous",
-        dangerLabel: "Large Wildlife — Keep Safe Distance",
-        risks: "Large wild predators and defensive mammals can inflict severe injuries if approached, surprised, fed, or near young.",
-        howToStaySafe: ["Keep at least 100+ yards from bears/bison and 30+ feet from alligators; NEVER feed wildlife.", "Back away slowly facing the animal (don't run from predators), secure food/trash, and keep pets leashed."],
-        firstAidEmergency: "For any serious bite, claw wound, or crush injury, apply firm direct pressure to stop bleeding and call 911 immediately.",
-        whatNotToDo: ["NEVER turn and run from bears/big cats or get between a mother and her young.", "NEVER feed alligators or mammals — it makes them lose fear of humans."],
-        soothingHomeRemedies: ["Always get medical evaluation (stitches, antibiotics, tetanus, rabies check) for any large wildlife wound."]
-      };
-    } else if (/raccoon|opossum|skunk|bat|fox|squirrel|mouse|rat|chipmunk|rabbit|mammal|canis|procyon|didelphis|vulpes/.test(txt)) {
+    } else if (/tick|ixod|amblyomma|dermacentor|rhipicephalus|lone star/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Wild Mammal — Rabies / Bite Caution",
-        risks: "Wild mammals can bite defensively and carry rabies (especially bats, raccoons, skunks, foxes), roundworm (raccoon latrines), or fleas/ticks.",
-        howToStaySafe: ["Never touch bats, orphaned-looking young, or animals acting unusually tame/wobbly — call local wildlife rehab.", "Wash hands after being near droppings (avoid breathing dust from raccoon latrines)."],
-        firstAidEmergency: "Wash ANY wild mammal bite or scratch with soap and running water for 15 minutes and contact a doctor/health department promptly for rabies risk assessment (especially after ANY bat contact!).",
-        whatNotToDo: ["Do not keep injured wild mammals indoors or attempt home care without a licensed rehabber."],
-        soothingHomeRemedies: ["For minor clean scratches only after thorough washing and medical clearance: cool compress and gentle clean dressing."]
+        dangerLabel: "Tick — Disease Transmission Risk",
+        risks: "Ticks can transmit Lyme disease, Rocky Mountain Spotted Fever, ehrlichiosis, and (from Lone Star ticks!) alpha-gal red-meat allergy.",
+        howToStaySafe: ["Use EPA-registered repellent (or permethrin on boots/pants) and do a full-body mirror check behind knees, ears, hairline, and waist after every hike."],
+        firstAidEmergency: "Grasp the tick RIGHT AGAINST the skin with fine-tipped tweezers and pull straight up with steady even pressure — wash the spot with rubbing alcohol or soap & water! Save the tick in a bag (or take a crisp photo) and mark the date. See a doctor for any bull's-eye rash, fever, or flu-like aches within 30 days.",
+        whatNotToDo: ["NEVER burn ticks with a match, smother in petroleum jelly/nail polish, or twist/squeeze the swollen belly (forces germs straight into you!)."],
+        soothingHomeRemedies: ["Cool compress + dab of hydrocortisone or calamine for normal small itchy bump after clean removal."],
+        healingFaster: ["Clean removal within 24 hours dramatically lowers Lyme transmission risk!", "Keep the bite site clean with soap and water and monitor it weekly for a month."]
       };
-    } else if (/poison ivy|poison oak|poison sumac|toxicodendron|stinging nettle|urtica|bull nettle/.test(txt)) {
+    } else if (/mosquito|culicid|no-see-um|sand fly|biting midge|deer fly|horse fly|flea/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Skin Irritant / Rash Plant",
-        risks: "Urushiol oil (poison ivy/oak/sumac) causes intensely itchy blistering rashes; stinging nettles inject irritating formic/histamine hairs.",
-        howToStaySafe: ["Learn 'leaves of three, let it be'; wear long sleeves/gloves and wash tools & clothes right after exposure."],
-        firstAidEmergency: "Wash exposed skin with COOL water and degreasing dish soap (like Dawn) within 10–30 minutes to break down oil. Seek ER care if rash hits face/eyes/genitals or breathing trouble occurs (never burn poison ivy!).",
-        whatNotToDo: ["Do NOT use hot water right away (opens pores/spreads oil) and NEVER burn poison ivy vines!"],
-        soothingHomeRemedies: ["Cool colloidal oatmeal bath or baking soda paste for itching.", "Calamine lotion, cool wet compresses, or OTC hydrocortisone cream.", "For stinging nettle: rinse gently, apply cool compress or baking soda paste."]
+        dangerLabel: "Biting Insect — Itch & Vector Risk",
+        risks: "Leaves itchy histamine welts; mosquitoes can carry West Nile/dengue/heartworm (pets), and deer/horse flies deliver a sharp cutting bite.",
+        howToStaySafe: ["Wear EPA-registered repellent at dawn/dusk and dump standing water weekly to stop breeding."],
+        firstAidEmergency: "Wash with soap and water. Seek medical care for fever, severe headache, body aches, or spreading red hot infection around a scratched bite.",
+        whatNotToDo: ["Do NOT scratch welts open (causes scarring & bacterial infection).", "Avoid scalding-hot spoons directly on skin (can burn!)."],
+        soothingHomeRemedies: [
+          "Wrapped ice cube / cool compress (10 min) instantly turns down the itch signal.",
+          "Baking soda + water paste, diluted witch hazel, aloe vera gel, or calamine/1% hydrocortisone cream."
+        ],
+        healingFaster: ["Use a tiny adhesive hydrocolloid/itch patch on worst bites to block scratching — untouched bites shrink and vanish 2–3x faster!"]
+      };
+    } else if (/jellyfish|man o'? war|physalia|chrysaora|aurelia|sea nettle/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Jellyfish Sting — Special Rinse!",
+        risks: "Microscopic stinging cells (nematocysts) fire venom on contact — even detached washed-up tentacles on wet sand can still sting hours later!",
+        howToStaySafe: ["Watch beach warning flags (purple flag = stinging marine life) and never touch translucent blue/clear blobs on shore."],
+        firstAidEmergency: "Get out of the water. Rinse with SEAWATER (never fresh tap water!), carefully lift visible tentacles off using tweezers or a stiff card edge (wear gloves), then soak in HOT water (as hot as tolerable without scalding, ~110–113°F) for 20–45 min. Call 911 for chest pain, trouble breathing, dizziness, or face/throat swelling!",
+        whatNotToDo: ["MYTH: NEVER pee on a jellyfish sting — urine fires MORE stinging cells!", "NEVER rinse with fresh tap water or rub with sand/towel!"],
+        soothingHomeRemedies: [
+          "Household white vinegar (acetic acid) helps neutralize un-fired stinging cells on many true jellyfish species.",
+          "After hot-water pain relief, switch to cool damp cloths + 1% hydrocortisone/calamine lotion for lingering itchy welts."
+        ],
+        healingFaster: ["Gentle washing + daily plain moisturizer/aloe helps red whip-marks fade smoothly over 1–2 weeks; keep sun/sunscreen protection over healing marks to prevent dark scarring."]
+      };
+    } else if (/stingray|catfish|lionfish|scorpionfish|sea urchin|urchin/.test(txt)) {
+      safety = {
+        dangerLevel: "venomous_toxic",
+        dangerLabel: "Barbed Spine — Hot-Water Soak!",
+        risks: "Venomous barbed spines inject painful heat-sensitive venom AND can snap off deep in skin, introducing nasty marine/freshwater bacteria (*Vibrio*, *Aeromonas*).",
+        howToStaySafe: ["Always do the 'stingray shuffle' sliding feet softly along sandy shallows so rays swim away calmly; handle catfish with grippers/thick towels."],
+        firstAidEmergency: "IMMEDIATELY soak the wound in HOT water (as hot as safely tolerable without burning, ~110–113°F) for 30–90 minutes — hot water breaks down venom proteins fast! Control heavy bleeding with pressure and SEE A DOCTOR/URGENT CARE to check for retained spine fragments, tetanus shot, and antibiotics. Call 911 for chest/belly wounds or breathing trouble.",
+        whatNotToDo: ["Do NOT ice a stingray/catfish/lionfish sting initially — cold locks pain in instead of deactivating heat-labile venom!", "Do NOT yank out a deeply embedded barbed spine near joints or torso yourself."],
+        soothingHomeRemedies: ["Re-warm the soaking water safely as it cools — continuous hot water immersion is the single best immediate pain reliever!"],
+        healingFaster: ["Professional rinsing/X-ray to remove tiny broken spine barbs + proper antibiotics dramatically prevents weeks of painful marine infection!", "Keep the healing foot clean, dry between dressings, and watch closely for spreading red streaks or fever."]
+      };
+    } else if (/crab|lobster|crayfish|crawfish/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Pincher Wound — Marine Bacteria",
+        risks: "Strong claws can pinch hard or break skin; saltwater punctures carry a higher risk of *Vibrio* infection.",
+        howToStaySafe: ["Keep fingers behind the back edge of the shell if relocating, and wear water shoes near rocky jetties."],
+        firstAidEmergency: "Wash thoroughly with clean soap and running water for 5+ min, stop bleeding with firm clean pressure, and apply antibiotic ointment + sterile bandage.",
+        whatNotToDo: ["Don't soak an open cut in murky bay/warm ocean water!"],
+        soothingHomeRemedies: ["Wrapped cold compress (10 min) eases throbbing pinches immediately."],
+        healingFaster: ["Change bandages daily and see a doctor RIGHT AWAY if rapid swelling, dark blisters, heat, or fever appears after a saltwater cut."]
+      };
+    } else if (/snapping turtle|chelydra|macrochelys/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Powerful Jaw — Long Neck Reach!",
+        risks: "Snapping turtles can strike at lightning speed and reach surprisingly far back along their shell — inflicting serious deep bites (plus *Salmonella* & aquatic bacteria risk).",
+        howToStaySafe: ["Help road-crossing snappers gently with a flat shovel, car mat, or stick — keep hands totally clear of head AND front shell edges!"],
+        firstAidEmergency: "Apply firm pressure with a clean cloth to stop bleeding, wash thoroughly with soap & running water, and get prompt medical care (stitches/tetanus/antibiotics) for any deep bite or crushed finger.",
+        whatNotToDo: ["NEVER lift a snapping turtle by its tail (can severely injure its spine!) or grab the sides near the head."],
+        soothingHomeRemedies: ["Cool clean compress for minor superficial bruising after washing."],
+        healingFaster: ["Professional irrigation and targeted antibiotics are key for deep aquatic reptile bites to heal cleanly without infection."]
+      };
+    } else if (/poison ivy|poison oak|poison sumac|toxicodendron/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Urushiol Oil — Blistering Rash",
+        risks: "Invisible sticky **urushiol oil** on leaves, stems, AND winter vines triggers intensely itchy blistering allergic rashes lasting 1–3 weeks — oil clings to shoes, dogs, and tools!",
+        howToStaySafe: ["Learn 'leaves of three, let it be' (remember fuzzy aerial 'hairy rope' vines in winter too!); wear long pants/gloves."],
+        firstAidEmergency: "Wash exposed skin with COOL running water and degreasing dish soap (like Dawn) + gentle friction within 10–30 minutes to lift oil before it bonds! Wash clothes/tools/pet fur right away. Call 911/ER if rash spreads to eyes/face/throat or if smoke was inhaled!",
+        whatNotToDo: ["NEVER burn poison ivy vines — inhaled urushiol smoke causes life-threatening lung swelling!", "Do NOT use hot water during initial wash (opens pores and spreads oil)."],
+        soothingHomeRemedies: [
+          "Cool colloidal oatmeal bath or baking soda paste to calm fiery itch.",
+          "Calamine lotion, cool wet compresses, and OTC 1% hydrocortisone cream (early strong itch may need doctor-prescribed steroid cream)."
+        ],
+        healingFaster: ["Wash ALL contaminated gear/gloves/shoelaces so you don't accidentally re-expose yourself and extend the rash for weeks!", "Blister fluid does NOT spread poison ivy — leave blisters intact so they dry cleanly without infection."]
+      };
+    } else if (/stinging nettle|urtica|bull nettle|cnidoscolus/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Stinging Hairs — Formic Burn",
+        risks: "Hollow silica plant hairs inject formic acid & histamine on light contact, causing instant prickly burning and tiny white hives.",
+        howToStaySafe: ["Wear long pants/gloves around shaded stream edges and sandy fields (bull nettle/tread-softly)."],
+        firstAidEmergency: "Wait 5–10 minutes before rubbing! Gently press sticky tape across the skin to pull out tiny hairs, then rinse with cool soap and water.",
+        whatNotToDo: ["Do NOT touch or wipe right away with bare sweaty hands (pushes hairs in deeper)."],
+        soothingHomeRemedies: ["Cool wet compress + baking soda paste, aloe vera gel, or calamine/hydrocortisone cream to quiet the prickly burn."],
+        healingFaster: ["Leaving hairs unrubbed + tape removal lets stinging fade rapidly in 1–4 hours instead of lingering for days!"]
+      };
+    } else if (/sandspur|cactus|prickly pear|opuntia|bramble|blackberry|brier|hawthorn/.test(txt)) {
+      safety = {
+        dangerLevel: "harmless",
+        dangerLabel: "Thorns / Microscopic Spines",
+        risks: "Sandspurs and cacti (especially prickly pear glochids!) leave barbed spines or hair-thin tufts that irritate skin if left inside.",
+        howToStaySafe: ["Wear closed shoes on dunes/grass fields and gloves around brambles/cacti."],
+        firstAidEmergency: "Remove large thorns/burrs straight out with tweezers; lift ultra-fine cactus glochids using sticky tape or a peel-off layer of white school glue allowed to dry! Wash with soap & water.",
+        whatNotToDo: ["Don't squeeze deep splinters sideways (snaps barbs off under skin)."],
+        soothingHomeRemedies: ["Warm soapy soak (10 min) softens stubborn skin to release tiny splinters; aloe vera calms stinging."],
+        healingFaster: ["Pulling every tiny hair/spine out + applying thin ointment and a clean bandage prevents red tender bumps and speeds healing!"]
       };
     } else if (/mushroom|fungi|agaric|amanita|leucocoprinus|bolet|russula|polypore|bracket/.test(txt)) {
       safety = {
         dangerLevel: "caution",
         dangerLabel: "Do Not Eat Without Expert ID",
-        risks: "Many wild mushrooms contain deadly liver/kidney toxins and closely mimic edible species (like Flowerpot Parasol or Amanitas). Most are safe to touch/photograph, just unsafe to eat!",
+        risks: "Many wild mushrooms contain deadly liver/kidney toxins and closely mimic edible species (like Flowerpot Parasol or Amanitas). Most are safe to touch/photograph, just dangerous to swallow!",
         howToStaySafe: ["Wash hands after touching wild fungi, and keep pets/kids from chewing yard mushrooms."],
-        firstAidEmergency: "If ANY unknown wild mushroom is swallowed by a person or pet, call Poison Control (1-800-222-1222) or a vet immediately — keep a sample/photo of the mushroom for ID!",
+        firstAidEmergency: "If ANY unknown wild mushroom is swallowed by a person or pet, call Poison Control (1-800-222-1222) or a vet IMMEDIATELY — save a sample/photo for expert ID!",
         whatNotToDo: ["NEVER rely on folk tests (silver spoons, peeling caps, animals eating them) to judge edibility!"],
-        soothingHomeRemedies: ["There are NO safe home remedies for mushroom poisoning — always get emergency medical care."]
+        soothingHomeRemedies: ["There are NO safe home remedies for mushroom poisoning — always get immediate medical care."],
+        healingFaster: ["Early ER care (before organ damage starts — symptoms can lag 6–24 hrs!) is the single biggest factor in survival and recovery."]
       };
       uses = {
         summary: "Fungi recycle forests, form symbiotic networks with trees, and have given humanity vital foods and medicines.",
@@ -8666,45 +8943,61 @@
           { label: "Food Warning", detail: "Only eat cultivated mushrooms or specimens verified 100% by a trained mycologist (never from an app alone)." }
         ]
       };
-    } else if (/jellyfish|stingray|man o'? war|urchin|lionfish|catfish|scorpionfish|ray|physalia/.test(txt)) {
+    } else if (/alligator|crocodil|shark|bear|ursus|boar|wild hog|sus scrofa|bobcat|cougar|mountain lion|coyote|bison/.test(txt)) {
       safety = {
-        dangerLevel: "venomous_toxic",
-        dangerLabel: "Marine Sting / Spine Risk",
-        risks: "Painful venom stings or barbed spines; stingray/catfish spines can break off and introduce serious bacteria.",
-        howToStaySafe: ["Do the 'stingray shuffle' in shallow sand and avoid touching floating tentacles even when washed ashore."],
-        firstAidEmergency: "For jellyfish: rinse with seawater (not fresh water) and carefully lift tentacles off; for stingray/catfish spines: soak in hot (not scalding, ~110–113°F) water for 30–90 min and see a doctor to check for retained spine & infection. Call 911 for breathing issues or chest pain.",
-        whatNotToDo: ["NEVER pee on a jellyfish sting!", "Do not rinse jellyfish stings with tap water (fires remaining stinging cells)."],
-        soothingHomeRemedies: ["For jellyfish stings: household vinegar (acetic acid) helps neutralize many Atlantic/Gulf stings before gentle hot-water soak.", "Cool compress / calamine afterward for lingering itch."]
+        dangerLevel: "dangerous",
+        dangerLabel: "Large Wildlife — Keep Safe Distance",
+        risks: "Large wild predators and defensive mammals can inflict severe wounds if approached, surprised, fed, or near young.",
+        howToStaySafe: ["Keep at least 100+ yards from bears/bison and 30+ feet from alligators; NEVER feed wildlife.", "Back away slowly facing the animal (don't run from predators), secure food/trash, and keep pets leashed."],
+        firstAidEmergency: "For any serious bite, claw wound, or crush injury, apply firm direct pressure to stop bleeding and call 911 immediately.",
+        whatNotToDo: ["NEVER turn and run from bears/big cats or get between a mother and her young.", "NEVER feed alligators or mammals — it makes them lose fear of humans."],
+        soothingHomeRemedies: ["Always get ER medical evaluation (stitches, antibiotics, tetanus, rabies check) for any large wildlife injury."],
+        healingFaster: ["Immediate professional wound irrigation, antibiotics, and follow-up checks prevent deep infection and minimize scarring."]
       };
-    } else if (/frog|toad|hyla|anaxyrus|bufo|salamander|newt|amphib/.test(txt)) {
+    } else if (/raccoon|opossum|skunk|bat|fox|squirrel|mouse|rat|chipmunk|rabbit|mammal|canis|procyon|didelphis|vulpes/.test(txt)) {
       safety = {
         dangerLevel: "caution",
-        dangerLabel: "Skin Secretions — Wash Hands",
-        risks: "Toads (especially Cane Toads!) and many amphibians secrete mild-to-severe skin toxins harmful to eyes, mouths, and dogs/cats; they absorb chemicals from our hands.",
-        howToStaySafe: ["Use clean wet hands if moving one off a road, keep pets away from toads, and wash hands immediately afterward."],
-        firstAidEmergency: "If toxin enters eyes/mouth, flush with running water for 15 minutes. If a dog/cat mouths a large toad (frothing/shaking head), flush the mouth sideways with a gentle hose away from the throat and call a vet immediately!",
+        dangerLabel: "Wild Mammal — Rabies / Bite Caution",
+        risks: "Wild mammals can bite defensively and carry rabies (especially bats, raccoons, skunks, foxes), roundworm (raccoon latrines), or fleas/ticks.",
+        howToStaySafe: ["Never touch bats, orphaned-looking young, or animals acting unusually tame/wobbly — call local wildlife rehab.", "Wash hands after being near droppings (avoid breathing dust from raccoon latrines)."],
+        firstAidEmergency: "Wash ANY wild mammal bite or scratch vigorously with soap and running water for 15 FULL minutes and contact a doctor/health department promptly for rabies risk assessment (especially after ANY bat contact!).",
+        whatNotToDo: ["Do not keep injured wild mammals indoors or attempt home care without a licensed rehabber."],
+        soothingHomeRemedies: ["For minor clean scratches only after thorough washing and medical clearance: cool compress and gentle clean dressing."],
+        healingFaster: ["Vigorous 15-minute soap-and-water flushing cuts bacterial and viral load massively right away!"]
+      };
+    } else if (/frog|toad|hyla|anaxyrus|bufo|rhinella|cane toad|salamander|newt|amphib/.test(txt)) {
+      safety = {
+        dangerLevel: "caution",
+        dangerLabel: "Skin Secretions — Pet & Eye Risk",
+        risks: "Toads (especially Cane Toads!) and many newts/amphibians secrete mild-to-deadly skin toxins harmful to eyes, mouths, and dogs/cats; they also absorb chemicals from our hands.",
+        howToStaySafe: ["Use clean wet hands if moving one off a road, keep pets away from toads at night, and wash hands immediately afterward."],
+        firstAidEmergency: "If toxin enters human eyes/mouth, flush with running water for 15 minutes. If a dog/cat mouths a Cane Toad (frothing, bright red gums, shaking head), wipe/flush mouth SIDEWAYS with a gentle hose away from the throat and rush to an emergency vet!",
         whatNotToDo: ["Do not handle amphibians with sunscreen, lotion, or bug spray on your hands."],
-        soothingHomeRemedies: ["Cool water rinse is best for skin irritation; wash with mild soap."]
+        soothingHomeRemedies: ["Cool clean water rinse is best for skin irritation; wash with mild soap."],
+        healingFaster: ["Immediate sideways mouth rinsing for pets (never down the throat!) removes toxin before rapid absorption through the gums."]
       };
     } else if (/turtle|tortoise|lizard|skink|anole|gecko|iguana|gopherus|terrapene/.test(txt)) {
       safety = {
         dangerLevel: "harmless",
         dangerLabel: "Generally Harmless (Wash Hands)",
-        risks: "Harmless to observe; reptiles naturally carry Salmonella on skin/shells, and turtles/large lizards can pinch or bite if handled.",
+        risks: "Harmless to observe; reptiles naturally carry Salmonella on skin/shells, and turtles/large lizards can pinch if handled.",
         howToStaySafe: ["Wash hands with soap and water after touching reptiles or helping a turtle across a road (hold shell gently from the sides, face direction it was heading)."],
         firstAidEmergency: "Clean any minor pinch/bite with soap and water; seek care if signs of infection appear.",
-        whatNotToDo: ["Never lift a snapping turtle by the tail or near its head (can spin and reach far!)."],
-        soothingHomeRemedies: ["Cool compress for minor pinches or scratches."]
+        whatNotToDo: ["Do not hold turtles close to your face or handle near food prep areas."],
+        soothingHomeRemedies: ["Cool compress for minor pinches or scratches."],
+        healingFaster: ["Keep skin clean with mild soap + thin ointment so tiny scrapes close in 1–3 days."]
       };
     } else if (/bird|aves|hawk|eagle|owl|osprey|cardinal|jay|duck|heron|egret|gull|crow|raven/.test(txt)) {
+      const sharpBird = /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt);
       safety = {
-        dangerLevel: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "caution" : "harmless",
-        dangerLabel: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "Sharp Talons / Beak" : "Harmless (Admire From Afar)",
-        risks: /hawk|eagle|owl|osprey|falcon|heron|egret|pelican/.test(txt) ? "Raptors and wading birds have powerful talons or spear-like beaks when cornered or injured." : "Songbirds are harmless; droppings/nests can carry mites or bacteria.",
+        dangerLevel: sharpBird ? "caution" : "harmless",
+        dangerLabel: sharpBird ? "Sharp Talons / Spear Beak" : "Harmless (Admire From Afar)",
+        risks: sharpBird ? "Raptors and wading birds have powerful talons or spear-like beaks when cornered or injured (herons aim toward faces/eyes!)." : "Songbirds are harmless; droppings/nests can carry mites or bacteria.",
         howToStaySafe: ["Observe birds with binoculars/zoom and keep a respectful distance from nests and fledglings.", "Note: most native US birds, feathers, nests & eggs are federally protected (MBTA)."],
-        firstAidEmergency: "Wash any beak/talon scratch thoroughly with soap and water; seek medical care for puncture wounds.",
+        firstAidEmergency: "Wash any beak/talon scratch thoroughly with soap and water; seek medical care for deep puncture wounds or eye injuries.",
         whatNotToDo: ["Do not grab an injured hawk/heron bare-handed or collect wild nests/feathers."],
-        soothingHomeRemedies: ["Cool compress for minor superficial scratches after thorough washing."]
+        soothingHomeRemedies: ["Cool compress for minor superficial scratches after thorough washing."],
+        healingFaster: ["Deep raptor talon punctures close fast over bacteria — get them properly cleaned and checked early!"]
       };
       uses = {
         summary: "Birds disperse seeds, pollinate flowers, control insects/rodents, and inspired human aviation.",
@@ -8719,9 +9012,10 @@
         dangerLabel: "Check Before Touching/Eating",
         risks: "Many plants are harmless to photograph, though some have thorns, irritating sap, or toxic berries/leaves if swallowed.",
         howToStaySafe: ["Avoid eating wild plants/berries without 100% expert identification and watch for thorns or milky saps."],
-        firstAidEmergency: "If a toxic plant is swallowed, call Poison Control (1-800-222-1222). Rinse sap off skin promptly with cool soap and water.",
+        firstAidEmergency: "If a toxic plant is swallowed, call Poison Control (1-800-222-1222). Rinse irritating sap off skin promptly with cool soap and water.",
         whatNotToDo: ["Do not taste unknown wild berries, bulbs, or leaves."],
-        soothingHomeRemedies: ["Cool compress, aloe vera, or calamine lotion for minor nettle/thorn/sap skin irritation."]
+        soothingHomeRemedies: ["Cool compress, aloe vera, or calamine lotion for minor sap/leaf skin irritation."],
+        healingFaster: ["Washing milky/sticky sap off promptly keeps redness short-lived and prevents sun-sensitive rash burns."]
       };
       uses = {
         summary: "Plants produce oxygen, anchor soil, cool neighborhoods, provide wildlife habitat, and underpin human food, fiber, and medicine.",
@@ -8892,8 +9186,14 @@
             ` : ""}
             ${Array.isArray(activeSafety.soothingHomeRemedies) && activeSafety.soothingHomeRemedies.length ? `
               <div class="encyc-care-cell">
-                <div class="encyc-care-cell-label">Safe Home Remedies (Minor Pain / Itch)</div>
+                <div class="encyc-care-cell-label">Feel Better (Safe Home Remedies)</div>
                 <ul class="update-log-list" style="margin-top:0.25rem;">${activeSafety.soothingHomeRemedies.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+              </div>
+            ` : ""}
+            ${Array.isArray(activeSafety.healingFaster) && activeSafety.healingFaster.length ? `
+              <div class="encyc-care-cell">
+                <div class="encyc-care-cell-label" style="color:#6ee7b7;">How to Help It Heal Faster</div>
+                <ul class="update-log-list" style="margin-top:0.25rem;">${activeSafety.healingFaster.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
               </div>
             ` : ""}
             ${Array.isArray(activeSafety.whatNotToDo) && activeSafety.whatNotToDo.length ? `
