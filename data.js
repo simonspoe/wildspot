@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v109",
+      version: "v109",
+      date: "Dec 25, 2026",
+      title: "Live Message Read Receipts & Read Notifications!",
+      highlights: [
+        "Every sent message across 1-on-1 DMs, All-Friends Chat Pool, and Selective Group Chats now shows live '✓ Sent' → '✓✓ Read by [Name]' receipts (hover to see read timestamps)!",
+        "Backed by Supabase Realtime (new chat_message_reads table + read_at column on DMs) so receipts flip live AND send a gentle '✓✓ Read by [Name]' notification toast when someone reads your message!",
+        "Also fixed activeChatMode matching for live 1-on-1 DM updates."
+      ]
+    },
+    {
       id: "v108",
       version: "v108",
       date: "Dec 25, 2026",
