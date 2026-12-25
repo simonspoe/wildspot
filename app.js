@@ -15703,7 +15703,7 @@
         <div class="friend-avatar-sm" style="width:28px;height:28px;font-size:0.68rem;background:rgba(168,85,247,0.22);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">${escapeHtml(init)}</div>
         <div style="min-width:0;">
           <div style="font-weight:700;font-size:0.88rem;color:#fff;">${escapeHtml(grp.name)}</div>
-          <div class="encyc-item-sci" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:460px;">Members: ${escapeHtml(memberNames.join(", "))}</div>
+          <div class="encyc-item-sci" style="white-space:normal;overflow-wrap:anywhere;">Members: ${escapeHtml(memberNames.join(", "))}</div>
         </div>
       </div>
       <div style="display:flex;gap:0.35rem;flex-shrink:0;">
@@ -16569,12 +16569,12 @@
           <div class="friend-row-item">
             <div class="friend-row-meta">
               <div class="friend-avatar-sm">${escapeHtml(init)}</div>
-              <div>
+              <div style="min-width:0;flex:1;overflow-wrap:anywhere;">
                 <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
                 <div class="encyc-item-sci">@${escapeHtml(req.profile?.username || "")}</div>
               </div>
             </div>
-            <div style="display:flex;gap:0.35rem;">
+            <div style="display:flex;gap:0.35rem;flex-shrink:0;flex-wrap:wrap;">
               <button type="button" class="btn-primary btn-sm" data-accept-req="${escapeHtml(req.id)}">Accept</button>
               <button type="button" class="card-action-btn danger" data-decline-req="${escapeHtml(req.id)}">Decline</button>
             </div>
@@ -16593,12 +16593,12 @@
           <div class="friend-row-item">
             <div class="friend-row-meta">
               <div class="friend-avatar-sm">${escapeHtml(init)}</div>
-              <div>
+              <div style="min-width:0;flex:1;overflow-wrap:anywhere;">
                 <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
                 <div class="encyc-item-sci">@${escapeHtml(f.profile?.username || "")} &bull; ${sightingCount} sighting${sightingCount === 1 ? "" : "s"}</div>
               </div>
             </div>
-            <div style="display:flex;gap:0.35rem;">
+            <div style="display:flex;gap:0.35rem;flex-shrink:0;flex-wrap:wrap;">
               <button type="button" class="btn-secondary btn-sm" data-chat-friend-id="${escapeHtml(f.otherId)}">Chat</button>
               <button type="button" class="card-action-btn" data-view-friend-id="${escapeHtml(f.otherId)}">View</button>
               <button type="button" class="card-action-btn danger" data-remove-friend="${escapeHtml(f.id)}">Remove</button>
@@ -16638,13 +16638,13 @@
           <div class="friend-row-item" style="border-color:rgba(56,189,248,0.28);background:rgba(14,165,233,0.05);">
             <div class="friend-row-meta">
               <div class="friend-avatar-sm" style="background:rgba(14,165,233,0.2);color:#bae6fd;">${escapeHtml(init)}</div>
-              <div>
+              <div style="min-width:0;flex:1;overflow-wrap:anywhere;">
                 <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(name)}</div>
                 <div class="encyc-item-sci">@${escapeHtml(p.username || "")}</div>
                 <div class="fof-badge">${escapeHtml(mLabel)}</div>
               </div>
             </div>
-            <button type="button" class="btn-primary btn-sm" data-add-fof-code="${escapeHtml(codeOrUser)}" data-add-fof-name="${escapeHtml(name)}">+ Add Friend</button>
+            <button type="button" class="btn-primary btn-sm" style="flex-shrink:0;" data-add-fof-code="${escapeHtml(codeOrUser)}" data-add-fof-name="${escapeHtml(name)}">+ Add Friend</button>
           </div>
         `);
       });
@@ -16756,9 +16756,9 @@
               : "";
       return `
       <div class="friend-notif-item ${n.is_read ? "" : "unread"}"${wishHit ? ` style="border-color:rgba(16,185,129,0.45);"` : n.type === "star_received" ? ` style="border-color:rgba(245,158,11,0.4);"` : n.type === "message" ? ` style="border-color:rgba(56,189,248,0.38);"` : ""}>
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
-          <strong style="font-size:0.82rem;color:#fff;">${escapeHtml(n.title)}</strong>
-          <div style="display:flex;gap:0.3rem;flex-shrink:0;align-items:center;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.45rem;flex-wrap:wrap;">
+          <strong style="font-size:0.82rem;color:#fff;flex:1 1 180px;min-width:0;overflow-wrap:anywhere;">${escapeHtml(n.title)}</strong>
+          <div style="display:flex;gap:0.3rem;flex-shrink:0;align-items:center;flex-wrap:wrap;">
             ${typePill}
             ${!n.is_read ? `<span class="badge badge-sign">New</span>` : ""}
           </div>
@@ -16978,15 +16978,17 @@
 
       return `
         <div class="challenge-card">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
-            <div>
-              <div style="font-weight:700;font-size:0.95rem;color:#fff;">${escapeHtml(ch.title)}</div>
+          <div class="challenge-card-head">
+            <div class="challenge-card-info">
+              <div class="challenge-card-title">${escapeHtml(ch.title)}</div>
               <div class="encyc-item-sci">${escapeHtml(targetDescMap[ch.target_type] || `${goal} goal`)} &bull; ${escapeHtml(ch.start_date)} &rarr; ${escapeHtml(ch.end_date)}</div>
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">${ruleBadges.join("")}</div>
             </div>
-            ${isCreator
-              ? `<button type="button" class="card-action-btn danger" data-del-challenge="${escapeHtml(ch.id)}">Delete</button>`
-              : (!isJoined ? `<button type="button" class="btn-primary btn-sm" data-join-challenge="${escapeHtml(ch.id)}">Join</button>` : `<span class="badge badge-lc">Joined</span>`)}
+            <div class="challenge-card-actions">
+              ${isCreator
+                ? `<button type="button" class="card-action-btn danger" data-del-challenge="${escapeHtml(ch.id)}">Delete</button>`
+                : (!isJoined ? `<button type="button" class="btn-primary btn-sm" data-join-challenge="${escapeHtml(ch.id)}">Join</button>` : `<span class="badge badge-lc">Joined</span>`)}
+            </div>
           </div>
           ${ch.description ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(ch.description)}</div>` : ""}
           <div class="challenge-board">
