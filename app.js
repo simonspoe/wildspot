@@ -7653,9 +7653,343 @@
     });
   }
 
+  // ==================== In-App Instant Camera ID Mode ====================
+  let cameraStream = null;
+  let cameraVideoTrack = null;
+  let cameraFacingMode = "environment"; // Rear camera by default on phones
+  let cameraMode = "instant"; // "instant" (auto-run AI ID) or "attach" (Photo Only)
+  let cameraTarget = "standalone"; // "standalone" | "aiModal" | "logForm"
+  let cameraTorchOn = false;
+  let cameraStarting = false;
+
+  function setCameraStatus(text, tone = "info") {
+    const el = $("cameraStatusBadge");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove("live", "warn");
+    if (tone === "live") el.classList.add("live");
+    else if (tone === "warn") el.classList.add("warn");
+  }
+
+  function syncCameraModeUI() {
+    $("cameraModeInstantBtn")?.classList.toggle("active", cameraMode === "instant");
+    $("cameraModeAttachBtn")?.classList.toggle("active", cameraMode === "attach");
+    const shutter = $("cameraShutterBtn");
+    if (shutter) {
+      shutter.classList.toggle("instant-mode", cameraMode === "instant");
+      shutter.title = cameraMode === "instant" ? "Snap & Instant AI ID" : "Take Photo Only";
+      shutter.setAttribute("aria-label", shutter.title);
+    }
+    const hint = document.querySelector(".reticle-hint");
+    if (hint) {
+      hint.textContent = cameraMode === "instant"
+        ? "Center subject — snaps & runs instant AI ID"
+        : "Center subject — attaches photo to sighting";
+    }
+  }
+
+  function stopCameraStream() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      cameraStream = null;
+    }
+    cameraVideoTrack = null;
+    cameraTorchOn = false;
+    const vid = $("cameraVideo");
+    if (vid) {
+      try { vid.pause(); } catch {}
+      vid.srcObject = null;
+      vid.classList.remove("is-mirrored");
+    }
+    $("cameraTorchBtn")?.classList.remove("active");
+    $("cameraTorchBtn")?.classList.add("hidden");
+    $("cameraZoomWrap")?.classList.add("hidden");
+  }
+
+  function showCameraFallback(title, desc) {
+    const box = $("cameraFallbackBox");
+    if ($("cameraFallbackTitle")) $("cameraFallbackTitle").textContent = title;
+    if ($("cameraFallbackDesc")) $("cameraFallbackDesc").textContent = desc;
+    box?.classList.remove("hidden");
+    $("cameraReticle")?.classList.add("hidden");
+    if ($("cameraShutterBtn")) $("cameraShutterBtn").disabled = true;
+    setCameraStatus("Camera unavailable", "warn");
+  }
+
+  function hideCameraFallback() {
+    $("cameraFallbackBox")?.classList.add("hidden");
+    $("cameraReticle")?.classList.remove("hidden");
+    if ($("cameraShutterBtn")) $("cameraShutterBtn").disabled = false;
+  }
+
+  function applyCameraCapabilities(track) {
+    const torchBtn = $("cameraTorchBtn");
+    const zoomWrap = $("cameraZoomWrap");
+    const zoomSlider = $("cameraZoomSlider");
+    const zoomLabel = document.querySelector(".camera-zoom-label");
+    if (!track || typeof track.getCapabilities !== "function") {
+      torchBtn?.classList.add("hidden");
+      zoomWrap?.classList.add("hidden");
+      return;
+    }
+    let caps = {};
+    try { caps = track.getCapabilities() || {}; } catch { caps = {}; }
+
+    if (caps.torch) {
+      torchBtn?.classList.remove("hidden");
+    } else {
+      torchBtn?.classList.add("hidden");
+    }
+
+    if (caps.zoom && typeof caps.zoom.max === "number" && caps.zoom.max > caps.zoom.min) {
+      if (zoomSlider) {
+        zoomSlider.min = String(caps.zoom.min);
+        zoomSlider.max = String(Math.min(caps.zoom.max, 8));
+        zoomSlider.step = String(caps.zoom.step || 0.1);
+        const cur = Number(track.getSettings?.().zoom || caps.zoom.min || 1);
+        zoomSlider.value = String(cur);
+        if (zoomLabel) zoomLabel.textContent = `${cur.toFixed(1)}×`;
+      }
+      zoomWrap?.classList.remove("hidden");
+    } else {
+      zoomWrap?.classList.add("hidden");
+    }
+  }
+
+  async function startCameraStream() {
+    if (cameraStarting) return;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      showCameraFallback(
+        "Live camera not supported here",
+        "Your browser does not expose a live camera feed (or the page isn't on HTTPS/localhost). Tap below to open your device's built-in camera app!"
+      );
+      return;
+    }
+    cameraStarting = true;
+    stopCameraStream();
+    hideCameraFallback();
+    setCameraStatus("Starting camera...", "info");
+
+    try {
+      let stream = null;
+      const attempts = [
+        {
+          video: {
+            facingMode: { ideal: cameraFacingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        },
+        {
+          video: { facingMode: cameraFacingMode },
+          audio: false
+        },
+        { video: true, audio: false }
+      ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+            throw err;
+          }
+        }
+      }
+      if (!stream) throw lastErr || new Error("No camera found.");
+
+      // If modal was closed while awaiting permission, release immediately
+      if ($("cameraIdModal")?.classList.contains("hidden")) {
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        return;
+      }
+
+      cameraStream = stream;
+      cameraVideoTrack = stream.getVideoTracks()[0] || null;
+      const vid = $("cameraVideo");
+      if (vid) {
+        vid.srcObject = stream;
+        const actualFacing = cameraVideoTrack?.getSettings?.().facingMode || cameraFacingMode;
+        vid.classList.toggle("is-mirrored", actualFacing === "user");
+        try { await vid.play(); } catch {}
+      }
+      applyCameraCapabilities(cameraVideoTrack);
+      const label = cameraVideoTrack?.label || "";
+      const isFront = (cameraVideoTrack?.getSettings?.().facingMode || cameraFacingMode) === "user";
+      setCameraStatus(
+        isFront ? "Live • Front" : (label ? "Live • Ready" : "Live • Rear"),
+        "live"
+      );
+    } catch (err) {
+      const name = err?.name || "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        showCameraFallback(
+          "Camera permission blocked",
+          "Allow camera access in your browser/site settings to use the live viewfinder, or tap below to snap with your device's camera app."
+        );
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        showCameraFallback(
+          "No camera detected",
+          "This device doesn't have an active camera available. You can still upload a photo, paste a screenshot, or pick from your phone camera."
+        );
+      } else {
+        showCameraFallback(
+          "Couldn't start camera",
+          err?.message || "Close other apps using your camera and try again, or use your device's built-in camera app."
+        );
+      }
+    } finally {
+      cameraStarting = false;
+    }
+  }
+
+  function openCameraIdModal({ target = "standalone", mode = "instant" } = {}) {
+    cameraTarget = target;
+    cameraMode = mode === "attach" ? "attach" : "instant";
+    syncCameraModeUI();
+    openModal("cameraIdModal");
+    startCameraStream();
+  }
+
+  async function flipCamera() {
+    cameraFacingMode = cameraFacingMode === "environment" ? "user" : "environment";
+    await startCameraStream();
+  }
+
+  async function toggleCameraTorch() {
+    if (!cameraVideoTrack || typeof cameraVideoTrack.applyConstraints !== "function") return;
+    const next = !cameraTorchOn;
+    try {
+      await cameraVideoTrack.applyConstraints({ advanced: [{ torch: next }] });
+      cameraTorchOn = next;
+      $("cameraTorchBtn")?.classList.toggle("active", next);
+    } catch {
+      showToast("Flash Unavailable", "This camera lens does not allow toggling the flash.", "warn");
+    }
+  }
+
+  async function applyCameraZoom(val) {
+    const num = Number(val);
+    const zoomLabel = document.querySelector(".camera-zoom-label");
+    if (zoomLabel && Number.isFinite(num)) zoomLabel.textContent = `${num.toFixed(1)}×`;
+    if (!cameraVideoTrack || typeof cameraVideoTrack.applyConstraints !== "function") return;
+    try {
+      await cameraVideoTrack.applyConstraints({ advanced: [{ zoom: num }] });
+    } catch {}
+  }
+
+  function tryAttachSilentGpsToAiContext() {
+    if (!navigator.geolocation || !navigator.permissions || typeof navigator.permissions.query !== "function") return;
+    navigator.permissions.query({ name: "geolocation" }).then((status) => {
+      if (status.state !== "granted") return;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (!hasValidCoords(lat, lng)) return;
+        aiContext.pendingExif = { datetime: formatExifDate(new Date()), lat, lng };
+        aiContext.location = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        reverseGeocodeCoords(lat, lng).then((place) => {
+          if (place && aiContext.pendingExif?.lat === lat && aiContext.pendingExif?.lng === lng) {
+            aiContext.location = place;
+          }
+        }).catch(() => {});
+      }, () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 });
+    }).catch(() => {});
+  }
+
+  async function handleCameraCapturedDataUrl(dataUrl, sourceLabel = "Camera photo") {
+    if (!dataUrl) return;
+    stopCameraStream();
+    closeModal("cameraIdModal");
+
+    const nowStr = formatExifDate(new Date());
+
+    if (cameraMode === "attach") {
+      if ($("logModal")?.classList.contains("hidden")) {
+        openLogModalNew();
+      }
+      setPhotoPreview(dataUrl);
+      if (nowStr && !$("inputDatetime").value) $("inputDatetime").value = nowStr;
+      showToast("Photo Captured!", `${sourceLabel} attached — ready to save or tap Smart AI Identify.`, "success");
+      return;
+    }
+
+    // Instant AI ID flow!
+    const preserveLogForm = cameraTarget === "logForm" && !$("logModal")?.classList.contains("hidden");
+    const loc = preserveLogForm ? $("inputLocation").value.trim() : "";
+    const dt = (preserveLogForm ? $("inputDatetime").value.trim() : "") || nowStr || "";
+    const notes = preserveLogForm ? $("inputNotes").value.trim() : "";
+    const sId = preserveLogForm ? $("editingSightingId").value.trim() : "";
+    const hint = preserveLogForm ? $("inputCommonName").value.trim() : "";
+
+    openAiModal({
+      photoDataUrl: dataUrl,
+      location: loc,
+      datetime: dt,
+      notes,
+      sourceMode: preserveLogForm ? "logForm" : "standalone",
+      sightingId: sId,
+      hint
+    });
+    switchAiMode("photo");
+    aiContext.videoFile = null;
+    if (!loc) tryAttachSilentGpsToAiContext();
+
+    if (AI && AI.getApiKey()) {
+      setAiStatus(`${sourceLabel} captured! Running instant AI identification...`, "info");
+      await runAiVisionAnalysis(false);
+    } else {
+      $("aiSettingsPanel")?.classList.remove("hidden");
+      if ($("toggleAiSettingsBtn")) $("toggleAiSettingsBtn").textContent = "Hide Settings";
+      setAiStatus(
+        `${sourceLabel} captured! Add your free Gemini API key once above for automatic Instant AI ID — or use Search Clues (No Key) below.`,
+        "warn"
+      );
+    }
+  }
+
+  function triggerCameraFlashFx() {
+    const fx = $("cameraFlashOverlay");
+    if (!fx) return;
+    fx.classList.add("flash");
+    requestAnimationFrame(() => {
+      setTimeout(() => fx.classList.remove("flash"), 50);
+    });
+  }
+
+  async function captureCameraFrame() {
+    const vid = $("cameraVideo");
+    if (!vid || !vid.videoWidth || !vid.videoHeight) {
+      showToast("Camera Not Ready", "Wait a moment for the live feed to start, or tap Native Camera.", "warn");
+      return;
+    }
+    triggerCameraFlashFx();
+    const maxDim = 1280;
+    const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
+    const w = Math.max(1, Math.round(vid.videoWidth * scale));
+    const h = Math.max(1, Math.round(vid.videoHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(vid, 0, 0, w, h);
+    const mime = supportsCanvasWebp() ? "image/webp" : "image/jpeg";
+    const dataUrl = canvas.toDataURL(mime, 0.82);
+    await handleCameraCapturedDataUrl(dataUrl, "Camera photo");
+  }
+
   function closeModal(id) {
     const el = $(id);
     if (el) el.classList.add("hidden");
+    if (id === "cameraIdModal") {
+      stopCameraStream();
+    }
     if (id === "lightboxModal") {
       const vid = $("lightboxVideo");
       if (vid) { try { vid.pause(); } catch {} vid.removeAttribute("src"); vid.classList.add("hidden"); }
@@ -11853,6 +12187,49 @@
     });
 
     // Smart AI Identification modal events
+    $("openCameraIdBtn")?.addEventListener("click", () => openCameraIdModal({ target: "standalone", mode: "instant" }));
+    $("openCameraFromAiBtn")?.addEventListener("click", () => {
+      const target = aiContext.sourceMode === "logForm" ? "logForm" : "aiModal";
+      openCameraIdModal({ target, mode: "instant" });
+    });
+    $("openCameraFromLogBtn")?.addEventListener("click", () => {
+      openCameraIdModal({ target: "logForm", mode: "instant" });
+    });
+    $("cameraShutterBtn")?.addEventListener("click", captureCameraFrame);
+    $("cameraFlipBtn")?.addEventListener("click", flipCamera);
+    $("cameraFlipSideBtn")?.addEventListener("click", flipCamera);
+    $("cameraTorchBtn")?.addEventListener("click", toggleCameraTorch);
+    $("cameraRetryBtn")?.addEventListener("click", startCameraStream);
+    $("cameraZoomSlider")?.addEventListener("input", (e) => applyCameraZoom(e.target.value));
+    $("cameraModeInstantBtn")?.addEventListener("click", () => {
+      cameraMode = "instant";
+      syncCameraModeUI();
+    });
+    $("cameraModeAttachBtn")?.addEventListener("click", () => {
+      cameraMode = "attach";
+      syncCameraModeUI();
+    });
+    $("cameraNativeFileInput")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        setCameraStatus("Processing photo...", "info");
+        const dataUrl = await compressImageToDataUrl(file, 1024, 0.78);
+        await handleCameraCapturedDataUrl(dataUrl, "Native camera photo");
+      } catch (err) {
+        showToast("Camera Photo Error", err?.message || "Could not process that photo.", "error");
+        setCameraStatus("Camera unavailable", "warn");
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && cameraStream) {
+        stopCameraStream();
+      } else if (!document.hidden && !$("cameraIdModal")?.classList.contains("hidden") && !cameraStream) {
+        startCameraStream();
+      }
+    });
+
     $("openAiIdBtn").addEventListener("click", () => openAiModal({ sourceMode: "standalone" }));
     $("openAiFromLogBtn").addEventListener("click", openAiModalFromLogForm);
     $("openGuideBtn")?.addEventListener("click", () => openModal("guideModal"));
@@ -12074,6 +12451,7 @@
       }
       if (e.key !== "Escape") return;
       if (!$("lightboxModal").classList.contains("hidden")) closeModal("lightboxModal");
+      else if (!$("cameraIdModal")?.classList.contains("hidden")) closeModal("cameraIdModal");
       else if (!$("challengeModal").classList.contains("hidden")) closeModal("challengeModal");
       else if (!$("authModal").classList.contains("hidden") && !(CLOUD?.getRequireAuth() && !CLOUD?.getCurrentUser())) closeModal("authModal");
       else if (!$("installModal").classList.contains("hidden")) closeModal("installModal");
