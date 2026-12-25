@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v106",
+      version: "v106",
+      date: "Dec 25, 2026",
+      title: "Community Vote: Find of the Month, Season & Year!",
+      highlights: [
+        "All signed-in WildSpot users can now vote for Find of the Month, Find of the Season, and Find of the Year right inside the Community tab!",
+        "Backed by Supabase with privacy-safe nominees (raw GPS masked), 1 vote per user per period, instant vote switching/unvoting, and a live Leading Find crown banner!",
+        "Browse past months, seasons & years, filter nominees, and tap any sighting card to open its full Encyclopedia dossier."
+      ]
+    },
+    {
       id: "v105",
       version: "v105",
       date: "Dec 25, 2026",
