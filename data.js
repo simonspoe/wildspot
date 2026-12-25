@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v90",
+      version: "v90",
+      date: "Dec 25, 2026",
+      title: "Multi-Subject AI Detection (ID Multiple Things in One Photo!)",
+      highlights: [
+        "Smart AI Photo ID now scans the entire scene (foreground, background, branches, water, leaves & sky) to detect up to 10 distinct animals, domestic breeds, plants, fungi, and wildlife signs in a single photo!",
+        "When 2+ things are found, a gold 'Distinct Things Found in This Photo!' grid appears with each item's position, confidence %, size/weight, a one-click 'Log This One →' button (keeps the photo open so you can log every single one!), and 'Focus AI' for a deep-dive ID on that exact item."
+      ]
+    },
+    {
       id: "v89",
       version: "v89",
       date: "Dec 25, 2026",
