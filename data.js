@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v113",
+      version: "v113",
+      date: "Dec 25, 2026",
+      title: "Fix: Dashboard Regional Badges Banner Now Shows ALL 7 Taxonomic Ranks!",
+      highlights: [
+        "Fixed the Dashboard's 'State / Territory Badges' & 'Country Badges' banner (previously only showed the 17 broad categories — saying 0 earned even when you had 100% of Pandion & Pandionidae!).",
+        "Now BOTH the Dashboard Regional Badges strip AND Trophy Case immediately show your earned Genus, Family, Order, Group, Class, Phylum & Kingdom badges (like 💎 Diamond Pandion & Pandionidae 1/1 in Florida, US & United States!) plus a 1-click 'All in Trophy Case →' shortcut!"
+      ]
+    },
+    {
       id: "v112",
       version: "v112",
       date: "Dec 25, 2026",
