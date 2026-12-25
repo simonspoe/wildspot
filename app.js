@@ -13315,6 +13315,16 @@
         <div class="ss-chip-row">
           ${SOUNDSCAPE.BIOMES.map((b) => `<button type="button" class="ss-chip-btn ${prefs.biome === b.id ? "active" : ""}" data-ss-biome="${b.id}" title="${escapeHtml(b.desc)}">${b.emoji} ${escapeHtml(b.label)}</button>`).join("")}
         </div>
+        <div style="font-size:0.71rem;color:#7dd3fc;margin-top:0.3rem;font-family:var(--font-mono);">
+          Now featuring: ${escapeHtml((SOUNDSCAPE.BIOMES.find((b) => b.id === prefs.biome)?.creatures) || "Ambient wildlife")}
+        </div>
+      </div>
+
+      <div>
+        <div class="ss-section-label">Time of Day (Changes Active Species!)</div>
+        <div class="ss-chip-row">
+          ${(SOUNDSCAPE.TIME_MODES || []).map((tm) => `<button type="button" class="ss-chip-btn ${prefs.timeMode === tm.id ? "active" : ""}" data-ss-time="${tm.id}">${tm.emoji} ${escapeHtml(tm.label)}</button>`).join("")}
+        </div>
       </div>
 
       <div>
@@ -13362,7 +13372,24 @@
     });
     body.querySelectorAll("[data-ss-biome]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        SOUNDSCAPE.updatePrefs({ biome: btn.dataset.ssBiome }, true);
+        const b = btn.dataset.ssBiome;
+        // Adjust smart default sliders so switching biomes sounds authentically distinct immediately!
+        const smartDefaults = {
+          rainforest: { frogsVol: 0.68, cricketsVol: 0.62, birdsVol: 0.35, windVol: 0.12 },
+          swamp: { frogsVol: 0.72, cricketsVol: 0.68, birdsVol: 0.3, windVol: 0.1 },
+          ocean: { frogsVol: 0, cricketsVol: 0, birdsVol: 0.45, windVol: 0.32, creekVol: 0 },
+          beach: { frogsVol: 0, cricketsVol: 0, birdsVol: 0.55, windVol: 0.24, creekVol: 0 },
+          desert: { frogsVol: 0, cricketsVol: 0.36, birdsVol: 0.25, windVol: 0.44, creekVol: 0 },
+          mountain: { frogsVol: 0, cricketsVol: 0.1, birdsVol: 0.52, windVol: 0.46, creekVol: 0.25 },
+          forest: { frogsVol: 0.1, cricketsVol: 0.22, birdsVol: 0.55, windVol: 0.2 }
+        };
+        SOUNDSCAPE.updatePrefs({ biome: b, ...(smartDefaults[b] || {}) }, true);
+        renderSoundscapeModal();
+      });
+    });
+    body.querySelectorAll("[data-ss-time]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SOUNDSCAPE.updatePrefs({ timeMode: btn.dataset.ssTime }, true);
         renderSoundscapeModal();
       });
     });
@@ -13403,13 +13430,16 @@
 
   if (SOUNDSCAPE) {
     SOUNDSCAPE.onStateChange(updateSoundscapeHeaderUI);
-    SOUNDSCAPE.setRealCallProvider(async () => {
-      const candidates = getDiscoveredSpeciesList().filter((s) => {
+    SOUNDSCAPE.setRealCallProvider(async (biomeId) => {
+      const biomeSpecies = (SOUNDSCAPE.BIOME_REAL_SPECIES && SOUNDSCAPE.BIOME_REAL_SPECIES[biomeId]) || [];
+      const userVocal = getDiscoveredSpeciesList().filter((s) => {
         const t = `${s.group || ""} ${s.taxClass || ""} ${s.commonName || ""}`.toLowerCase();
-        return /bird|aves|frog|toad|owl|hawk|osprey|cricket|katydid|cicada/.test(t);
+        return /bird|aves|frog|toad|owl|hawk|osprey|cricket|katydid|cicada|alligator|coyote/.test(t);
       });
-      if (!candidates.length) return null;
-      const pick = candidates[Math.floor(Math.random() * candidates.length)];
+      // Prefer authentic biome species 75% of the time when a biome is selected!
+      const pool = (biomeSpecies.length && Math.random() < 0.78) ? biomeSpecies : (userVocal.length ? userVocal : biomeSpecies);
+      if (!pool.length) return null;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
       const res = await fetchCandidateSoundLibrary({ commonName: pick.commonName, scientificName: pick.scientificName }, { sourceFilter: "all", page: 1 });
       const clips = res?.sounds || [];
       if (!clips.length) return null;
