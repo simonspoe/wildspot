@@ -8762,3 +8762,63 @@ details[open] > .form-details-summary {
   font-weight: 700;
   color: #e4e4e7;
 }
+
+/* ==================== Live In-App Updater (v108) ==================== */
+.update-app-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 13px;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 78, 59, 0.85));
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.18);
+}
+.update-banner-icon {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+.btn-update-now {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #6ee7b7;
+  background: #10b981;
+  color: #052e16;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.btn-update-now:hover {
+  background: #34d399;
+  transform: translateY(-1px);
+}
+.btn-update-now:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.update-ready-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 1.5px solid #0b0b0f;
+  box-shadow: 0 0 8px #10b981;
+  animation: updatePulse 1.6s ease-in-out infinite;
+}
+@keyframes updatePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.75; }
+}
+.ws-spin {
+  animation: wsSpin 0.85s linear infinite;
+}
+@keyframes wsSpin {
+  to { transform: rotate(360deg); }
+}
