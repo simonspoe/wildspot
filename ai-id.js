@@ -579,7 +579,7 @@ window.WILDSPOT_AI = (() => {
       taxSummary ? `Known taxonomy: ${taxSummary}` : "",
       location ? `User observed near: ${location}` : "",
       "Cover all well-established scientific facts AND clearly label scientific theories, hypotheses, evolutionary debates, and open mysteries.",
-      "Also thoroughly cover: (1) whether this species is commonly considered a pest or beneficial, (2) legality of keeping/collecting it and what federal/state/local permits are required (tailor to the user's location if given, e.g. Florida/FWC rules), (3) captive care requirements (enclosure, temperature/lighting/humidity, diet, enrichment, common mistakes — if illegal or unethical to keep as a pet, clearly state that and frame the care notes strictly as licensed rehab/sanctuary/educational reference), (4) SAFETY & FIRST AID (danger level, how to stay safe around it, emergency steps if bitten/stung/exposed including what NOT to do, and safe evidence-based home remedies to soothe minor sting/bite/rash pain), and (5) HUMAN USES & HISTORY (what this species has historically been or can be used for: food/edibility with strict toxicity/look-alike warnings, medicine, science/biomimicry, materials/crafts, pollination/pest control, cultural/historical value).",
+      "Also thoroughly cover: (1) whether this species is commonly considered a pest or beneficial, (2) legality of keeping/collecting it and what federal/state/local permits are required (tailor to the user's location if given, e.g. Florida/FWC rules), (3) captive care requirements (enclosure, temperature/lighting/humidity, diet, enrichment, common mistakes — if illegal or unethical to keep as a pet, clearly state that and frame the care notes strictly as licensed rehab/sanctuary/educational reference), (4) SPECIES-SPECIFIC SAFETY, FIRST AID & HEALING (danger level, exact injury/venom/toxin/disease mechanism unique to THIS species — never give generic advice! e.g., fire ant alkaloid pustules & never popping blisters vs honeybee barbed stinger scraping vs wasp multiple stings vs stingray hot-water soak vs brown recluse cool compress vs snakebite ER antivenom — plus exact steps to stay safe, emergency care, what NOT to do, safe home remedies to relieve pain, AND practical steps to help it heal faster without infection), and (5) HUMAN USES & HISTORY (what this species has historically been or can be used for: food/edibility with strict toxicity/look-alike warnings, medicine, science/biomimicry, materials/crafts, pollination/pest control, cultural/historical value).",
       "Do NOT invent fake citations or pretend unproven hypotheses are established fact.",
       "Return ONLY valid JSON matching this exact schema:",
       `{
@@ -649,11 +649,12 @@ window.WILDSPOT_AI = (() => {
   "safetyAndFirstAid": {
     "dangerLevel": "harmless | caution | venomous_toxic | dangerous",
     "dangerLabel": "Harmless | Use Caution | Venomous / Toxic | Dangerous — Keep Distance",
-    "risks": "Specific bite, sting, venom, toxin, disease (e.g. rabies/salmonella/Lyme), scratch, or rash risks.",
+    "risks": "Specific bite, sting, venom chemistry, toxin, spine, rash, or disease mechanism unique to THIS species.",
     "howToStaySafe": ["Practical safety rule 1", "Rule 2", "Rule 3"],
-    "firstAidEmergency": "Exact evidence-based first aid & when to call 911 / Poison Control (1-800-222-1222).",
-    "whatNotToDo": ["Dangerous myth or mistake to avoid (e.g., do not cut/suck venom or apply a tourniquet)"],
-    "soothingHomeRemedies": ["Safe soothing remedy for minor sting/bite/rash pain (e.g., cold compress, baking soda paste, calamine, oatmeal bath)"]
+    "firstAidEmergency": "Exact species-specific evidence-based first aid & when to call 911 / Poison Control (1-800-222-1222).",
+    "whatNotToDo": ["Dangerous myth or mistake to avoid specific to THIS species (e.g., never pop fire ant blisters, never squeeze a honeybee venom sac, never pee on jellyfish stings)"],
+    "soothingHomeRemedies": ["Safe soothing remedy tailored to THIS species to ease pain/burning/itching quickly"],
+    "healingFaster": ["Practical recovery step tailored to THIS species to calm inflammation, protect skin, prevent infection, and help it heal faster"]
   },
   "humanUses": {
     "summary": "Overview of how humans have historically used or currently benefit from this species.",
