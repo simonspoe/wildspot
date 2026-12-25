@@ -11250,6 +11250,7 @@
     $("tabDashboardBtn").addEventListener("click", () => switchPageTab("dashboard"));
     $("tabAroundBtn")?.addEventListener("click", () => switchPageTab("around"));
     $("tabEncyclopediaBtn").addEventListener("click", () => switchPageTab("encyclopedia"));
+    $("tabFoodWebBtn")?.addEventListener("click", () => switchPageTab("foodweb"));
     $("aroundRefreshBtn")?.addEventListener("click", () => loadAroundYouForecast(true));
     $("aroundApplyLocBtn")?.addEventListener("click", applyAroundLocationInput);
     $("aroundLocationInput")?.addEventListener("keydown", (e) => {
