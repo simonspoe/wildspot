@@ -2039,6 +2039,34 @@
     );
 
     const isNew = !editingId;
+    if (isNew) {
+      // Duplicate Sighting Guard: warn if same species logged within ±20 min and close location
+      const targetTime = new Date(record.datetime).getTime();
+      const dup = state.sightings.find((ex) => {
+        if ((ex.commonName || "").toLowerCase() !== (record.commonName || "").toLowerCase()) return false;
+        const exTime = new Date(ex.datetime).getTime();
+        if (Number.isFinite(targetTime) && Number.isFinite(exTime) && Math.abs(targetTime - exTime) > 20 * 60 * 1000) return false;
+        if (hasValidCoords(ex.lat, ex.lng) && hasValidCoords(record.lat, record.lng)) {
+          const dLat = (ex.lat - record.lat) * 111;
+          const dLng = (ex.lng - record.lng) * 96;
+          return Math.hypot(dLat, dLng) < 0.35;
+        }
+        return (ex.location || "").toLowerCase() === (record.location || "").toLowerCase();
+      });
+      if (dup && !window.confirm(`Possible duplicate sighting!\n\nYou already logged "${dup.commonName}" at ${dup.location} around ${formatDisplayDate(dup.datetime)}.\n\nSave this one too?`)) {
+        return;
+      }
+
+      // Active Field Trip auto-tagging
+      if (activeTrip && activeTrip.id) {
+        record.tripId = activeTrip.id;
+        const tripTag = `[Trip: ${activeTrip.name}]`;
+        if (!String(record.notes || "").includes(tripTag)) {
+          record.notes = record.notes ? `${record.notes}\n${tripTag}` : tripTag;
+        }
+      }
+    }
+
     if (editingId) {
       const idx = state.sightings.findIndex((s) => s.id === editingId);
       if (idx >= 0) state.sightings[idx] = record;
@@ -2049,6 +2077,8 @@
 
     saveSightings(true);
     closeModal("logModal");
+    if (isNew && typeof markWishListFoundIfMatched === "function") markWishListFoundIfMatched(record);
+    if (typeof updateActiveTripBanner === "function") updateActiveTripBanner();
     renderAll();
     const earnedNewBadges = computeFirstDiscoveryBadges().filter(
       (b) => !prevBadgeKeys.has(`${b.rankKey}::${String(b.name || "").toLowerCase()}`)
@@ -2756,6 +2786,7 @@
             <div class="card-footer">
               <span class="mono-inline" style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(cm.label)}</span>
               <div class="card-actions-right">
+                <button type="button" class="card-action-btn" data-share-card-id="${escapeHtml(s.id)}" title="Generate &amp; share a trading-card image">Card</button>
                 <button type="button" class="card-action-btn" data-range-card-id="${escapeHtml(s.id)}" title="Show range map &amp; seasonal migration path">Range</button>
                 <button type="button" class="card-action-btn" data-encyc-card-id="${escapeHtml(s.id)}" title="Open full species encyclopedia">Info</button>
                 ${hasPhoto ? `<button type="button" class="card-action-btn" data-ai-card-id="${escapeHtml(s.id)}" title="Smart AI Identify this photo">AI ID</button>` : ""}
@@ -3233,6 +3264,9 @@
     container.querySelectorAll("[data-rarity-id]").forEach((el) => {
       el.addEventListener("click", () => showRarityBreakdownToast(el.dataset.rarityId));
     });
+    container.querySelectorAll("[data-share-card-id]").forEach((btn) => {
+      btn.addEventListener("click", () => generateAndShareSightingCard(btn.dataset.shareCardId));
+    });
     container.querySelectorAll("[data-range-card-id]").forEach((btn) => {
       btn.addEventListener("click", () => openRangeForSighting(btn.dataset.rangeCardId));
     });
@@ -3632,6 +3666,15 @@
 
     markersLayer = L.layerGroup().addTo(map);
 
+    // Re-run screen-pixel clustering smoothly when zoom level changes
+    let clusterZoomTimer = null;
+    map.on("zoomend", () => {
+      clearTimeout(clusterZoomTimer);
+      clusterZoomTimer = setTimeout(() => {
+        if (lastRenderedMapSightings) renderMapPins(lastRenderedMapSightings);
+      }, 90);
+    });
+
     // Keep tiles full-bleed across viewport resizes
     window.addEventListener("resize", () => {
       if (map) map.invalidateSize();
@@ -3754,8 +3797,11 @@
     }
   }
 
+  let lastRenderedMapSightings = null;
+
   function renderMapPins(sightings) {
     if (!map || !markersLayer) return;
+    lastRenderedMapSightings = Array.isArray(sightings) ? sightings : [];
     markersLayer.clearLayers();
 
     const exactBuckets = new Map();
@@ -3763,6 +3809,11 @@
     const bounds = [];
     let exactCount = 0;
     let pinned = 0;
+
+    // Zero-dependency screen-pixel clustering when zoomed out (< 14) with 2+ nearby pins
+    const curZoom = typeof map.getZoom === "function" ? map.getZoom() : 10;
+    const enableClustering = curZoom < 14 && lastRenderedMapSightings.length > 8;
+    const pendingClusterItems = [];
 
     sightings.forEach((s) => {
       const resolved = resolveSightingCoords(s);
@@ -3887,10 +3938,59 @@
         }
       });
 
-      marker.addTo(markersLayer);
+      if (enableClustering) {
+        pendingClusterItems.push({ marker, lat, lng, s });
+      } else {
+        marker.addTo(markersLayer);
+      }
       bounds.push([lat, lng]);
       pinned++;
     });
+
+    if (enableClustering && pendingClusterItems.length) {
+      const clusters = [];
+      const radiusPx = 44;
+      pendingClusterItems.forEach((item) => {
+        const pt = map.latLngToLayerPoint([item.lat, item.lng]);
+        let found = null;
+        for (const cl of clusters) {
+          if (Math.hypot(cl.pt.x - pt.x, cl.pt.y - pt.y) <= radiusPx) {
+            found = cl;
+            break;
+          }
+        }
+        if (found) {
+          found.items.push(item);
+          found.latSum += item.lat;
+          found.lngSum += item.lng;
+        } else {
+          clusters.push({ pt, items: [item], latSum: item.lat, lngSum: item.lng });
+        }
+      });
+
+      clusters.forEach((cl) => {
+        if (cl.items.length === 1) {
+          cl.items[0].marker.addTo(markersLayer);
+        } else {
+          const cLat = cl.latSum / cl.items.length;
+          const cLng = cl.lngSum / cl.items.length;
+          const clusterMarker = L.marker([cLat, cLng], {
+            icon: L.divIcon({
+              className: "ws-pin-wrapper",
+              html: `<div class="wildspot-cluster-pin" title="${cl.items.length} sightings — click to zoom in">${cl.items.length}</div>`,
+              iconSize: [42, 42],
+              iconAnchor: [21, 21]
+            }),
+            zIndexOffset: 420
+          });
+          clusterMarker.on("click", () => {
+            const cBounds = cl.items.map((x) => [x.lat, x.lng]);
+            map.fitBounds(cBounds, { padding: [52, 52], maxZoom: Math.min(16, curZoom + 3) });
+          });
+          clusterMarker.addTo(markersLayer);
+        }
+      });
+    }
 
     // Render accepted friends' sightings on the map (read-only sky-blue pins)
     let friendPinned = 0;
@@ -5920,7 +6020,12 @@
   }
 
   function cleanAudioTitle(raw, fallback) {
-    return String(raw || fallback || "Field Recording")
+    let s = String(raw || "").trim();
+    // Strip raw JSON metadata strings returned by some GBIF providers (e.g. {"evidenceOfPresence":"organism"})
+    if ((s.startsWith("{") && s.endsWith("}")) || (s.startsWith("[") && s.endsWith("]")) || /"evidenceOfPresence"|"scientificName"|"occurrenceID"/i.test(s)) {
+      s = "";
+    }
+    return String(s || fallback || "Field Recording")
       .replace(/^File:/i, "")
       .replace(/\.(ogg|oga|mp3|wav|m4a|flac|webm|opus)$/i, "")
       .replace(/[_]+/g, " ")
@@ -7671,20 +7776,136 @@
     else if (tone === "warn") el.classList.add("warn");
   }
 
+  let cameraMediaRecorder = null;
+  let cameraRecChunks = [];
+  let cameraRecTimerId = null;
+  let cameraRecSeconds = 0;
+  let cameraPendingReviewDataUrl = "";
+  let cameraPinchStartDist = 0;
+  let cameraPinchStartZoom = 1;
+  let cameraDigitalZoom = 1;
+
   function syncCameraModeUI() {
     $("cameraModeInstantBtn")?.classList.toggle("active", cameraMode === "instant");
     $("cameraModeAttachBtn")?.classList.toggle("active", cameraMode === "attach");
+    $("cameraModeVideoBtn")?.classList.toggle("active", cameraMode === "video");
     const shutter = $("cameraShutterBtn");
     if (shutter) {
       shutter.classList.toggle("instant-mode", cameraMode === "instant");
-      shutter.title = cameraMode === "instant" ? "Snap & Instant AI ID" : "Take Photo Only";
+      shutter.classList.toggle("video-mode", cameraMode === "video");
+      shutter.classList.toggle("recording", Boolean(cameraMediaRecorder && cameraMediaRecorder.state === "recording"));
+      shutter.title = cameraMode === "video"
+        ? (cameraMediaRecorder && cameraMediaRecorder.state === "recording" ? "Stop Recording" : "Start Video Clip (max 30s)")
+        : (cameraMode === "instant" ? "Snap & Instant AI ID" : "Take Photo Only");
       shutter.setAttribute("aria-label", shutter.title);
     }
     const hint = document.querySelector(".reticle-hint");
     if (hint) {
-      hint.textContent = cameraMode === "instant"
-        ? "Center subject — snaps & runs instant AI ID"
-        : "Center subject — attaches photo to sighting";
+      hint.textContent = cameraMode === "video"
+        ? "Tap shutter to record up to 30s clip"
+        : (cameraMode === "instant"
+          ? "Tap to focus • pinch to zoom • Instant AI ID"
+          : "Tap to focus • pinch to zoom • Photo Only");
+    }
+  }
+
+  function stopCameraVideoRecording() {
+    if (cameraRecTimerId) {
+      clearInterval(cameraRecTimerId);
+      cameraRecTimerId = null;
+    }
+    $("cameraRecTimer")?.classList.add("hidden");
+    if (cameraMediaRecorder && cameraMediaRecorder.state === "recording") {
+      try { cameraMediaRecorder.stop(); } catch {}
+    }
+    syncCameraModeUI();
+  }
+
+  function startOrStopCameraVideo() {
+    if (cameraMediaRecorder && cameraMediaRecorder.state === "recording") {
+      stopCameraVideoRecording();
+      return;
+    }
+    if (!cameraStream || typeof MediaRecorder === "undefined") {
+      showToast("Video Unavailable", "In-app video recording is not supported on this browser — use Native Camera.", "warn");
+      return;
+    }
+    cameraRecChunks = [];
+    const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find((m) => {
+      try { return MediaRecorder.isTypeSupported(m); } catch { return false; }
+    }) || "";
+    try {
+      cameraMediaRecorder = new MediaRecorder(cameraStream, mimeType ? { mimeType } : undefined);
+    } catch (err) {
+      showToast("Video Error", err?.message || "Could not start video recorder.", "error");
+      return;
+    }
+    cameraMediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) cameraRecChunks.push(ev.data);
+    };
+    cameraMediaRecorder.onstop = async () => {
+      const chunks = cameraRecChunks.slice();
+      cameraRecChunks = [];
+      const blobType = mimeType || "video/webm";
+      cameraMediaRecorder = null;
+      syncCameraModeUI();
+      if (!chunks.length) return;
+      const ext = blobType.includes("mp4") ? "mp4" : "webm";
+      const file = new File(chunks, `wildspot-clip-${Date.now()}.${ext}`, { type: blobType });
+      stopCameraStream();
+      closeModal("cameraIdModal");
+      if ($("logModal")?.classList.contains("hidden")) openLogModalNew();
+      await processSightingPhotoFile(file, "Camera video");
+      showToast("Video Clip Ready!", "Attached your in-app clip to the sighting form.", "success");
+    };
+    cameraRecSeconds = 0;
+    const timerEl = $("cameraRecTimer");
+    if (timerEl) { timerEl.textContent = "REC 0:00"; timerEl.classList.remove("hidden"); }
+    cameraRecTimerId = setInterval(() => {
+      cameraRecSeconds++;
+      if (timerEl) timerEl.textContent = `REC 0:${String(cameraRecSeconds).padStart(2, "0")}`;
+      if (cameraRecSeconds >= 30) stopCameraVideoRecording();
+    }, 1000);
+    cameraMediaRecorder.start(250);
+    syncCameraModeUI();
+  }
+
+  function showCameraReview(dataUrl) {
+    cameraPendingReviewDataUrl = dataUrl;
+    const img = $("cameraReviewImg");
+    if (img) img.src = dataUrl;
+    $("cameraReviewOverlay")?.classList.remove("hidden");
+  }
+
+  function hideCameraReview() {
+    cameraPendingReviewDataUrl = "";
+    $("cameraReviewOverlay")?.classList.add("hidden");
+  }
+
+  function showCameraFocusRing(clientX, clientY) {
+    const stage = $("cameraStage");
+    const ring = $("cameraFocusRing");
+    if (!stage || !ring) return;
+    const rect = stage.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    ring.classList.remove("hidden");
+    ring.style.animation = "none";
+    void ring.offsetWidth;
+    ring.style.animation = "";
+
+    // Attempt hardware tap-to-focus when supported by device camera
+    if (cameraVideoTrack && typeof cameraVideoTrack.applyConstraints === "function") {
+      try {
+        const caps = cameraVideoTrack.getCapabilities?.() || {};
+        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("single-shot")) {
+          cameraVideoTrack.applyConstraints({
+            advanced: [{ focusMode: "single-shot", pointsOfInterest: [{ x: x / rect.width, y: y / rect.height }] }]
+          }).catch(() => {});
+        }
+      } catch {}
     }
   }
 
@@ -7964,6 +8185,10 @@
   }
 
   async function captureCameraFrame() {
+    if (cameraMode === "video") {
+      startOrStopCameraVideo();
+      return;
+    }
     const vid = $("cameraVideo");
     if (!vid || !vid.videoWidth || !vid.videoHeight) {
       showToast("Camera Not Ready", "Wait a moment for the live feed to start, or tap Native Camera.", "warn");
@@ -7981,6 +8206,11 @@
     ctx.drawImage(vid, 0, 0, w, h);
     const mime = supportsCanvasWebp() ? "image/webp" : "image/jpeg";
     const dataUrl = canvas.toDataURL(mime, 0.82);
+
+    if ($("cameraReviewCheck")?.checked) {
+      showCameraReview(dataUrl);
+      return;
+    }
     await handleCameraCapturedDataUrl(dataUrl, "Camera photo");
   }
 
@@ -7988,7 +8218,12 @@
     const el = $(id);
     if (el) el.classList.add("hidden");
     if (id === "cameraIdModal") {
+      hideCameraReview();
+      stopCameraVideoRecording();
       stopCameraStream();
+    }
+    if (id === "recapModal") {
+      stopRecapAutoTimer();
     }
     if (id === "lightboxModal") {
       const vid = $("lightboxVideo");
@@ -8025,7 +8260,25 @@
   function loadEncycCache() {
     try {
       const raw = JSON.parse(localStorage.getItem(ENCYC_CACHE_KEY) || "{}");
-      if (raw && typeof raw === "object") encycCache = raw;
+      if (raw && typeof raw === "object") {
+        // Auto-upgrade pre-v73 cached evolutionary/deep-time milestones from "Proven Fact" -> "Widely Accepted Theory"
+        const evoRe = /\b(evolut|evolv|ancestor|lineage|million years|billion years|cretaceous|jurassic|triassic|pleistocene|paleozoic|mesozoic|cenozoic|ice age|asteroid|pangaea|gondwana|speciation|diverged|fossil record|extinct(?:ion)? event|dinosaurs?)\b/i;
+        Object.values(raw).forEach((entry) => {
+          const hist = entry?.speciesHistory || entry?.dossier?.speciesHistory || entry?.data?.speciesHistory;
+          if (Array.isArray(hist)) {
+            hist.forEach((step) => {
+              if (!step || typeof step !== "object") return;
+              const status = String(step.certainty || step.status || "");
+              const text = `${step.era || ""} ${step.event || ""}`;
+              if (/proven/i.test(status) && evoRe.test(text)) {
+                step.certainty = "Widely Accepted Theory";
+                step.status = "Widely Accepted Theory";
+              }
+            });
+          }
+        });
+        encycCache = raw;
+      }
     } catch {
       encycCache = {};
     }
@@ -12209,6 +12462,53 @@
       cameraMode = "attach";
       syncCameraModeUI();
     });
+    $("cameraModeVideoBtn")?.addEventListener("click", () => {
+      cameraMode = "video";
+      syncCameraModeUI();
+    });
+    $("cameraRetakeBtn")?.addEventListener("click", hideCameraReview);
+    $("cameraReviewSaveBtn")?.addEventListener("click", async () => {
+      const url = cameraPendingReviewDataUrl;
+      hideCameraReview();
+      cameraMode = "attach";
+      await handleCameraCapturedDataUrl(url, "Camera photo");
+    });
+    $("cameraReviewIdBtn")?.addEventListener("click", async () => {
+      const url = cameraPendingReviewDataUrl;
+      hideCameraReview();
+      cameraMode = "instant";
+      await handleCameraCapturedDataUrl(url, "Camera photo");
+    });
+    $("cameraStage")?.addEventListener("click", (e) => {
+      if (e.target.closest("#cameraFallbackBox, #cameraReviewOverlay, button, label")) return;
+      showCameraFocusRing(e.clientX, e.clientY);
+    });
+    $("cameraStage")?.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        cameraPinchStartDist = Math.hypot(dx, dy);
+        const zs = $("cameraZoomSlider");
+        cameraPinchStartZoom = zs && !$("cameraZoomWrap")?.classList.contains("hidden") ? Number(zs.value || 1) : cameraDigitalZoom;
+      }
+    }, { passive: true });
+    $("cameraStage")?.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && cameraPinchStartDist > 0) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const scale = Math.hypot(dx, dy) / cameraPinchStartDist;
+        const zs = $("cameraZoomSlider");
+        if (zs && !$("cameraZoomWrap")?.classList.contains("hidden")) {
+          const next = Math.max(Number(zs.min || 1), Math.min(Number(zs.max || 4), cameraPinchStartZoom * scale));
+          zs.value = String(next);
+          applyCameraZoom(next);
+        } else {
+          cameraDigitalZoom = Math.max(1, Math.min(3, cameraPinchStartZoom * scale));
+          const v = $("cameraVideo");
+          if (v) v.style.transform = `${v.classList.contains("is-mirrored") ? "scaleX(-1) " : ""}scale(${cameraDigitalZoom.toFixed(2)})`;
+        }
+      }
+    }, { passive: true });
     $("cameraNativeFileInput")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       e.target.value = "";
@@ -12651,12 +12951,19 @@
 
   async function cloudUpsertSightingBg(sighting) {
     if (!CLOUD || !CLOUD.getCurrentUser()) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      enqueueOfflineSighting(sighting);
+      setSyncDotState("offline");
+      return;
+    }
     setSyncDotState("syncing");
     try {
       await CLOUD.upsertSighting(sighting);
+      removeFromOfflineQueue(sighting.id);
       setSyncDotState("synced");
       $("cloudLastSyncText").textContent = formatLastSyncLabel(CLOUD.getLastSync());
     } catch {
+      enqueueOfflineSighting(sighting);
       setSyncDotState("error");
     }
   }
@@ -13375,10 +13682,10 @@
       .filter(Boolean).join(" ").toLowerCase();
     const k = String(sp?.kingdom || "").toLowerCase();
 
-    if (k === "fungi" || /mushroom|fung|vulture|millipede|dung|carrion|decompos|bracket|polypore|agaric|amanita/.test(txt)) {
+    if (k === "fungi" || (k !== "animalia" && k !== "plantae" && /mushroom|fung|bracket|polypore|agaric|amanita/.test(txt)) || /vulture|millipede|dung beetle|carrion beetle|decompos/.test(txt)) {
       return { tier: "decomposer", tags: ["decomposer"], eats: ["dead_organic"] };
     }
-    if (k === "plantae" || /plant|tree|oak|pine|fern|flower|grass|vine|moss|palm|shrub|milkweed|algae/.test(txt)) {
+    if (k === "plantae" || (k !== "animalia" && /\b(plant|tree|oak|pine|fern|flower|grass|vine|moss|palm|shrub|milkweed|algae)\b/.test(txt))) {
       return { tier: "producer", tags: ["plant", /milkweed|asclepias/.test(txt) ? "milkweed" : "nectar"], eats: [] };
     }
     if (/eagle|hawk|osprey|pandion|owl|falcon|alligator|crocodil|shark|bobcat|cougar|coyote|wolf|bear|cobra|rattlesnake|cottonmouth|water moccasin|coral snake|python|boa/.test(txt)) {
@@ -13694,7 +14001,11 @@
           ${SOUNDSCAPE.BIOMES.map((b) => `<button type="button" class="ss-chip-btn ${prefs.biome === b.id ? "active" : ""}" data-ss-biome="${b.id}" title="${escapeHtml(b.desc)}">${b.emoji} ${escapeHtml(b.label)}</button>`).join("")}
         </div>
         <div style="font-size:0.71rem;color:#7dd3fc;margin-top:0.3rem;font-family:var(--font-mono);">
-          Now featuring: ${escapeHtml((SOUNDSCAPE.BIOMES.find((b) => b.id === prefs.biome)?.creatures) || "Ambient wildlife")}
+          Now featuring: ${escapeHtml((() => {
+            const b = SOUNDSCAPE.BIOMES.find((x) => x.id === prefs.biome);
+            if (!b) return "Ambient wildlife";
+            return prefs.timeMode === "day" ? (b.creaturesDay || b.creatures) : b.creatures;
+          })())}
         </div>
       </div>
 
@@ -15008,6 +15319,790 @@
     ).join("");
   }
 
+  // ==================== v78: Offline Queue, CSV, Taxonomy Cleanup, Share Card, Wish List, Trips & Year Recap ====================
+  const OFFLINE_QUEUE_KEY = "wildspot_offline_queue_v1";
+  const WISHLIST_KEY = "wildspot_wishlist_v1";
+  const TRIPS_KEY = "wildspot_trips_v1";
+  const ACTIVE_TRIP_KEY = "wildspot_active_trip_v1";
+
+  let offlineQueue = [];
+  let wishList = [];
+  let pastTrips = [];
+  let activeTrip = null;
+
+  // --- 1) Offline Sighting Sync Queue ---
+  function loadOfflineQueue() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
+      offlineQueue = Array.isArray(raw) ? raw : [];
+    } catch { offlineQueue = []; }
+    updateOfflineQueueUI();
+  }
+  function saveOfflineQueue() {
+    try { localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(offlineQueue)); } catch {}
+    updateOfflineQueueUI();
+  }
+  function enqueueOfflineSighting(sighting) {
+    if (!sighting || !sighting.id) return;
+    offlineQueue = offlineQueue.filter((q) => q.id !== sighting.id);
+    offlineQueue.push({ id: sighting.id, commonName: sighting.commonName, sighting, queuedAt: new Date().toISOString() });
+    saveOfflineQueue();
+  }
+  function removeFromOfflineQueue(id) {
+    const next = offlineQueue.filter((q) => q.id !== id);
+    if (next.length !== offlineQueue.length) {
+      offlineQueue = next;
+      saveOfflineQueue();
+    }
+  }
+  function updateOfflineQueueUI() {
+    const n = offlineQueue.length;
+    const quickBtn = $("quickOfflineSyncBtn");
+    const quickText = $("quickOfflineSyncText");
+    if (quickBtn) quickBtn.classList.toggle("hidden", n === 0);
+    if (quickText) quickText.textContent = `${n} pending sync`;
+    const desc = $("offlineQueueDesc");
+    if (desc) {
+      desc.textContent = n === 0
+        ? "All caught up! Sightings logged without cell signal auto-save here and upload when you reconnect."
+        : `${n} sighting${n === 1 ? "" : "s"} waiting to upload to the cloud (saved safely on this device).`;
+    }
+    const syncBtn = $("syncOfflineQueueBtn");
+    if (syncBtn) syncBtn.disabled = n === 0;
+  }
+  async function flushOfflineQueue() {
+    if (!offlineQueue.length) return;
+    if (!CLOUD || !CLOUD.getCurrentUser()) {
+      showToast("Sign In to Sync", `${offlineQueue.length} offline sighting(s) ready — sign in to upload.`, "info");
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      showToast("Still Offline", "Connect to Wi-Fi or cell service to upload queued sightings.", "warn");
+      return;
+    }
+    let synced = 0;
+    const remaining = [];
+    for (const item of offlineQueue) {
+      try {
+        const latest = state.sightings.find((s) => s.id === item.id) || item.sighting;
+        await CLOUD.upsertSighting(latest);
+        synced++;
+      } catch {
+        remaining.push(item);
+      }
+    }
+    offlineQueue = remaining;
+    saveOfflineQueue();
+    if (synced > 0) {
+      setSyncDotState("synced");
+      showToast("Offline Queue Synced!", `Uploaded ${synced} sighting${synced === 1 ? "" : "s"} to the cloud.`, "success");
+    }
+  }
+
+  // --- 2) Export CSV Spreadsheet ---
+  function downloadCsvExport() {
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const headers = [
+      "Common Name", "Scientific Name", "Condition", "Status", "Origin", "Variant",
+      "Conservation", "Date/Time", "Location", "Lat", "Lng",
+      "Kingdom", "Phylum", "Class", "Order", "Group", "Family", "Genus",
+      "Rarity Tier", "WildSpot Points", "Notes"
+    ];
+    const rows = state.sightings.map((s) => {
+      const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : { total: 0 };
+      return [
+        s.commonName, s.scientificName, s.condition, s.status, s.origin, s.variant || "standard",
+        s.conservation, s.datetime, s.location, s.lat ?? "", s.lng ?? "",
+        s.kingdom, s.phylum, s.taxClass, s.order, s.group, s.family, s.genus,
+        s.rarity?.tier || "", bd.total || 0, s.notes || ""
+      ].map(esc).join(",");
+    });
+    const csv = [headers.map(esc).join(","), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `wildspot-sightings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("CSV Exported!", `Downloaded ${rows.length} sightings to spreadsheet CSV.`, "success");
+  }
+
+  // --- 3) Standardize Taxonomy Cleanup Tool ---
+  function cleanupTaxonomyTypos() {
+    const FIXES = {
+      phylum: { "artropoda": "Arthropoda", "anthophyta": "Tracheophyta", "mollusk": "Mollusca", "chordates": "Chordata" },
+      taxClass: { "fishes": "Actinopterygii", "fish": "Actinopterygii", "amphibians": "Amphibia", "reptiles": "Reptilia", "birds": "Aves", "mammals": "Mammalia", "insects": "Insecta", "arachnids": "Arachnida" },
+      group: { "fish": "Fishes", "bird": "Birds", "reptile": "Reptiles", "amphibian": "Amphibians", "mammal": "Mammals", "insect": "Insects", "arachnid": "Arachnids", "plant": "Plants", "fungus": "Fungi", "mollusk": "Mollusks" },
+      kingdom: { "animals": "Animalia", "animal": "Animalia", "plants": "Plantae", "plant": "Plantae", "fungus": "Fungi" }
+    };
+    let fixedCount = 0;
+    const touched = [];
+    state.sightings.forEach((s) => {
+      let changed = false;
+      Object.entries(FIXES).forEach(([field, map]) => {
+        const raw = String(s[field] || "").trim().replace(/\s+/g, " ");
+        if (!raw) return;
+        const mapped = map[raw.toLowerCase()];
+        const next = mapped || raw;
+        if (next !== s[field]) {
+          s[field] = next;
+          changed = true;
+        }
+      });
+      if (changed) {
+        fixedCount++;
+        touched.push(s);
+      }
+    });
+    if (fixedCount === 0) {
+      showToast("All Clean!", "No taxonomy typos or duplicates were found across your sightings.", "info");
+      return;
+    }
+    saveSightings(true);
+    renderAll();
+    touched.forEach((s) => { if (typeof cloudUpsertSightingBg === "function") cloudUpsertSightingBg(s); });
+    showToast("Taxonomy Standardized!", `Cleaned up ${fixedCount} sighting${fixedCount === 1 ? "" : "s"}!`, "success");
+  }
+
+  // --- 4) Shareable Sighting Trading Card PNG ---
+  async function generateAndShareSightingCard(id) {
+    const s = state.sightings.find((x) => x.id === id);
+    if (!s) return;
+    const W = 1080, H = 1350;
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    // Rich crimson-obsidian gradient background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#120609");
+    bg.addColorStop(0.55, "#1f0b12");
+    bg.addColorStop(1, "#08090d");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Subtle card border glow
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(36, 36, W - 72, H - 72);
+
+    // Header
+    ctx.fillStyle = "#fca5a5";
+    ctx.font = "bold 32px Inter, sans-serif";
+    ctx.fillText("WILDSPOT SIGHTING CARD", 84, 118);
+
+    // Photo frame
+    const imgBoxX = 84, imgBoxY = 160, imgBoxW = W - 168, imgBoxH = 660;
+    ctx.fillStyle = "#09090b";
+    ctx.fillRect(imgBoxX, imgBoxY, imgBoxW, imgBoxH);
+    if (s.photo) {
+      await new Promise((resolve) => {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        im.onload = () => {
+          const ratio = Math.max(imgBoxW / im.width, imgBoxH / im.height);
+          const nw = im.width * ratio, nh = im.height * ratio;
+          const sx = (imgBoxW - nw) / 2, sy = (imgBoxH - nh) / 2;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(imgBoxX, imgBoxY, imgBoxW, imgBoxH); ctx.clip();
+          ctx.drawImage(im, imgBoxX + sx, imgBoxY + sy, nw, nh);
+          ctx.restore();
+          resolve();
+        };
+        im.onerror = resolve;
+        im.src = s.photo;
+      });
+    } else {
+      ctx.fillStyle = "#52525b";
+      ctx.font = "bold 54px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(pickTaxonBadgeGlyph(s.commonName || s.group, "family"), W / 2, imgBoxY + imgBoxH / 2 + 18);
+      ctx.textAlign = "left";
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(imgBoxX, imgBoxY, imgBoxW, imgBoxH);
+
+    // Species Info
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 58px Inter, sans-serif";
+    ctx.fillText(String(s.commonName || "Unknown").slice(0, 28), 84, 908);
+
+    ctx.fillStyle = "#d4d4d8";
+    ctx.font = "italic 36px Inter, sans-serif";
+    ctx.fillText(String(s.scientificName || "").slice(0, 42), 84, 962);
+
+    const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : { total: 0 };
+    ctx.fillStyle = "#fde047";
+    ctx.font = "800 52px Inter, sans-serif";
+    ctx.fillText(`${Number(bd.total || 0).toLocaleString()} PTS`, 84, 1052);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 30px Inter, sans-serif";
+    ctx.fillText(`${s.rarity?.tier || getConservationMeta(s.conservation).label}  •  ${getConditionMeta(s.condition).label}`, 84, 1108);
+    ctx.fillText(`📍 ${String(s.location || "").slice(0, 42)}`, 84, 1184);
+    ctx.fillText(`📅 ${formatDisplayDate(s.datetime)}`, 84, 1236);
+
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+    if (!blob) return;
+    const fname = `wildspot-${String(s.commonName || "card").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+    const file = new File([blob], fname, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `${s.commonName} — WildSpot Card` }); return; } catch {}
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = fname; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("Card Downloaded!", `Saved ${fname} — ready to share!`, "success");
+  }
+
+  // --- 5) Target / Wish List ("Still Want to Find") ---
+  function loadWishList() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WISHLIST_KEY) || "[]");
+      wishList = Array.isArray(raw) ? raw : [];
+    } catch { wishList = []; }
+    updateWishListBadge();
+  }
+  function saveWishList() {
+    try { localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishList)); } catch {}
+    updateWishListBadge();
+  }
+  function updateWishListBadge() {
+    const remaining = wishList.filter((w) => !w.found).length;
+    if ($("wishListCountBadge")) $("wishListCountBadge").textContent = String(remaining);
+  }
+  function markWishListFoundIfMatched(sighting) {
+    const cn = String(sighting?.commonName || "").toLowerCase().trim();
+    const sn = String(sighting?.scientificName || "").toLowerCase().trim();
+    let hit = null;
+    wishList.forEach((w) => {
+      if (w.found) return;
+      const wc = String(w.commonName || "").toLowerCase().trim();
+      if (wc && (cn.includes(wc) || wc.includes(cn) || (sn && sn.includes(wc)))) {
+        w.found = true;
+        w.foundAt = new Date().toISOString();
+        hit = w;
+      }
+    });
+    if (hit) {
+      saveWishList();
+      showToast("🎯 Wish List Check-Off!", `You finally found "${hit.commonName}"!`, "success", { duration: 6500 });
+    }
+  }
+  function renderWishListModal() {
+    const box = $("wishListContainer");
+    if (!box) return;
+    if (!wishList.length) {
+      box.innerHTML = `<div class="empty-state" style="padding:1.25rem;">No targets yet! Add dream species you want to spot (like Painted Bunting or Indigo Snake).</div>`;
+      return;
+    }
+    box.innerHTML = wishList.map((w, idx) => `
+      <div class="wish-item-card ${w.found ? "is-found" : ""}">
+        <div style="min-width:0;">
+          <div style="font-weight:700;font-size:0.88rem;color:${w.found ? "#6ee7b7" : "#fff"};">
+            ${w.found ? "&#10003; " : "&#127919; "}${escapeHtml(w.commonName)}
+          </div>
+          <div style="font-size:0.72rem;color:var(--text-secondary);">
+            ${w.found ? "Found & checked off!" : escapeHtml(w.season || "Anytime — still searching")}
+          </div>
+        </div>
+        <div style="display:flex;gap:0.35rem;flex-shrink:0;">
+          ${!w.found ? `<button type="button" class="btn-primary btn-sm" data-wish-log="${idx}">Found It!</button>` : ""}
+          <button type="button" class="card-action-btn danger" data-wish-del="${idx}">&times;</button>
+        </div>
+      </div>
+    `).join("");
+    box.querySelectorAll("[data-wish-log]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const w = wishList[Number(btn.dataset.wishLog)];
+        if (!w) return;
+        closeModal("wishListModal");
+        openLogModalWithPrefill({ commonName: w.commonName }, false);
+      });
+    });
+    box.querySelectorAll("[data-wish-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wishList.splice(Number(btn.dataset.wishDel), 1);
+        saveWishList();
+        renderWishListModal();
+      });
+    });
+  }
+
+  // --- 6) Field Trip / Session Mode ---
+  function loadTrips() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TRIPS_KEY) || "[]");
+      pastTrips = Array.isArray(raw) ? raw : [];
+    } catch { pastTrips = []; }
+    try {
+      const act = JSON.parse(localStorage.getItem(ACTIVE_TRIP_KEY) || "null");
+      activeTrip = act && act.id ? act : null;
+    } catch { activeTrip = null; }
+    updateActiveTripBanner();
+  }
+  function saveTrips() {
+    try {
+      localStorage.setItem(TRIPS_KEY, JSON.stringify(pastTrips));
+      if (activeTrip) localStorage.setItem(ACTIVE_TRIP_KEY, JSON.stringify(activeTrip));
+      else localStorage.removeItem(ACTIVE_TRIP_KEY);
+    } catch {}
+    updateActiveTripBanner();
+  }
+  function getTripStats(tripId) {
+    const finds = state.sightings.filter((s) => s.tripId === tripId);
+    const pts = finds.reduce((sum, s) => sum + (FRIENDS ? FRIENDS.getSightingPointsBreakdown(s).total : 0), 0);
+    const species = new Set(finds.map((s) => (s.scientificName || s.commonName || "").toLowerCase())).size;
+    return { count: finds.length, species, pts };
+  }
+  function updateActiveTripBanner() {
+    const banner = $("activeTripBanner");
+    const dot = $("tripLiveDot");
+    const label = $("tripsBtnLabel");
+    if (!activeTrip) {
+      banner?.classList.add("hidden");
+      dot?.classList.add("hidden");
+      if (label) label.textContent = "Field Trips";
+      return;
+    }
+    const st = getTripStats(activeTrip.id);
+    banner?.classList.remove("hidden");
+    dot?.classList.remove("hidden");
+    if (label) label.textContent = "Active Trip";
+    if ($("activeTripBannerTitle")) $("activeTripBannerTitle").textContent = activeTrip.name;
+    if ($("activeTripBannerMeta")) $("activeTripBannerMeta").textContent = `${st.count} sighting${st.count === 1 ? "" : "s"} • ${st.species} species • ${st.pts.toLocaleString()} pts`;
+  }
+  function endActiveFieldTrip() {
+    if (!activeTrip) return;
+    const st = getTripStats(activeTrip.id);
+    const finished = { ...activeTrip, endedAt: new Date().toISOString(), ...st };
+    pastTrips.unshift(finished);
+    activeTrip = null;
+    saveTrips();
+    renderTripsModal();
+    showToast("Trip Completed!", `"${finished.name}": ${st.count} finds, ${st.pts.toLocaleString()} pts!`, "success", { duration: 6000 });
+  }
+  function renderTripsModal() {
+    const actCard = $("tripsActiveCard");
+    if (actCard) {
+      if (activeTrip) {
+        const st = getTripStats(activeTrip.id);
+        actCard.classList.remove("hidden");
+        actCard.innerHTML = `
+          <div>
+            <h4 style="color:#6ee7b7;">● Active: ${escapeHtml(activeTrip.name)}</h4>
+            <p>${escapeHtml(activeTrip.location || "Any location")} ${activeTrip.weather ? `• ${escapeHtml(activeTrip.weather)}` : ""} — <strong>${st.count} finds</strong> (${st.pts.toLocaleString()} pts)</p>
+          </div>
+          <button type="button" id="modalEndTripBtn" class="btn-primary btn-sm">End Trip</button>
+        `;
+        $("modalEndTripBtn")?.addEventListener("click", endActiveFieldTrip);
+      } else {
+        actCard.classList.add("hidden");
+      }
+    }
+    const hist = $("tripsHistoryContainer");
+    if (!hist) return;
+    if (!pastTrips.length) {
+      hist.innerHTML = `<div class="empty-state" style="padding:1rem;">No completed trips yet — start one above before your next outing!</div>`;
+      return;
+    }
+    hist.innerHTML = pastTrips.map((t, idx) => `
+      <div class="trip-item-card">
+        <div style="min-width:0;">
+          <div style="font-weight:700;font-size:0.86rem;color:#fff;">${escapeHtml(t.name)}</div>
+          <div style="font-size:0.72rem;color:var(--text-secondary);">
+            ${escapeHtml(formatDisplayDate(t.startedAt))} • ${escapeHtml(t.location || "Various")} • <strong>${t.count || 0} finds</strong> • ${(t.pts || 0).toLocaleString()} pts
+          </div>
+        </div>
+        <button type="button" class="card-action-btn danger" data-del-trip="${idx}">&times;</button>
+      </div>
+    `).join("");
+    hist.querySelectorAll("[data-del-trip]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        pastTrips.splice(Number(btn.dataset.delTrip), 1);
+        saveTrips();
+        renderTripsModal();
+      });
+    });
+  }
+
+  // --- 7) YouTube Music-Style "WildSpot Recap" (Year-in-Review!) ---
+  const RECAP_SLIDE_THEMES = [
+    "linear-gradient(155deg, #450a0a 0%, #881337 50%, #d97706 100%)",
+    "linear-gradient(155deg, #1e1b4b 0%, #6d28d9 52%, #db2777 100%)",
+    "linear-gradient(155deg, #064e3b 0%, #0f766e 55%, #0284c7 100%)",
+    "linear-gradient(155deg, #3b0764 0%, #9d174d 50%, #f59e0b 100%)",
+    "linear-gradient(155deg, #0f172a 0%, #1d4ed8 55%, #06b6d4 100%)",
+    "linear-gradient(155deg, #14532d 0%, #4d7c0f 55%, #eab308 100%)",
+    "linear-gradient(155deg, #172554 0%, #7c2d12 58%, #dc2626 100%)",
+    "linear-gradient(155deg, #09090b 0%, #7f1d1d 52%, #b45309 100%)"
+  ];
+  let recapSlides = [];
+  let recapIndex = 0;
+  let recapPaused = false;
+  let recapAutoTimer = null;
+  let recapCurrentStats = null;
+
+  function stopRecapAutoTimer() {
+    if (recapAutoTimer) {
+      clearTimeout(recapAutoTimer);
+      recapAutoTimer = null;
+    }
+  }
+  function scheduleRecapAutoAdvance() {
+    stopRecapAutoTimer();
+    if (recapPaused || $("recapModal")?.classList.contains("hidden")) return;
+    if (recapIndex >= recapSlides.length - 1) return;
+    recapAutoTimer = setTimeout(() => {
+      goToRecapSlide(recapIndex + 1);
+    }, 6500);
+  }
+
+  function computeRecapStats(yearFilter) {
+    const list = state.sightings.filter((s) => {
+      if (yearFilter === "all") return true;
+      const d = new Date(s.datetime);
+      return !Number.isNaN(d.getTime()) && String(d.getFullYear()) === String(yearFilter);
+    });
+    const wild = list.filter((s) => countsAsWildLiving(s));
+    const signs = list.filter((s) => !countsAsWildLiving(s) && !isDomesticSighting(s));
+    const uniqueSpecies = new Set(wild.map((s) => (s.scientificName || s.commonName || "").toLowerCase())).size;
+    let totalPts = 0, variantCount = 0, rarest = null, rarestPts = -1;
+    const groupCounts = new Map();
+    const locCounts = new Map();
+    const months = Array(12).fill(0);
+    const weekSet = new Set();
+
+    list.forEach((s) => {
+      const bd = FRIENDS ? FRIENDS.getSightingPointsBreakdown(s) : { total: 0, variantBonus: 0 };
+      const pts = Number(bd.total || 0);
+      totalPts += pts;
+      if (bd.variantBonus >= 100) variantCount++;
+      if (countsAsWildLiving(s) && pts > rarestPts) { rarestPts = pts; rarest = { s, pts }; }
+      const g = s.group || s.taxClass || s.kingdom || "Wildlife";
+      if (countsAsWildLiving(s)) groupCounts.set(g, (groupCounts.get(g) || 0) + 1);
+      const loc = String(s.location || "").split(",")[0].trim() || "Field";
+      locCounts.set(loc, (locCounts.get(loc) || 0) + 1);
+      const d = new Date(s.datetime);
+      if (!Number.isNaN(d.getTime())) {
+        months[d.getMonth()]++;
+        const jan1 = new Date(d.getFullYear(), 0, 1);
+        const wk = Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7);
+        weekSet.add(d.getFullYear() * 100 + wk);
+      }
+    });
+
+    // Longest weekly spotting streak
+    const sortedWeeks = Array.from(weekSet).sort((a, b) => a - b);
+    let maxStreak = sortedWeeks.length ? 1 : 0, curStreak = sortedWeeks.length ? 1 : 0;
+    for (let i = 1; i < sortedWeeks.length; i++) {
+      if (sortedWeeks[i] - sortedWeeks[i - 1] === 1 || sortedWeeks[i] - sortedWeeks[i - 1] === 49) curStreak++;
+      else curStreak = 1;
+      if (curStreak > maxStreak) maxStreak = curStreak;
+    }
+
+    const topGroup = Array.from(groupCounts.entries()).sort((a, b) => b[1] - a[1])[0] || ["Wildlife", 0];
+    const topLoc = Array.from(locCounts.entries()).sort((a, b) => b[1] - a[1])[0] || ["Your Area", 0];
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const peakIdx = months.indexOf(Math.max(...months, 0));
+    const badges = computeFirstDiscoveryBadges().length;
+    const avgPts = wild.length ? (totalPts / wild.length) : 0;
+
+    return {
+      label: yearFilter === "all" ? "All-Time" : String(yearFilter),
+      totalSightings: list.length,
+      wildCount: wild.length,
+      signsCount: signs.length,
+      uniqueSpecies,
+      totalPts,
+      avgPts,
+      variantCount,
+      rarest,
+      topGroup,
+      topGroupPct: wild.length ? Math.round((topGroup[1] / wild.length) * 100) : 0,
+      topLoc,
+      uniqueLocs: locCounts.size,
+      months,
+      monthNames,
+      peakMonth: monthNames[peakIdx] || "—",
+      peakMonthCount: months[peakIdx] || 0,
+      maxStreak,
+      badges
+    };
+  }
+
+  function buildRecapSlides(st) {
+    const rarestHtml = st.rarest
+      ? `<div class="recap-kicker">Your Rarest Find</div>
+         ${st.rarest.s.photo ? `<div class="recap-photo-spotlight"><img src="${escapeHtml(st.rarest.s.photo)}" alt="${escapeHtml(st.rarest.s.commonName)}" /></div>` : ""}
+         <h2 class="recap-hero-title">${escapeHtml(st.rarest.s.commonName)}</h2>
+         <div class="recap-hero-num" style="font-size:2.4rem;color:#fde047;">+${st.rarest.pts.toLocaleString()} PTS</div>
+         <p class="recap-hero-sub">${escapeHtml(st.rarest.s.rarity?.tier || getConservationMeta(st.rarest.s.conservation).label)} • ${escapeHtml(st.rarest.s.location)}</p>`
+      : `<div class="recap-kicker">Your Rarest Find</div>
+         <h2 class="recap-hero-title">Log a wild sighting to unlock!</h2>`;
+
+    const maxM = Math.max(...st.months, 1);
+    const barChart = `<div class="recap-bar-chart">${st.months.map((cnt, i) => {
+      const h = cnt > 0 ? Math.max(10, Math.round((cnt / maxM) * 95)) : 4;
+      const isPeak = cnt > 0 && cnt === st.peakMonthCount;
+      return `<div class="recap-bar-col" title="${st.monthNames[i]}: ${cnt}"><div class="recap-bar-fill ${isPeak ? "peak" : ""}" style="height:${h}%;"></div><span class="recap-bar-lbl">${st.monthNames[i][0]}</span></div>`;
+    }).join("")}</div>`;
+
+    return [
+      `<div class="recap-kicker">${escapeHtml(st.label)} Recap</div>
+       <h2 class="recap-hero-title">Your Wildest ${escapeHtml(st.label)} in Nature</h2>
+       <div class="recap-hero-num">${st.totalSightings}</div>
+       <p class="recap-hero-sub">total sightings logged across <strong>${st.uniqueSpecies}</strong> wild species. Tap right to explore your highlight reel!</p>`,
+
+      `<div class="recap-kicker">WildSpot Score</div>
+       <div class="recap-hero-num" style="color:#fde047;">${st.totalPts.toLocaleString()}</div>
+       <h2 class="recap-hero-title">Total Points Earned</h2>
+       <p class="recap-hero-sub">Averaging <strong>${st.avgPts.toFixed(1)} pts</strong> per wild sighting${st.variantCount ? ` — including <strong>${st.variantCount}</strong> rare color variant${st.variantCount === 1 ? "" : "s"}!` : "!"}</p>`,
+
+      `<div class="recap-kicker">Top Taxonomic Group</div>
+       <h2 class="recap-hero-title">You were a<br>${escapeHtml(st.topGroup[0])} Explorer</h2>
+       <div class="recap-hero-num">${st.topGroupPct}%</div>
+       <p class="recap-hero-sub"><strong>${st.topGroup[1]}</strong> of your wild sightings belonged to ${escapeHtml(st.topGroup[0])}!</p>`,
+
+      rarestHtml,
+
+      `<div class="recap-kicker">Peak Season &amp; Streak</div>
+       <h2 class="recap-hero-title">${escapeHtml(st.peakMonth)} was your biggest month</h2>
+       ${barChart}
+       <p class="recap-hero-sub"><strong>${st.peakMonthCount}</strong> finds in ${escapeHtml(st.peakMonth)} • Best streak: <strong>${st.maxStreak} week${st.maxStreak === 1 ? "" : "s"}</strong> straight!</p>`,
+
+      `<div class="recap-kicker">Field Signs &amp; Badges</div>
+       <div class="recap-stat-grid">
+         <div class="recap-stat-tile"><strong>${st.uniqueSpecies}</strong><span>Wild Species</span></div>
+         <div class="recap-stat-tile"><strong>${st.signsCount}</strong><span>Tracks / Calls / Signs</span></div>
+         <div class="recap-stat-tile"><strong>${st.badges}</strong><span>100% Badges</span></div>
+         <div class="recap-stat-tile"><strong>${st.variantCount}</strong><span>Rare Morphs</span></div>
+       </div>
+       <p class="recap-hero-sub">From direct encounters to tracks, nests &amp; wildlife calls — every clue tells a story.</p>`,
+
+      `<div class="recap-kicker">Top Hotspot</div>
+       <h2 class="recap-hero-title">📍 ${escapeHtml(st.topLoc[0])}</h2>
+       <div class="recap-hero-num">${st.topLoc[1]}</div>
+       <p class="recap-hero-sub">sightings at your #1 spot — out of <strong>${st.uniqueLocs}</strong> unique location${st.uniqueLocs === 1 ? "" : "s"} explored!</p>`,
+
+      `<div class="recap-kicker">${escapeHtml(st.label)} Summary Poster</div>
+       <h2 class="recap-hero-title">My ${escapeHtml(st.label)} WildSpot Recap</h2>
+       <div class="recap-stat-grid">
+         <div class="recap-stat-tile"><strong>${st.totalPts.toLocaleString()}</strong><span>Total Points</span></div>
+         <div class="recap-stat-tile"><strong>${st.uniqueSpecies}</strong><span>Wild Species</span></div>
+         <div class="recap-stat-tile"><strong>${escapeHtml(st.topGroup[0])}</strong><span>Top Group</span></div>
+         <div class="recap-stat-tile"><strong>${st.maxStreak} wk</strong><span>Best Streak</span></div>
+       </div>
+       <p class="recap-hero-sub">${st.rarest ? `Rarest Find: <strong>${escapeHtml(st.rarest.s.commonName)}</strong> (+${st.rarest.pts.toLocaleString()} pts)` : ""}</p>`
+    ];
+  }
+
+  function renderRecapProgressBars() {
+    const wrap = $("recapProgressBars");
+    if (!wrap) return;
+    wrap.innerHTML = recapSlides.map((_, i) => {
+      const cls = i < recapIndex ? "done" : (i === recapIndex ? "active" : "");
+      return `<div class="recap-seg ${cls}"><div class="recap-seg-fill"></div></div>`;
+    }).join("");
+  }
+
+  function goToRecapSlide(idx) {
+    recapIndex = Math.max(0, Math.min(recapSlides.length - 1, idx));
+    const frame = document.querySelector(".recap-phone-frame");
+    if (frame) {
+      frame.style.background = RECAP_SLIDE_THEMES[recapIndex % RECAP_SLIDE_THEMES.length];
+      frame.classList.toggle("paused", recapPaused);
+    }
+    const content = $("recapSlideContent");
+    if (content) {
+      content.style.animation = "none";
+      void content.offsetWidth;
+      content.style.animation = "";
+      content.innerHTML = recapSlides[recapIndex] || "";
+    }
+    renderRecapProgressBars();
+    if ($("recapCounter")) $("recapCounter").textContent = `${recapIndex + 1} / ${recapSlides.length}`;
+    if ($("recapPrevBtn")) $("recapPrevBtn").disabled = recapIndex === 0;
+    const isLast = recapIndex === recapSlides.length - 1;
+    $("recapShareBtn")?.classList.toggle("hidden", !isLast);
+    if ($("recapNextBtn")) $("recapNextBtn").textContent = isLast ? "Replay ↻" : "Next →";
+    scheduleRecapAutoAdvance();
+  }
+
+  function openRecapModal(year = null) {
+    const sel = $("recapYearSelect");
+    const years = Array.from(new Set(state.sightings.map((s) => {
+      const d = new Date(s.datetime);
+      return !Number.isNaN(d.getTime()) ? String(d.getFullYear()) : null;
+    }).filter(Boolean))).sort().reverse();
+    const chosen = year || years[0] || "all";
+    if (sel) {
+      sel.innerHTML = [...years.map((y) => `<option value="${y}">${y}</option>`), `<option value="all">All Time</option>`].join("");
+      sel.value = chosen;
+    }
+    recapCurrentStats = computeRecapStats(chosen);
+    recapSlides = buildRecapSlides(recapCurrentStats);
+    recapPaused = false;
+    if ($("recapPauseBtn")) $("recapPauseBtn").innerHTML = "&#10074;&#10074;";
+    openModal("recapModal");
+    goToRecapSlide(0);
+  }
+
+  async function downloadRecapPosterPng() {
+    if (!recapCurrentStats) return;
+    const st = recapCurrentStats;
+    const W = 1080, H = 1920;
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#1c050a"); bg.addColorStop(0.5, "#7f1d1d"); bg.addColorStop(1, "#b45309");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 42px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`MY ${st.label.toUpperCase()} WILDSPOT RECAP`, W / 2, 180);
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "900 170px Inter, sans-serif";
+    ctx.fillText(st.totalPts.toLocaleString(), W / 2, 420);
+    ctx.font = "700 44px Inter, sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillText("WILDSPOT POINTS", W / 2, 488);
+
+    const tiles = [
+      ["WILD SPECIES", String(st.uniqueSpecies)],
+      ["TOTAL FINDS", String(st.totalSightings)],
+      ["TOP GROUP", String(st.topGroup[0]).slice(0, 14)],
+      ["BEST STREAK", `${st.maxStreak} weeks`],
+      ["PEAK MONTH", st.peakMonth],
+      ["SIGNS LOGGED", String(st.signsCount)]
+    ];
+    tiles.forEach((t, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const x = 90 + col * 470, y = 620 + row * 220;
+      ctx.fillStyle = "rgba(0,0,0,0.34)";
+      ctx.fillRect(x, y, 430, 180);
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 58px Inter, sans-serif";
+      ctx.fillText(t[1], x + 215, y + 92);
+      ctx.fillStyle = "#e4e4e7";
+      ctx.font = "600 26px Inter, sans-serif";
+      ctx.fillText(t[0], x + 215, y + 142);
+    });
+
+    if (st.rarest) {
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 36px Inter, sans-serif";
+      ctx.fillText("RAREST FIND", W / 2, 1400);
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 58px Inter, sans-serif";
+      ctx.fillText(String(st.rarest.s.commonName || "").slice(0, 26), W / 2, 1480);
+      ctx.fillStyle = "#f4f4f5";
+      ctx.font = "600 38px Inter, sans-serif";
+      ctx.fillText(`+${st.rarest.pts.toLocaleString()} PTS • ${st.rarest.s.location}`, W / 2, 1545);
+    }
+
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.font = "600 28px Inter, sans-serif";
+    ctx.fillText("WildSpot • Life List & Wildlife Tracker", W / 2, 1820);
+
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+    if (!blob) return;
+    const fname = `wildspot-recap-${st.label.toLowerCase().replace(/\s+/g, "-")}.png`;
+    const file = new File([blob], fname, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `My ${st.label} WildSpot Recap` }); return; } catch {}
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = fname; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("Recap Saved!", `Downloaded ${fname} — ready to share!`, "success");
+  }
+
+  function bindV78Events() {
+    $("openRecapBtn")?.addEventListener("click", () => openRecapModal());
+    $("recapYearSelect")?.addEventListener("change", (e) => {
+      recapCurrentStats = computeRecapStats(e.target.value);
+      recapSlides = buildRecapSlides(recapCurrentStats);
+      goToRecapSlide(0);
+    });
+    $("recapPrevBtn")?.addEventListener("click", () => goToRecapSlide(recapIndex - 1));
+    $("recapPrevZone")?.addEventListener("click", () => goToRecapSlide(recapIndex - 1));
+    $("recapNextZone")?.addEventListener("click", () => {
+      if (recapIndex < recapSlides.length - 1) goToRecapSlide(recapIndex + 1);
+    });
+    $("recapNextBtn")?.addEventListener("click", () => {
+      if (recapIndex >= recapSlides.length - 1) goToRecapSlide(0);
+      else goToRecapSlide(recapIndex + 1);
+    });
+    $("recapPauseBtn")?.addEventListener("click", () => {
+      recapPaused = !recapPaused;
+      $("recapPauseBtn").innerHTML = recapPaused ? "&#9654;" : "&#10074;&#10074;";
+      document.querySelector(".recap-phone-frame")?.classList.toggle("paused", recapPaused);
+      if (recapPaused) stopRecapAutoTimer();
+      else scheduleRecapAutoAdvance();
+    });
+    $("recapShareBtn")?.addEventListener("click", downloadRecapPosterPng);
+    document.addEventListener("keydown", (e) => {
+      if ($("recapModal")?.classList.contains("hidden")) return;
+      if (e.key === "ArrowRight") goToRecapSlide(recapIndex + 1);
+      else if (e.key === "ArrowLeft") goToRecapSlide(recapIndex - 1);
+      else if (e.key === "Escape") closeModal("recapModal");
+    });
+
+    // Wish List
+    $("openWishListBtn")?.addEventListener("click", () => { renderWishListModal(); openModal("wishListModal"); });
+    $("wishListAddForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const cn = $("wishCommonInput").value.trim();
+      if (!cn) return;
+      wishList.unshift({ commonName: cn, season: $("wishSeasonInput").value.trim(), found: false, addedAt: new Date().toISOString() });
+      saveWishList();
+      $("wishCommonInput").value = "";
+      $("wishSeasonInput").value = "";
+      renderWishListModal();
+      showToast("Added to Wish List!", `Tracking "${cn}" until you spot it.`, "success");
+    });
+
+    // Field Trips
+    $("openTripsBtn")?.addEventListener("click", () => { renderTripsModal(); openModal("tripsModal"); });
+    $("tripStartForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("tripNameInput").value.trim();
+      if (!name) return;
+      if (activeTrip) endActiveFieldTrip();
+      activeTrip = {
+        id: `trip-${Date.now()}`,
+        name,
+        location: $("tripLocationInput").value.trim(),
+        weather: $("tripWeatherInput").value.trim(),
+        startedAt: new Date().toISOString()
+      };
+      $("tripNameInput").value = "";
+      $("tripLocationInput").value = "";
+      $("tripWeatherInput").value = "";
+      saveTrips();
+      renderTripsModal();
+      showToast("Field Trip Started!", `New sightings will auto-tag "${name}".`, "success");
+    });
+    $("activeTripLogBtn")?.addEventListener("click", () => openLogModalNew());
+    $("activeTripEndBtn")?.addEventListener("click", endActiveFieldTrip);
+
+    // Offline Sync, CSV & Taxonomy Cleanup
+    $("quickOfflineSyncBtn")?.addEventListener("click", flushOfflineQueue);
+    $("syncOfflineQueueBtn")?.addEventListener("click", flushOfflineQueue);
+    $("downloadCsvBtn")?.addEventListener("click", downloadCsvExport);
+    $("cleanupTaxonomyBtn")?.addEventListener("click", cleanupTaxonomyTypos);
+    window.addEventListener("online", () => {
+      if (offlineQueue.length > 0) flushOfflineQueue();
+    });
+  }
+
   // ---------- Initialize App ----------
   function init() {
     buildConditionPills();
@@ -15015,10 +16110,14 @@
     buildAiTraitTags();
     loadEncycCache();
     loadLocalStarred();
+    loadOfflineQueue();
+    loadWishList();
+    loadTrips();
     loadAllStorage();
     updateAiKeyStatusUI();
     initMap();
     bindEvents();
+    bindV78Events();
     renderAll();
     updateAlertBadge();
     updateChangelogBadge();
