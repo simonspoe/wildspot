@@ -466,6 +466,48 @@
       </div>
     </section>
 
+    <!-- Geographic Coverage: States / Territories & Countries Progress -->
+    <section class="panel geo-coverage-panel" id="geoCoveragePanel" aria-label="State, territory, and country completion percentages">
+      <div class="panel-header" style="padding-bottom:0.55rem;">
+        <div class="panel-title-group">
+          <h2 class="panel-title">Geographic Coverage</h2>
+          <span class="mono-pill" id="geoCoverageSummaryPill">0 States &bull; 0 Countries</span>
+        </div>
+        <div class="view-toggle" role="group" aria-label="Coverage scope">
+          <button type="button" id="geoScopeMineBtn" class="toggle-btn active">You</button>
+          <button type="button" id="geoScopeAllBtn" class="toggle-btn">You + Friends</button>
+        </div>
+      </div>
+      <div class="geo-coverage-grid">
+        <div class="geo-cov-card">
+          <div class="geo-cov-head">
+            <div>
+              <div class="geo-cov-label">US States &amp; Territories</div>
+              <div class="geo-cov-sub" id="geoStatesSub">0 of 56 visited</div>
+            </div>
+            <div class="geo-cov-pct" id="geoStatesPct">0%</div>
+          </div>
+          <div class="taxon-bar-track" style="height:8px;margin:0.45rem 0 0.5rem;">
+            <div class="taxon-bar-fill" id="geoStatesBar" style="width:0%;background:linear-gradient(90deg,#10b981,#38bdf8);"></div>
+          </div>
+          <div class="geo-cov-chips" id="geoStatesChips"></div>
+        </div>
+        <div class="geo-cov-card">
+          <div class="geo-cov-head">
+            <div>
+              <div class="geo-cov-label">Countries Worldwide</div>
+              <div class="geo-cov-sub" id="geoCountriesSub">0 of 195 visited</div>
+            </div>
+            <div class="geo-cov-pct" id="geoCountriesPct" style="color:#fcd34d;">0%</div>
+          </div>
+          <div class="taxon-bar-track" style="height:8px;margin:0.45rem 0 0.5rem;">
+            <div class="taxon-bar-fill" id="geoCountriesBar" style="width:0%;background:linear-gradient(90deg,#f59e0b,#ef4444);"></div>
+          </div>
+          <div class="geo-cov-chips" id="geoCountriesChips"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Main 2-Column Workspace: 1/3 Taxonomic Completion Sidebar, 2/3 Sightings Feed -->
     <div class="workspace-grid">
       <!-- Left Column: Taxonomic Completion -->
@@ -2000,10 +2042,14 @@
               </select>
             </div>
             <div class="form-field">
-              <label for="challengeGoalInput">Target Count</label>
+              <label for="challengeGoalInput">Target Count <span class="mono-hint" id="challengeGoalHint">(goal to reach)</span></label>
               <input type="number" id="challengeGoalInput" min="1" max="500" value="5" />
             </div>
           </div>
+          <label class="alert-rank-item" style="margin-top:-0.2rem;border-color:rgba(245,158,11,0.4);background:rgba(245,158,11,0.08);">
+            <span style="font-size:0.8rem;color:#fde68a;"><strong>Unlimited Mode:</strong> Most found in the time set wins (no target cap!)</span>
+            <input type="checkbox" id="challengeUnlimitedCheck" />
+          </label>
           <div class="form-field hidden" id="challengeTargetValueWrap">
             <label for="challengeTargetValueInput" id="challengeTargetValueLabel">Taxon Group / Species Name</label>
             <input type="text" id="challengeTargetValueInput" placeholder="e.g. Birds, Reptiles, Insects, Painted Bunting" />
