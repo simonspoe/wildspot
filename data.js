@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v69",
+      version: "v69",
+      date: "Dec 24, 2026",
+      title: "6+ Picture Sources & Smart OR Search for Every Sign",
+      highlights: [
+        "Added Internet Archive (Archive.org) natural history & museum images as Source #6 (free, no key!) — great for tracks, skulls, fossils, eggs, nests, burrows & feathers.",
+        "Upgraded Wikimedia Commons to real OR queries (e.g. 'track OR footprint OR trail' instead of requiring ALL words at once!) — unlocking way more photos for every single sign.",
+        "Upgraded GBIF to query FOSSIL_SPECIMEN for Fossils, PRESERVED_SPECIMEN for Bones/Skulls, and sign keywords for Tracks, Droppings, Dens, Nests, Sheds, Feathers & Chew Marks — plus honest genus-level fallback when an exact species has zero sign photos yet."
+      ]
+    },
+    {
       id: "v68",
       version: "v68",
       date: "Dec 24, 2026",
