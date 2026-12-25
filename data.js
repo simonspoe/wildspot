@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v104",
+      version: "v104",
+      date: "Dec 25, 2026",
+      title: "Reliable Chat Notifications for All 3 Chat Modes!",
+      highlights: [
+        "Selective Group Chats now send real Friend Notifications to every other member in the group (matching 1-on-1 DMs & All-Friends Pool)!",
+        "Fixed a bug where incoming 1-on-1 DMs were silently muted if you were viewing the Pool or Group chat tab.",
+        "Added deduplicated fallback delivery through the notifications stream plus a blue 💬 Chat pill in your Notifications inbox!"
+      ]
+    },
+    {
       id: "v103",
       version: "v103",
       date: "Dec 25, 2026",
