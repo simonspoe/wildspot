@@ -8548,6 +8548,286 @@
     });
   }
 
+  const encycFullArticleCache = new Map();
+
+  async function fetchFullWikipediaArticle(titleQuery) {
+    const clean = String(titleQuery || "").trim();
+    if (!clean) return null;
+    const ck = clean.toLowerCase();
+    if (encycFullArticleCache.has(ck)) return encycFullArticleCache.get(ck);
+
+    const url = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles=${encodeURIComponent(clean)}&format=json&origin=*`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const pages = Object.values(json?.query?.pages || {});
+      const pg = pages[0];
+      if (!pg || pg.missing !== undefined || !pg.extract) return null;
+
+      const skipRe = /^(see also|references|external links|further reading|notes|citations|gallery|bibliography|footnotes|sources|explanatory notes)$/i;
+      const rawText = String(pg.extract).replace(/\r\n/g, "\n");
+      const lines = rawText.split("\n");
+      const sections = [];
+      let cur = { heading: "Overview", level: 2, lines: [] };
+
+      lines.forEach((line) => {
+        const m = line.match(/^(={2,4})\s*(.+?)\s*\1\s*$/);
+        if (m) {
+          if (cur.lines.length) sections.push(cur);
+          cur = { heading: m[2].trim(), level: m[1].length, lines: [] };
+        } else {
+          cur.lines.push(line);
+        }
+      });
+      if (cur.lines.length) sections.push(cur);
+
+      const cleanSections = sections
+        .filter((s) => !skipRe.test(s.heading.trim()))
+        .map((s) => {
+          const paras = s.lines.join("\n").split(/\n{2,}/).map((p) => p.replace(/\s+/g, " ").trim()).filter((p) => p.length > 20);
+          return { heading: s.heading, level: s.level, paragraphs: paras };
+        })
+        .filter((s) => s.paragraphs.length > 0);
+
+      const parsed = {
+        title: pg.title || clean,
+        url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(pg.title || clean).replace(/\s+/g, "_"))}`,
+        sections: cleanSections
+      };
+      encycFullArticleCache.set(ck, parsed);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchGbifSpeciesProfile(sciName, commonName) {
+    const query = String(sciName || commonName || "").trim();
+    if (!query) return null;
+    const ck = `gbif:${query.toLowerCase()}`;
+    if (encycFullArticleCache.has(ck)) return encycFullArticleCache.get(ck);
+    try {
+      const res = await fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(query)}`);
+      if (!res.ok) return null;
+      const m = await res.json();
+      if (!m || !m.usageKey || m.matchType === "NONE") return null;
+
+      let aliases = [];
+      try {
+        const vr = await fetch(`https://api.gbif.org/v1/species/${encodeURIComponent(m.usageKey)}/vernacularNames?limit=40`);
+        if (vr.ok) {
+          const vj = await vr.json();
+          const seen = new Set();
+          (vj?.results || []).forEach((v) => {
+            if (v.language && !/^(eng|en)$/i.test(v.language)) return;
+            const nm = String(v.vernacularName || "").trim();
+            if (nm && !seen.has(nm.toLowerCase())) {
+              seen.add(nm.toLowerCase());
+              aliases.push(nm);
+            }
+          });
+        }
+      } catch {}
+
+      const profile = {
+        key: m.usageKey,
+        scientificName: m.scientificName || "",
+        canonicalName: m.canonicalName || "",
+        authorship: m.scientificName && m.canonicalName ? m.scientificName.replace(m.canonicalName, "").trim() : "",
+        rank: m.rank || "",
+        status: m.status || "",
+        aliases: aliases.slice(0, 8),
+        url: `https://www.gbif.org/species/${m.usageKey}`
+      };
+      encycFullArticleCache.set(ck, profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildOfflineFieldSigns(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+    if (/bird|aves|hawk|eagle|owl|osprey|duck|heron|egret|cardinal|jay|woodpecker|crow|raven/.test(txt)) {
+      return {
+        tracks: "Three toes forward and one toe back (anisodactyl) for songbirds/raptors; webbed prints near water for ducks/gulls; zygodactyl (2 forward, 2 back) for woodpeckers.",
+        droppings: /owl|hawk|eagle|osprey|falcon/.test(txt)
+          ? "Whitewash streaks beneath favored perches/nests plus regurgitated pellets packed with fur, feathers, and tiny bones."
+          : "Small white-and-dark uric-acid droppings on perches, docks, or leaves below feeding spots.",
+        homes: /owl|woodpecker/.test(txt)
+          ? "Tree cavities, snags, or nest boxes (woodpeckers excavate fresh round/oval holes; owls reuse old cavities or stick nests)."
+          : (/hawk|eagle|osprey/.test(txt) ? "Large high stick platform nests near treetops, utility towers, or open water." : "Woven cup nests of twigs, grass, moss, or mud tucked in shrubs, eaves, or forked branches."),
+        otherSigns: "Molted feathers, eggshells beneath nests, chipped bark/wood shavings (woodpeckers), and distinctive territorial songs/calls."
+      };
+    }
+    if (/snake|colubr|viper|cobra|elapid|serpent/.test(txt)) {
+      return {
+        tracks: "Smooth S-shaped serpentine slither trails across sand, mud, or dust (straight push-tracks for heavy vipers).",
+        droppings: "Dark oblong scat capped with chalky white urates, often containing hair or tiny bones.",
+        homes: "Uses mammal burrows, rock crevices, brush piles, hollow logs, and warm edges under boards/pavers.",
+        otherSigns: "Translucent papery shed skins (turned inside-out!), leathery white eggs tucked in damp mulch, or dry tail-rattle sounds in leaves."
+      };
+    }
+    if (/turtle|tortoise|gopherus|terrapene/.test(txt)) {
+      return {
+        tracks: "Two parallel claw-dragged flipper/foot rows separated by a smooth belly/plastron groove on sand or mud.",
+        droppings: "Firm fibrous plant-matter pellets (tortoises) or soft aquatic droppings along basking logs.",
+        homes: "Deep sandy half-moon burrows (Gopher Tortoise!) or shallow sunny basking spots along pond banks.",
+        otherSigns: "Dug-up circular egg chambers with scattered leathery shells (predated nests) and empty dry shells."
+      };
+    }
+    if (/deer|canis|coyote|fox|raccoon|opossum|squirrel|bear|bobcat|rabbit|mammal|procyon|didelphis/.test(txt)) {
+      return {
+        tracks: /deer/.test(txt) ? "Heart-shaped cloven 2-toe hoof prints (2–3.5 in)." : (/raccoon/.test(txt) ? "Distinctive miniature hand-like 5-toed prints (front ~2 in, hind ~3–4 in)." : "4- or 5-toed paw prints (check claw marks: dogs/foxes/coyotes show claws; cats retract them)."),
+        droppings: /deer/.test(txt) ? "Piles of dark shiny oval pellets (~0.5 in)." : (/raccoon/.test(txt) ? "Tubular dark latrine droppings often holding berry seeds (avoid breathing dust — parasite risk!)." : "Tubular tapered scat (predators show fur/bone; herbivores show plant fiber)."),
+        homes: "Burrows, tree dens, brush nests, leaf dreys high in oaks (squirrels), or sheltered hollows under decks/logs.",
+        otherSigns: "Chewed acorns/pinecones, bark rubs/scrapes on saplings (deer), well-worn game trails, shed fur/antlers, and night calls."
+      };
+    }
+    if (/frog|toad|hyla|bufo|anaxyrus|salamander|amphib/.test(txt)) {
+      return {
+        tracks: "Tiny splayed toe prints in damp mud right next to puddles or pond edges (rarely lasting once dried).",
+        droppings: "Tiny dark cylindrical pellets (~0.25–0.5 in) containing shiny beetle/ant exoskeleton bits.",
+        homes: "Moist leaf litter, beneath flowerpots/logs, damp bark crevices, and shallow rain-fed breeding pools.",
+        otherSigns: "Clear jelly-like egg masses or long beaded egg strings (toads) in still water, tadpoles, and evening choruses."
+      };
+    }
+    if (/spider|arachnid|orb.?weaver|widow|recluse/.test(txt)) {
+      return {
+        tracks: "No footprints — look for silky draglines and anchors across branches, eaves, or doorways.",
+        droppings: "Tiny chalky white/dark specks directly underneath resting webs.",
+        homes: "Distinctive web architecture (wheel-shaped orb webs, messy cobwebs for widows, funnel tunnels in grass, or silken leaf retreats).",
+        otherSigns: "Papery spherical/spiked egg sacs, hollow molted exoskeletons, and silk-wrapped insect prey."
+      };
+    }
+    if (/ant|bee|wasp|hornet|yellowjacket|butterfly|moth|beetle|cricket|cicada|insect/.test(txt)) {
+      return {
+        tracks: "Tiny scuffed trails in soft sand (ant highways, beetle tracks) or exit holes in soil/wood.",
+        droppings: "Tiny dark pepper-grain frass pellets on chewed leaves directly beneath caterpillars or wood dust beneath carpenter bees/beetles.",
+        homes: /ant/.test(txt) ? "Soil mounds (loose dome with no center hole = fire ant), sand craters, or rotting wood galleries." : (/wasp|hornet|yellowjacket/.test(txt) ? "Papery grey umbrella combs under eaves, round hanging nests, or busy ground holes." : "Hollow stems, chewed leaf tubes, silk cocoons, chrysalides, or soil burrows."),
+        otherSigns: "Molted shed skins (cicada shells clinging to bark!), chewed leaf margins, egg clusters underneath leaves, and buzzing/chirping."
+      };
+    }
+    return {
+      tracks: "Most plants, fungi, mollusks, and marine species leave few land tracks (look for mucus trails from snails/slugs or shell drag grooves on sand).",
+      droppings: "Not applicable for plants/fungi — look for spore prints (mushrooms) or scattered seeds/pollen.",
+      homes: "Anchors directly to soil, host trees, leaf litter, rocky reefs, or sandy substrates.",
+      otherSigns: "Galls, fruiting bodies, seed pods, empty shells, leaf mines, or shed outer layers."
+    };
+  }
+
+  function buildOfflineCareLegalityPest(sp) {
+    const txt = [sp?.commonName, sp?.scientificName, sp?.taxClass, sp?.order, sp?.group, sp?.family, sp?.genus]
+      .filter(Boolean).join(" ").toLowerCase();
+    const cons = String(sp?.conservation || "DD").toUpperCase();
+    const isDom = sp?.origin === "domestic" || sp?.status === "domestic";
+    const isInv = sp?.status === "invasive" || cons === "INV";
+
+    // Pest Status
+    let pestStatus = {
+      category: "not_pest",
+      label: "Not a Pest — Native Wildlife",
+      reason: "Native species help maintain natural food webs, pollination, soil health, and biodiversity.",
+      safeControl: "Leave undisturbed where possible; use gentle exclusion (sealing gaps, removing outdoor food) if visiting porches."
+    };
+    if (/fire ant|solenopsis|mosquito|tick|chigger|roach|cockroach|termite|bed bug|flea|german yellowjacket|house mouse|norway rat/.test(txt) || isInv) {
+      pestStatus = {
+        category: isInv ? "invasive_pest" : "common_pest",
+        label: isInv ? "Invasive / Ecological Pest" : "Common Pest / Nuisance",
+        reason: isInv
+          ? "Non-native invasive species can outcompete native wildlife, alter habitats, or create health/property issues."
+          : "Often considered a nuisance or biting/structural pest around homes and yards.",
+        safeControl: "Use targeted, species-specific control and exclusion (remove standing water, seal entry points, avoid broad-spectrum poisons that harm native predators & bees)."
+      };
+    } else if (/bee|wasp|hawk|eagle|owl|osprey|spider|ladybug|ladybird|assassin bug|mantis|bat|snake|toad|frog|dragonfly/.test(txt)) {
+      pestStatus = {
+        category: "beneficial",
+        label: "Beneficial Species",
+        reason: "Provides major free ecological services — pollination, mosquito/rodent/pest control, and healthy ecosystem balance!",
+        safeControl: "Protect habitat and avoid spraying broad insecticides around this species."
+      };
+    }
+
+    // Legality & Permits
+    let legalityAndPermits = {
+      status: "Legal (Check Local Laws)",
+      summary: "Wild species rules vary strongly by state, county, and country. Observe in the wild rather than taking home.",
+      federalLaws: ["CR", "EN", "VU"].includes(cons) ? "May be protected under the Endangered Species Act (ESA) / CITES — illegal to harm, capture, or trade." : "Check USFWS federal protections if endangered, migratory, or marine.",
+      stateAndLocalNotes: "State wildlife agencies (e.g., Florida FWC) regulate wild animal possession, collection limits, and wildlife rehab permits.",
+      permitsNeeded: ["State wildlife / collection permit if applicable", "Fishing/hunting license if game species"],
+      disclaimer: "Always confirm current regulations with your state wildlife agency (e.g., FWC) before keeping, catching, or moving any wild organism."
+    };
+    if (isDom) {
+      legalityAndPermits = {
+        status: "Domestic — Generally Legal",
+        summary: "Domestic pets/livestock are generally legal to keep, subject to local city/HOA zoning rules, leash laws, and vaccination requirements.",
+        federalLaws: "None for standard domestic species (exotic pets like parrots may have CITES documentation rules).",
+        stateAndLocalNotes: "Follow local county pet licensing, rabies vaccination, and animal-welfare ordinances.",
+        permitsNeeded: ["Standard pet license / rabies certificate (dogs & cats)"],
+        disclaimer: "Check local city/HOA rules for poultry, livestock, or exotic breeds."
+      };
+    } else if (/bird|aves|hawk|eagle|owl|osprey|cardinal|jay|duck|heron|egret|gull|crow|raven|woodpecker|warbler|sparrow/.test(txt)) {
+      legalityAndPermits = {
+        status: "Protected — Illegal to Keep",
+        summary: "Almost all native US birds — PLUS their feathers, nests, eggs, and bones — are strictly protected by federal law! You may NOT keep them as pets or collect their parts.",
+        federalLaws: "Migratory Bird Treaty Act (MBTA); Eagles also protected by the Bald and Golden Eagle Protection Act; threatened species by ESA.",
+        stateAndLocalNotes: "Injured or orphaned native birds MUST be handed to a state/federally licensed wildlife rehabilitator.",
+        permitsNeeded: ["USFWS Federal Migratory Bird Permit (rehab/research/education only)", "State Wildlife Rehab Permit"],
+        disclaimer: "Non-native invasives (European Starling, House Sparrow, Rock Pigeon) are exceptions — verify locally."
+      };
+    } else if (isInv) {
+      legalityAndPermits = {
+        status: "Restricted / Invasive — Prohibited",
+        summary: "Invasive/prohibited species are often illegal to buy, sell, breed, transport, or release alive into the wild (many states like Florida strictly restrict possession).",
+        federalLaws: "Lacey Act may restrict interstate transport of injurious species.",
+        stateAndLocalNotes: "Check Florida FWC Prohibited Species lists or your state invasive-species rules before keeping or moving.",
+        permitsNeeded: ["Special exhibition/research permit only (typically no pet permits)"],
+        disclaimer: "Never release unwanted exotic pets or plants into the wild!"
+      };
+    } else if (/turtle|tortoise|gopherus|snake|frog|toad|alligator|crocodile|lizard|salamander/.test(txt)) {
+      legalityAndPermits = {
+        status: /gopherus|alligator|crocodile|indigo|sea turtle/.test(txt) || ["CR", "EN", "VU"].includes(cons)
+          ? "Protected — Illegal to Keep"
+          : "Permit Required / Check State Rules",
+        summary: "Many native reptiles and amphibians have strict bag limits, size limits, or full bans on wild collection/sale (e.g. Gopher Tortoises, box turtles, sea turtles, and alligators are strictly protected!).",
+        federalLaws: ["CR", "EN", "VU"].includes(cons) ? "Protected under ESA / CITES where applicable." : "Varies by species; federal ESA protects threatened/endangered species.",
+        stateAndLocalNotes: "States (such as FL/FWC) strictly regulate venomous reptiles, native turtles, and wild-caught amphibians.",
+        permitsNeeded: ["State recreational or reptile permit where allowed", "Licensed rehab/education permit for protected species"],
+        disclaimer: "Verify exact bag/possession laws before touching or collecting any reptile or amphibian."
+      };
+    }
+
+    // Captive Care Reference
+    let captiveCare = null;
+    if (isDom) {
+      captiveCare = {
+        recommended: true,
+        difficulty: "Beginner–Intermediate",
+        enclosure: "Species-appropriate clean housing with safe temperature control, fresh water, enrichment, and shelter from weather/predators.",
+        temperatureAndLighting: "Comfortable indoor/sheltered temperature range suited to the breed/species.",
+        dietAndFeeding: "Balanced complete commercial diet formulated specifically for this species + constant fresh water.",
+        enrichmentAndSocial: "Daily interaction, exercise, foraging enrichment, and regular veterinary wellness checks.",
+        commonMistakes: ["Skipping preventative vet care/vaccines", "Feeding unbalanced table scraps or toxic human foods", "Insufficient exercise or enrichment."],
+        ethicalNote: "Domestic species depend fully on responsible lifetime care."
+      };
+    } else if (!/plant|tree|oak|pine|fern|flower|fung|mushroom/.test(txt)) {
+      captiveCare = {
+        recommended: false,
+        difficulty: legalityAndPermits.status.includes("Illegal") ? "Illegal / Rehab Only" : "Expert / Reference Only",
+        enclosure: "Wild organisms require large natural territories, complex microclimates, and specialized enclosures (licensed rehab/sanctuary standards if recovering from injury).",
+        temperatureAndLighting: "Requires full natural photoperiod, proper UVB/basking gradients (for ectotherms), and clean humidity/airflow matching its native habitat.",
+        dietAndFeeding: "Wild-type whole-prey, nectar, insect, or forage diet — improper grocery-store substitutes rapidly cause fatal nutritional deficiencies.",
+        enrichmentAndSocial: "Minimize human handling and stress — wild animals are happiest and healthiest living free in native habitat.",
+        commonMistakes: ["Keeping wild-caught animals as pets (high stress & mortality)", "Wrong temperature/UVB causing metabolic bone disease", "Feeding inappropriate bread/milk/meat scraps."],
+        ethicalNote: "Provided strictly as educational/licensed rehab reference — observe wild species freely in nature whenever healthy!"
+      };
+    }
+
+    return { pestStatus, legalityAndPermits, captiveCare };
+  }
+
   async function fetchWikiSummary(query) {
     if (!query) return null;
     try {
@@ -9105,11 +9385,20 @@
     return { safety, uses };
   }
 
-  function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "") {
+  function renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, loadingMsg = "", extraData = null) {
     const panel = $("encycDossierPanel");
     const cm = getConservationMeta(species.conservation || inatData?.taxonomy?.conservation || "DD");
     const userPhoto = species.photo || "";
     const refPhoto = wikiData?.thumbnail || inatData?.photo || getGroupIcon(species.group, species.taxClass);
+    const fullWiki = extraData?.fullWiki || null;
+    const gbifProfile = extraData?.gbifProfile || null;
+    const builtInCLP = buildOfflineCareLegalityPest(species);
+    const activePest = aiDossier?.pestStatus || builtInCLP.pestStatus;
+    const activeLegal = aiDossier?.legalityAndPermits || builtInCLP.legalityAndPermits;
+    const activeCare = aiDossier?.captiveCare || builtInCLP.captiveCare;
+    const activeFieldSigns = aiDossier?.fieldSigns || buildOfflineFieldSigns(species);
+
+    const sciDisplay = species.scientificName || gbifProfile?.canonicalName || inatData?.taxonomy?.scientificName || "";
     const taxChain = [
       species.kingdom || inatData?.taxonomy?.kingdom,
       species.phylum || inatData?.taxonomy?.phylum,
@@ -9125,6 +9414,12 @@
          <img class="encyc-hero-img" src="${escapeHtml(refPhoto)}" alt="Reference photo" title="Reference photo" />`
       : `<img class="encyc-hero-img" src="${escapeHtml(refPhoto)}" alt="${escapeHtml(species.commonName)}" />`;
 
+    const wikiLink = fullWiki?.url || wikiData?.url || "";
+    const inatLink = inatData?.id ? `https://www.inaturalist.org/taxa/${inatData.id}` : "";
+    const gbifLink = gbifProfile?.url || "";
+    const eolLink = sciDisplay ? `https://eol.org/search?q=${encodeURIComponent(sciDisplay)}` : "";
+    const adwLink = sciDisplay ? `https://animaldiversity.org/site/search?SearchableText=${encodeURIComponent(sciDisplay)}` : "";
+
     const parts = [];
     parts.push(`
       <div class="encyc-hero">
@@ -9134,18 +9429,25 @@
             <span class="badge ${cm.badgeClass}">${cm.code} — ${escapeHtml(cm.label)}</span>
             ${species.count ? `<span class="mono-pill">Seen ${species.count}x</span>` : `<span class="mono-pill">Reference Lookup</span>`}
             ${inatData?.observationsCount ? `<span class="mono-pill">${inatData.observationsCount.toLocaleString()} global obs.</span>` : ""}
+            ${gbifProfile?.rank ? `<span class="mono-pill">${escapeHtml(gbifProfile.rank)}</span>` : ""}
           </div>
           <h2 class="encyc-title">${escapeHtml(aiDossier?.title || species.commonName)}</h2>
-          <div class="encyc-sci">${escapeHtml(species.scientificName || inatData?.taxonomy?.scientificName || "")}</div>
+          <div class="encyc-sci">${escapeHtml(sciDisplay)}${gbifProfile?.authorship ? ` <span style="font-style:normal;opacity:0.75;font-size:0.8em;">${escapeHtml(gbifProfile.authorship)}</span>` : ""}</div>
+          ${gbifProfile?.aliases?.length ? `<div class="encyc-alias-line"><strong>Also known as:</strong> ${escapeHtml(gbifProfile.aliases.join(" • "))}</div>` : ""}
           ${aiDossier?.tagline ? `<p class="encyc-tagline">${escapeHtml(aiDossier.tagline)}</p>` : (wikiData?.description ? `<p class="encyc-tagline">${escapeHtml(wikiData.description)}</p>` : "")}
           ${taxChain.length ? `<div class="encyc-tax-strip">${taxChain.map((t) => `<span class="mono-inline" style="font-size:0.66rem;">${escapeHtml(t)}</span>`).join("<span>&rsaquo;</span>")}</div>` : ""}
           <div class="encyc-hero-actions">
-            <button type="button" id="encycGenerateAiBtn" class="btn-primary btn-sm">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-              <span>${aiDossier ? "Regenerate Complete Dossier (AI)" : "Generate Complete Dossier (AI)"}</span>
+            ${!species.count ? `<button type="button" id="encycLogThisBtn" class="btn-primary btn-sm">+ Log Sighting</button>` : ""}
+            <button type="button" id="encycGenerateAiBtn" class="btn-secondary btn-sm" title="Optional: enrich with extra AI theories, look-alikes & tailored call repertoire">
+              <span>${aiDossier ? "&#8635; Refresh AI Extras" : "&#10024; Add AI Theories (Optional)"}</span>
             </button>
-            ${wikiData?.url ? `<a class="btn-secondary btn-sm" style="text-decoration:none;" href="${escapeHtml(wikiData.url)}" target="_blank" rel="noopener noreferrer">Wikipedia &rarr;</a>` : ""}
-            ${!species.count ? `<button type="button" id="encycLogThisBtn" class="btn-secondary btn-sm">+ Log Sighting</button>` : ""}
+          </div>
+          <div class="encyc-ext-links">
+            ${wikiLink ? `<a class="sound-ext-link" href="${escapeHtml(wikiLink)}" target="_blank" rel="noopener noreferrer">Wikipedia &nearr;</a>` : ""}
+            ${inatLink ? `<a class="sound-ext-link" href="${escapeHtml(inatLink)}" target="_blank" rel="noopener noreferrer">iNaturalist &nearr;</a>` : ""}
+            ${gbifLink ? `<a class="sound-ext-link" href="${escapeHtml(gbifLink)}" target="_blank" rel="noopener noreferrer">GBIF &nearr;</a>` : ""}
+            ${eolLink ? `<a class="sound-ext-link" href="${escapeHtml(eolLink)}" target="_blank" rel="noopener noreferrer">EOL &nearr;</a>` : ""}
+            ${adwLink && /animalia/i.test(species.kingdom || inatData?.taxonomy?.kingdom || "animalia") ? `<a class="sound-ext-link" href="${escapeHtml(adwLink)}" target="_blank" rel="noopener noreferrer">Animal Diversity Web &nearr;</a>` : ""}
           </div>
         </div>
       </div>
@@ -9154,6 +9456,20 @@
     if (loadingMsg) {
       parts.push(`<div class="lookup-status">${escapeHtml(loadingMsg)}</div>`);
     }
+
+    // Quick-jump section bar so users can hop straight to any part of the complete encyclopedia
+    parts.push(`
+      <div class="encyc-jump-bar" aria-label="Jump to encyclopedia section">
+        <a class="encyc-jump-pill" href="#encycSecPhotos">&#128247; Photos</a>
+        <a class="encyc-jump-pill" href="#encycSecSounds">&#9834; Sounds</a>
+        <a class="encyc-jump-pill" href="#encycSecRange">&#128506; Range Map</a>
+        <a class="encyc-jump-pill" href="#encycSecSafety">&#9888; Safety &amp; First Aid</a>
+        <a class="encyc-jump-pill" href="#encycSecSigns">&#128062; Field Signs</a>
+        <a class="encyc-jump-pill" href="#encycSecLegal">&#9878; Pest &amp; Legality</a>
+        ${activeCare ? `<a class="encyc-jump-pill" href="#encycSecCare">&#127968; Care Guide</a>` : ""}
+        ${fullWiki?.sections?.length ? `<a class="encyc-jump-pill" href="#encycSecArticle">&#128214; Full Article (${fullWiki.sections.length})</a>` : ""}
+      </div>
+    `);
 
     // Personal sighting stats if user has logged it
     if (species.count > 0) {
@@ -9167,19 +9483,20 @@
       `);
     }
 
-    // Live Wikipedia summary (works with zero API key!)
-    if (wikiData?.extract) {
+    // Overview card (Wikipedia summary or first full article section)
+    const overviewParas = fullWiki?.sections?.find((s) => s.heading === "Overview")?.paragraphs || (wikiData?.extract ? [wikiData.extract] : []);
+    if (overviewParas.length) {
       parts.push(`
-        <div class="encyc-section-card">
-          <h3>Encyclopedia Overview (Wikipedia)</h3>
-          <p>${escapeHtml(wikiData.extract)}</p>
+        <div class="encyc-section-card encyc-wiki-article-card">
+          <h3>Overview</h3>
+          ${overviewParas.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
         </div>
       `);
     }
 
     // Multi-source Reference Photo Gallery (iNaturalist, GBIF, Wikipedia, Wikimedia & Openverse/Flickr)
     parts.push(`
-      <div class="encyc-section-card">
+      <div id="encycSecPhotos" class="encyc-section-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.35rem;">
           <h3 style="margin:0;">Photo Gallery &amp; Life Stages (5 Sources)</h3>
           <span class="ref-source-badge">iNat • GBIF • Wiki • Commons • Openverse</span>
@@ -9188,11 +9505,40 @@
       </div>
     `);
 
+    // Auto-extract any species-specific Vocalizations / Sounds section right out of the full Wikipedia article!
+    const wikiSoundSec = fullWiki?.sections?.find((s) => /vocal|sound|call|song|acoustic|voice|bioacoustic/i.test(s.heading));
+
     // Multi-source Wildlife Sounds Library & "What to Listen For" Repertoire Guide
     const soundGuide = (aiDossier?.soundRepertoire?.length)
       ? aiDossier.soundRepertoire
       : buildOfflineSoundGuide(species);
     parts.push(`
+      <div id="encycSecSounds" class="encyc-section-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+          <h3 style="margin:0;">&#9834; Sounds &amp; Calls Library (What to Listen For)</h3>
+          <span class="ref-source-badge">iNat • GBIF / Xeno-canto • Wiki • Commons</span>
+        </div>
+        ${wikiSoundSec?.paragraphs?.length ? `
+          <div class="encyc-care-cell" style="margin-bottom:0.55rem;border-color:rgba(56,189,248,0.35);background:rgba(14,165,233,0.07);">
+            <div class="encyc-care-cell-label" style="color:#7dd3fc;">From Wikipedia: ${escapeHtml(wikiSoundSec.heading)}</div>
+            <div class="encyc-care-cell-val" style="line-height:1.5;">${wikiSoundSec.paragraphs.slice(0, 3).map((p) => escapeHtml(p)).join("<br><br>")}</div>
+          </div>
+        ` : ""}
+        <div class="sound-guide-grid">
+          ${soundGuide.map((sg) => `
+            <div class="sound-guide-card">
+              <div class="sound-guide-name">
+                <span>${escapeHtml(sg.name)}</span>
+                <span class="sound-type-pill ${escapeHtml(String(sg.type || "other").toLowerCase())}">${escapeHtml(soundTypeDisplayLabel(String(sg.type || "other").toLowerCase()))}</span>
+              </div>
+              <div class="sound-guide-desc">${escapeHtml(sg.whatItSoundsLike || "")}</div>
+              ${sg.whenHeard ? `<div class="sound-guide-when">When heard: ${escapeHtml(sg.whenHeard)}</div>` : ""}
+            </div>
+          `).join("")}
+        </div>
+        <div id="encycSoundLibrary"></div>
+      </div>
+    `);
       <div class="encyc-section-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
           <h3 style="margin:0;">&#9834; Sounds &amp; Calls Library (What to Listen For)</h3>
@@ -9217,7 +9563,7 @@
 
     // Embedded Interactive Range Map & Seasonal Migration Path
     parts.push(`
-      <div class="encyc-section-card">
+      <div id="encycSecRange" class="encyc-section-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
           <h3 style="margin:0;">Range Map &amp; Seasonal Migration Path</h3>
           <span id="encycMigBadge" class="mono-pill">Loading range data...</span>
@@ -9247,7 +9593,7 @@
         ? "badge-cr"
         : (dl === "harmless" ? "badge-lc" : "badge-nt");
       parts.push(`
-        <div class="encyc-section-card ${sCardClass}">
+        <div id="encycSecSafety" class="encyc-section-card ${sCardClass}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
             <h3 style="margin:0;">Safety, First Aid &amp; Home Remedies</h3>
             <span class="badge ${sBadgeClass}">${escapeHtml(activeSafety.dangerLabel || "Use Caution")}</span>
@@ -9468,14 +9814,91 @@
         `);
       }
 
-      parts.push(`<div class="ai-health-disclaimer">AI-compiled dossier (${escapeHtml(aiDossier.model || "")}) cached locally. Scientific theories and hypotheses represent current research discussions and may evolve over time.</div>`);
-    } else if (!loadingMsg) {
+      parts.push(`<div class="ai-health-disclaimer">Extra AI deep-dive (${escapeHtml(aiDossier.model || "")}) cached locally. Scientific theories represent active research discussions and may evolve.</div>`);
+    }
+
+    // ALWAYS render instant Pest Status, Legality/Permits, Field Signs & Captive Care even WITHOUT AI!
+    if (!aiDossier?.pestStatus && activePest) {
+      const cat = String(activePest.category || "not_pest").toLowerCase();
+      const pestClass = (cat === "invasive_pest" || cat === "common_pest") ? "pest-high" : (cat === "occasional" || cat === "agricultural" ? "pest-warn" : "pest-safe");
+      const pestBadge = pestClass === "pest-high" ? "badge-inv" : (pestClass === "pest-warn" ? "badge-nt" : "badge-lc");
       parts.push(`
-        <div class="encyc-section-card" style="border-style:dashed;">
-          <h3>Unlock All Known Facts, Captive Care, Legality/Permits, Pest Status &amp; Theories</h3>
-          <p>Click <strong>Generate Complete Dossier (AI)</strong> above (uses your saved Gemini key in Smart AI ID) to compile evolutionary history, breeds/morphs, <strong>captive care guides</strong>, <strong>legality &amp; required permits</strong>, <strong>pest status</strong>, diseases, look-alikes, and active scientific theories — cached locally so it opens instantly next time.</p>
+        <div id="encycSecLegal" class="encyc-care-card ${pestClass}">
+          <div class="encyc-care-head">
+            <h3>Pest / Ecological Status</h3>
+            <span class="badge ${pestBadge}">${escapeHtml(activePest.label)}</span>
+          </div>
+          <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.5;">${escapeHtml(activePest.reason)}</p>
+          <div class="encyc-care-cell"><div class="encyc-care-cell-label">Humane &amp; Legal Control / Notes</div><div class="encyc-care-cell-val">${escapeHtml(activePest.safeControl)}</div></div>
         </div>
       `);
+    }
+    if (!aiDossier?.legalityAndPermits && activeLegal) {
+      const st = String(activeLegal.status || "").toLowerCase();
+      const legalClass = (st.includes("illegal") || st.includes("protected") || st.includes("prohibited")) ? "legal-blocked" : (st.includes("permit") ? "legal-permit" : "legal-ok");
+      const legalBadge = legalClass === "legal-blocked" ? "badge-cr" : (legalClass === "legal-permit" ? "badge-nt" : "badge-lc");
+      parts.push(`
+        <div class="encyc-care-card ${legalClass}">
+          <div class="encyc-care-head">
+            <h3>Legality &amp; Required Permits</h3>
+            <span class="badge ${legalBadge}">${escapeHtml(activeLegal.status)}</span>
+          </div>
+          <p style="margin:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.5;">${escapeHtml(activeLegal.summary)}</p>
+          <div class="encyc-care-grid">
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Federal Laws</div><div class="encyc-care-cell-val">${escapeHtml(activeLegal.federalLaws)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">State &amp; Local Rules</div><div class="encyc-care-cell-val">${escapeHtml(activeLegal.stateAndLocalNotes)}</div></div>
+          </div>
+          <div class="encyc-permit-chips">${activeLegal.permitsNeeded.map((p) => `<span class="mono-pill">${escapeHtml(p)}</span>`).join("")}</div>
+          <div class="ai-health-disclaimer">${escapeHtml(activeLegal.disclaimer)}</div>
+        </div>
+      `);
+    }
+    if (!aiDossier?.fieldSigns && activeFieldSigns) {
+      parts.push(`
+        <div id="encycSecSigns" class="encyc-section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
+          <h3 style="margin:0 0 0.5rem;color:#fde68a;">Field Signs: Tracks, Droppings &amp; Homes</h3>
+          <div class="encyc-care-grid">
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Tracks / Prints</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.tracks)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Droppings / Scat / Pellets</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.droppings)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Homes / Nests / Burrows / Webs</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.homes)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Other Clues (Sheds, Marks, Calls)</div><div class="encyc-care-cell-val">${escapeHtml(activeFieldSigns.otherSigns)}</div></div>
+          </div>
+        </div>
+      `);
+    }
+    if (!aiDossier?.captiveCare && activeCare) {
+      const careBadge = activeCare.recommended ? "badge-lc" : "badge-cr";
+      parts.push(`
+        <div id="encycSecCare" class="encyc-care-card">
+          <div class="encyc-care-head">
+            <h3>Captive Care Guide${activeCare.recommended ? "" : " (Reference / Licensed Facilities)"}</h3>
+            <span class="badge ${careBadge}">${escapeHtml(activeCare.difficulty)}</span>
+          </div>
+          <div class="ai-lookalike-tip" style="margin:0;">${escapeHtml(activeCare.ethicalNote)}</div>
+          <div class="encyc-care-grid">
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Enclosure &amp; Space</div><div class="encyc-care-cell-val">${escapeHtml(activeCare.enclosure)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Temp, Lighting &amp; Humidity</div><div class="encyc-care-cell-val">${escapeHtml(activeCare.temperatureAndLighting)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Diet &amp; Feeding</div><div class="encyc-care-cell-val">${escapeHtml(activeCare.dietAndFeeding)}</div></div>
+            <div class="encyc-care-cell"><div class="encyc-care-cell-label">Social &amp; Enrichment</div><div class="encyc-care-cell-val">${escapeHtml(activeCare.enrichmentAndSocial)}</div></div>
+          </div>
+          <ul class="encyc-bullet-list">${activeCare.commonMistakes.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+
+    // FULL WIKIPEDIA ENCYCLOPEDIA ARTICLE — every single section loaded automatically!
+    const fullArticleSections = (fullWiki?.sections || []).filter((s) => s.heading !== "Overview");
+    if (fullArticleSections.length) {
+      parts.push(`<div id="encycSecArticle" class="encyc-section-card" style="background:rgba(165,28,48,0.08);border-color:rgba(165,28,48,0.3);padding:0.65rem 0.9rem;"><strong style="font-size:0.86rem;">&#128214; Complete Species Article (${fullArticleSections.length} sections from Wikipedia)</strong></div>`);
+      fullArticleSections.forEach((sec) => {
+        const headingTag = sec.level >= 3 ? "h4" : "h3";
+        parts.push(`
+          <div class="encyc-section-card encyc-wiki-article-card" ${sec.level >= 3 ? `style="margin-left:0.65rem;border-left:2px solid rgba(165,28,48,0.45);"` : ""}>
+            <${headingTag} style="margin:0;color:${sec.level >= 3 ? "#e4e4e7" : "var(--text-primary)"};font-size:${sec.level >= 3 ? "0.92rem" : "1rem"};">${escapeHtml(sec.heading)}</${headingTag}>
+            ${sec.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
+          </div>
+        `);
+      });
     }
 
     panel.innerHTML = parts.join("");
@@ -9492,7 +9915,7 @@
         }
         if (encycAbortController) encycAbortController.abort();
         encycAbortController = new AbortController();
-        renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Compiling complete encyclopedia dossier with ${AI.getModel()} (facts, health & scientific theories)...`);
+          renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Compiling extra AI theories for ${species.commonName}...`, extraData);
         try {
           const dossier = await AI.generateEncyclopediaDossier({
             commonName: species.commonName,
@@ -9510,15 +9933,15 @@
             apiKey: AI.getApiKey(),
             model: AI.getModel(),
             signal: encycAbortController.signal,
-            onProgress: (msg) => renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, msg)
+            onProgress: (msg) => renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, msg, extraData)
           });
           encycCache[species.key] = dossier;
           saveEncycCache();
-          renderEncyclopediaDossier(species, wikiData, inatData, dossier, "");
-          showToast("Dossier Ready", `Saved full encyclopedia entry for ${species.commonName}.`, "success");
+          renderEncyclopediaDossier(species, wikiData, inatData, dossier, "", extraData);
+          showToast("AI Extras Ready", `Added full AI deep-dive for ${species.commonName}.`, "success");
         } catch (err) {
           if (err.name !== "AbortError") {
-            renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Error: ${err.message}`);
+            renderEncyclopediaDossier(species, wikiData, inatData, aiDossier, `Error: ${err.message}`, extraData);
           }
         } finally {
           encycAbortController = null;
@@ -9649,30 +10072,66 @@
     renderEncyclopediaList();
 
     const cachedDossier = encycCache[species.key] || null;
-    renderEncyclopediaDossier(species, null, null, cachedDossier, "Loading live Wikipedia & iNaturalist facts...");
+    // Render the rich offline dossier IMMEDIATELY (zero blank wait!)
+    renderEncyclopediaDossier(species, null, null, cachedDossier, "Loading complete Wikipedia article, GBIF profile & iNaturalist data...");
 
     const sciQuery = species.scientificName || "";
     const sciParts = sciQuery.trim().split(/\s+/);
     const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
-    const [wikiBySci, inatData] = await Promise.all([
+    const [wikiBySci, inatData, gbifProfile] = await Promise.all([
       sciQuery ? fetchWikiSummary(sciQuery) : Promise.resolve(null),
-      fetchInatEncycMeta(sciQuery || species.commonName)
+      fetchInatEncycMeta(sciQuery || species.commonName),
+      fetchGbifSpeciesProfile(sciQuery, species.commonName)
     ]);
 
     let wikiData = wikiBySci;
-    if (!wikiData && parentBinomial) {
-      wikiData = await fetchWikiSummary(parentBinomial);
-    }
+    if (!wikiData && parentBinomial) wikiData = await fetchWikiSummary(parentBinomial);
     if (!wikiData && inatData?.wikipediaUrl) {
       const slug = inatData.wikipediaUrl.split("/wiki/")[1];
       if (slug) wikiData = await fetchWikiSummary(decodeURIComponent(slug));
     }
-    if (!wikiData && species.commonName) {
-      wikiData = await fetchWikiSummary(species.commonName);
-    }
+    if (!wikiData && species.commonName) wikiData = await fetchWikiSummary(species.commonName);
 
-    if (encycActiveKey === species.key) {
-      renderEncyclopediaDossier(species, wikiData, inatData, cachedDossier, "");
+    const bestWikiTitle = wikiData?.title || (inatData?.wikipediaUrl ? decodeURIComponent(inatData.wikipediaUrl.split("/wiki/")[1] || "").replace(/_/g, " ") : "") || sciQuery || species.commonName;
+    const fullWiki = bestWikiTitle ? await fetchFullWikipediaArticle(bestWikiTitle) : null;
+    const extraData = { fullWiki, gbifProfile };
+
+    if (encycActiveKey !== species.key) return;
+    renderEncyclopediaDossier(species, wikiData, inatData, cachedDossier, "", extraData);
+
+    // If the user has a saved AI key AND no cached AI dossier yet, enrich quietly in the background (no click needed!)
+    if (!cachedDossier && AI && AI.getApiKey()) {
+      if (encycAbortController) encycAbortController.abort();
+      const ac = new AbortController();
+      encycAbortController = ac;
+      try {
+        const dossier = await AI.generateEncyclopediaDossier({
+          commonName: species.commonName,
+          scientificName: species.scientificName || inatData?.taxonomy?.scientificName || "",
+          taxonomy: {
+            kingdom: species.kingdom || inatData?.taxonomy?.kingdom,
+            phylum: species.phylum || inatData?.taxonomy?.phylum,
+            taxClass: species.taxClass || inatData?.taxonomy?.taxClass,
+            order: species.order || inatData?.taxonomy?.order,
+            group: species.group || inatData?.taxonomy?.group,
+            family: species.family || inatData?.taxonomy?.family,
+            genus: species.genus || inatData?.taxonomy?.genus
+          },
+          location: species.locations ? Array.from(species.locations)[0] : "",
+          apiKey: AI.getApiKey(),
+          model: AI.getModel(),
+          signal: ac.signal
+        });
+        encycCache[species.key] = dossier;
+        saveEncycCache();
+        if (encycActiveKey === species.key) {
+          renderEncyclopediaDossier(species, wikiData, inatData, dossier, "", extraData);
+        }
+      } catch {
+        // Silent background enrichment — full Wikipedia + GBIF + built-in Encyclopedia already visible!
+      } finally {
+        if (encycAbortController === ac) encycAbortController = null;
+      }
     }
   }
 
