@@ -6787,8 +6787,9 @@
 
     const parts = [];
 
-    // v90: Multi-Subject Detection Card (shows every distinct animal, plant, fungi, breed, or sign in one photo!)
-    const multiSubjects = isVisionAi && Array.isArray(result.detectedSubjects) ? result.detectedSubjects : [];
+    // v90: Multi-Subject Detection Card (only shown when Multi-Subject Scan is enabled & 2+ items found)
+    const multiSubjEnabled = Boolean($("aiMultiSubjectToggle")?.checked);
+    const multiSubjects = multiSubjEnabled && isVisionAi && Array.isArray(result.detectedSubjects) ? result.detectedSubjects : [];
     if (multiSubjects.length > 1) {
       const kindIcon = (k) => k === "plant" ? "🌿" : (k === "fungi" ? "🍄" : (k === "sign" ? "🐾" : (k === "domestic" ? "🏠" : "🦎")));
       parts.push(`
@@ -7543,6 +7544,7 @@
         notes: aiContext.notes,
         hint: $("aiHintInput").value.trim(),
         traitTags: Array.from(aiContext.selectedTags),
+        multiSubject: Boolean($("aiMultiSubjectToggle")?.checked),
         excludedSpecies: isRefinement ? aiExcludedSpecies : [],
         refinementFeedback: isRefinement ? aiRefineFeedback : [],
         apiKey: key,
@@ -9555,6 +9557,63 @@
 
     renderCollectiveProgressAndBadges(allRows);
 
+    // v91: Rarest Discovery in the Community Spotlight
+    const rarestEl = $("communityRarestCard");
+    if (rarestEl) {
+      const consRank = { CR: 7, EN: 6, VU: 5, NT: 4, INV: 3, LC: 2, DD: 1 };
+      const wildRows = allRows.filter((r) => (Number(r.living_count) || 0) > 0 && r.origin !== "domestic");
+      const rarestRow = wildRows.slice().sort((a, b) => {
+        const sa = Number(a.best_rarity_score ?? -1);
+        const sb = Number(b.best_rarity_score ?? -1);
+        if (sb !== sa) return sb - sa;
+        return (consRank[b.conservation] || 0) - (consRank[a.conservation] || 0);
+      })[0] || null;
+
+      if (!rarestRow) {
+        rarestEl.classList.add("hidden");
+      } else {
+        const rcm = getConservationMeta(rarestRow.conservation);
+        const rIcon = getGroupIcon(rarestRow.tax_group, rarestRow.tax_class);
+        const rScore = rarestRow.best_rarity_score !== null && rarestRow.best_rarity_score !== undefined ? Number(rarestRow.best_rarity_score) : null;
+        const rTier = rarestRow.best_rarity_tier || rcm.label;
+        const rObs = Number(rarestRow.observer_count) || 1;
+        rarestEl.innerHTML = `
+          <img class="community-rarest-thumb" src="${escapeHtml(rarestRow.sample_photo || rIcon)}" alt="${escapeHtml(rarestRow.common_name)}" />
+          <div style="min-width:0;flex:1;">
+            <div class="community-rarest-kicker">&#128081; Rarest Discovery in the Community</div>
+            <div class="community-rarest-title">${escapeHtml(rarestRow.common_name)}</div>
+            <div class="community-rarest-sci">${escapeHtml(rarestRow.scientific_name || "")}</div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.35rem;align-items:center;">
+              <span class="badge ${rcm.badgeClass}">${rcm.code}</span>
+              <span class="mono-pill" style="font-size:0.64rem;">${rObs} explorer${rObs === 1 ? "" : "s"}</span>
+              ${rarestRow.first_sighted_at ? `<span class="mono-pill" style="font-size:0.64rem;">First found ${escapeHtml(formatDisplayDate(rarestRow.first_sighted_at))}</span>` : ""}
+            </div>
+          </div>
+          <div class="community-rarest-score">
+            <strong>${rScore !== null ? rScore : rcm.code}</strong>
+            <span>${escapeHtml(rTier)}</span>
+          </div>
+        `;
+        rarestEl.classList.remove("hidden");
+        rarestEl.onclick = () => openEncyclopediaForSpeciesObject({
+          commonName: rarestRow.common_name,
+          scientificName: rarestRow.scientific_name || "",
+          kingdom: rarestRow.kingdom || "",
+          phylum: rarestRow.phylum || "",
+          taxClass: rarestRow.tax_class || "",
+          order: rarestRow.tax_order || "",
+          group: rarestRow.tax_group || "",
+          family: rarestRow.family || "",
+          genus: rarestRow.genus || "",
+          conservation: rarestRow.conservation || "DD",
+          status: rarestRow.status || "native",
+          origin: rarestRow.origin || "wild",
+          photo: rarestRow.sample_photo || "",
+          datetime: rarestRow.last_sighted_at || rarestRow.first_sighted_at || ""
+        });
+      }
+    }
+
     if ($("collTabAllCount")) $("collTabAllCount").textContent = String(allRows.length);
     if ($("collTabLivingCount")) $("collTabLivingCount").textContent = String(livingSpeciesCount);
     if ($("collTabSignsCount")) $("collTabSignsCount").textContent = String(signOnlyCount);
@@ -9661,7 +9720,7 @@
           fullUrl: r.sample_photo,
           creditType: credit?.type || "community",
           creditLabel: credit?.label || "Community Explorer Photo",
-          caption: `${r.common_name}${r.scientific_name ? ` (${r.scientific_name})` : ""} — WildSpot Collective Dex`
+          caption: `${r.common_name}${r.scientific_name ? ` (${r.scientific_name})` : ""} — WildSpot Community Dex`
         }], 0);
       });
     });
@@ -13227,6 +13286,13 @@
       setAiPhoto("");
       setAiStatus("Cleared all photos. Upload, paste, or snap new angles!", "info");
     });
+    const aiMultiCb = $("aiMultiSubjectToggle");
+    if (aiMultiCb) {
+      aiMultiCb.checked = localStorage.getItem("wildspot_ai_multi_subject_v1") === "1";
+      aiMultiCb.addEventListener("change", () => {
+        localStorage.setItem("wildspot_ai_multi_subject_v1", aiMultiCb.checked ? "1" : "0");
+      });
+    }
     $("runAiVisionBtn").addEventListener("click", () => runAiVisionAnalysis(false));
     $("runClueSearchBtn").addEventListener("click", runAiClueSearch);
     $("aiHintInput").addEventListener("keydown", (e) => {
