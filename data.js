@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v64",
+      version: "v64",
+      date: "Dec 24, 2026",
+      title: "Species History Timeline & Color-Coded Theory Archive",
+      highlights: [
+        "Added a fascinating 'History, Origins & Theories' timeline section to every Encyclopedia page — featuring deep stories like the American Bison's Ice Age migration, 30–60M herd peak, 1800s crash & recovery (plus packs for snakes/cobras, eagles/birds, alligators, sharks, turtles, frogs, butterflies, fire ants, spiders, mammals, dogs/cats, plants & fungi!).",
+        "Every unproven claim is explicitly color-coded: Proven Fact, Widely Accepted Theory, Active Debate, Less Accepted Hypothesis, or No Longer Believed (Debunked) — including famous overturned ideas & myths!",
+        "Auto-pulls History, Evolution, Fossil & Culture sections from Wikipedia, and upgraded AI dossiers to return rich timelines + mixed-certainty theories."
+      ]
+    },
+    {
       id: "v63",
       version: "v63",
       date: "Dec 24, 2026",
