@@ -4694,6 +4694,17 @@
 
   const REF_VARIANT_TABS = [
     { key: "all", label: "All" },
+    { key: "morph", label: "Morphs & Mutations", isMutation: true },
+    { key: "melanistic", label: "Melanistic", isMutation: true, inatQ: "melanistic", wmQ: "melanistic black morph" },
+    { key: "albino", label: "Albino", isMutation: true, inatQ: "albino", wmQ: "albino albinism" },
+    { key: "leucistic", label: "Leucistic", isMutation: true, inatQ: "leucistic", wmQ: "leucistic leucism" },
+    { key: "piebald", label: "Piebald / Pied", isMutation: true, inatQ: "piebald", wmQ: "piebald pied" },
+    { key: "erythristic", label: "Erythristic / Red", isMutation: true, inatQ: "erythristic", wmQ: "erythristic red morph" },
+    { key: "axanthic", label: "Axanthic / Blue", isMutation: true, inatQ: "axanthic", wmQ: "axanthic blue morph" },
+    { key: "xanthic", label: "Xanthic / Golden", isMutation: true, inatQ: "xanthic", wmQ: "xanthic lutino yellow morph" },
+    { key: "chimera", label: "Calico / Chimera", isMutation: true, inatQ: "gynandromorph", wmQ: "gynandromorph chimera calico" },
+    { key: "seasonal", label: "Seasonal / Breeding", isMutation: true, inatQ: "breeding plumage", wmQ: "breeding winter plumage morph" },
+    { key: "subspecies", label: "Hybrid / Subspecies", isMutation: true, inatQ: "hybrid", wmQ: "subspecies hybrid race breed" },
     { key: "adult", label: "Adult", term: [1, 2] },
     { key: "juvenile", label: "Juvenile", term: [1, 8] },
     { key: "larva", label: "Larva / Caterpillar", term: [1, 6] },
@@ -4702,9 +4713,10 @@
     { key: "egg", label: "Egg", term: [1, 7], altTerm: [22, 30] },
     { key: "male", label: "Male", term: [9, 11] },
     { key: "female", label: "Female", term: [9, 10] },
-    { key: "signs", label: "Signs / Sheds", term: [22, "23,25,26,27,28,29,30,31,32,35"] },
-    { key: "morph", label: "Morph / Variant" }
+    { key: "signs", label: "Signs / Sheds", term: [22, "23,25,26,27,28,29,30,31,32,35"] }
   ];
+
+  const MUTATION_KEYS = new Set(REF_VARIANT_TABS.filter((t) => t.isMutation).map((t) => t.key));
 
   const SIGN_CONDITION_TO_TERM = {
     feather: "23",
@@ -4798,7 +4810,7 @@
 
   function stripStageWordsFromQuery(raw) {
     return String(raw || "")
-      .replace(/\b(caterpillars?|larvae?|larval|grubs?|maggots?|pupae?|pupa|chrysalis|chrysalides|cocoons?|nymphs?|adults?|juveniles?|immatures?|subadults?|chicks?|fledglings?|hatchlings?|tadpoles?|cubs?|pups?|kits?|calves?|foals?|females?|males?|hens?|roosters?|bulls?|cows?|eggs?|nests?|tracks?|footprints?|prints?|scats?|droppings?|sheds?|shed skin|molts?|exoskeleton|feathers?|furs?|shells?|bones?|skulls?|antlers?|horns?|fossils?|dark morph|light morph|rufous morph|melanistic|leucistic|albino|piebald|breeding plumage|non-breeding)\b/gi, " ")
+      .replace(/\b(caterpillars?|larvae?|larval|grubs?|maggots?|pupae?|pupa|chrysalis|chrysalides|cocoons?|nymphs?|adults?|juveniles?|immatures?|subadults?|chicks?|fledglings?|hatchlings?|tadpoles?|cubs?|pups?|kits?|calves?|foals?|females?|males?|hens?|roosters?|bulls?|cows?|eggs?|nests?|tracks?|footprints?|prints?|scats?|droppings?|sheds?|shed skin|molts?|exoskeleton|feathers?|furs?|shells?|bones?|skulls?|antlers?|horns?|fossils?|dark morph|light morph|rufous morph|melanistic|melanism|leucistic|leucism|albino|albinism|piebald|pied|erythristic|erythrism|axanthic|xanthic|lutino|calico|chimera|gynandromorph|breeding plumage|non-breeding|winter plumage|hybrid)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
   }
@@ -4809,6 +4821,7 @@
       conditionHint,
       result?.traits?.lifeStageOrAge,
       result?.traits?.morphOrPhase,
+      result?.traits?.variantMutation,
       result?.traits?.sex,
       result?.traits?.conditionOrSign,
       candidate?.commonName,
@@ -4816,15 +4829,23 @@
       ...(Array.from(aiContext?.selectedTags || []))
     ].filter(Boolean).join(" ").toLowerCase();
 
+    if (/\b(melanistic|melanism|all.?black morph|black phase)\b/.test(blob)) return "melanistic";
+    if (/\b(albino|albinism)\b/.test(blob)) return "albino";
+    if (/\b(leucistic|leucism)\b/.test(blob)) return "leucistic";
+    if (/\b(piebald|pied|partial leucis)\b/.test(blob)) return "piebald";
+    if (/\b(erythristic|erythrism|red morph|rufous morph)\b/.test(blob)) return "erythristic";
+    if (/\b(axanthic|blue morph)\b/.test(blob)) return "axanthic";
+    if (/\b(xanthic|lutino|golden morph|yellow morph)\b/.test(blob)) return "xanthic";
+    if (/\b(gynandromorph|chimera|calico|bilateral)\b/.test(blob)) return "chimera";
+    if (/\b(breeding plumage|non-breeding|eclipse plumage|winter plumage|winter coat)\b/.test(blob)) return "seasonal";
+    if (/\b(hybrid|subspecies|breed|intergrade)\b/.test(blob) || candidate?.category === "breed" || candidate?.origin === "domestic") return "subspecies";
     if (/\b(caterpillar|larva|larvae|larval|grub|maggot|wriggler)\b/.test(blob)) return "larva";
     if (/\b(pupa|pupae|chrysalis|chrysalides|cocoon)\b/.test(blob)) return "pupa";
     if (/\bnymph\b/.test(blob)) return "nymph";
     if (/\b(tracks?|footprints?|trails?|slides?|scats?|droppings?|pellets?|nests?|burrows?|dens?|tunnels?|webs?|cocoons?|hives?|mounds?|lodges?|dams?|dreys?|shed|molt|exoskeleton|feather|fur|remains|bone|skull|antler|horn|quill|chew|gnaw|rub|scratch|gall|leafmine|fossil|shell)\b/.test(blob)) return "signs";
     if (/\b(eggs?|nest)\b/.test(blob)) return "egg";
     if (/\b(juvenile|immature|subadult|chick|fledgling|hatchling|tadpole|puppy|kitten|calf|foal|cub|young|seedling)\b/.test(blob)) return "juvenile";
-    if (candidate?.category === "breed" || candidate?.origin === "domestic" || /\b(morph|phase|melanistic|leucistic|albino|piebald|brindle|calico|tabby|breed|subspecies|breeding plumage|non-breeding)\b/.test(blob)) {
-      return "morph";
-    }
+    if (/\b(morph|phase|variant|dark morph|light morph|color morph|brindle|tabby)\b/.test(blob)) return "morph";
     const hasMale = /\bmale\b/.test(blob) && !/\bfemale\b/.test(blob);
     const hasFemale = /\bfemale\b/.test(blob) && !/\bnon-female\b/.test(blob);
     if (hasFemale && !hasMale) return "female";
@@ -5079,7 +5100,17 @@
       male: /\bmale\b/i,
       female: /\bfemale\b/i,
       signs: new RegExp(`\\b(nest|track|footprint|scat|dropping|pellet|feather|shed|molt|shell|skull|bone|burrow|web|hive|mound|lodge|fossil|antler|gall|damage|chew${conditionHint && conditionHint !== "alive" ? `|${conditionHint.replace(/[^a-z]/gi, "")}` : ""})\\b`, "i"),
-      morph: /\b(morph|phase|variant|melanistic|leucistic|albino|piebald|erythristic|breed|subspecies|plumage|winter|breeding|color|colour)\b/i
+      morph: /\b(morph|phase|variant|melanistic|leucistic|albino|piebald|erythristic|axanthic|xanthic|lutino|calico|chimera|gynandromorph|breed|subspecies|plumage|winter|breeding|color|colour|dark|light|rufous)\b/i,
+      melanistic: /\b(melanistic|melanism|black morph|black phase|dark morph)\b/i,
+      albino: /\b(albino|albinism)\b/i,
+      leucistic: /\b(leucistic|leucism|white morph|pale morph)\b/i,
+      piebald: /\b(piebald|pied|partial leucis)\b/i,
+      erythristic: /\b(erythristic|erythrism|red morph|rufous|pink morph)\b/i,
+      axanthic: /\b(axanthic|blue morph)\b/i,
+      xanthic: /\b(xanthic|lutino|golden morph|yellow morph)\b/i,
+      chimera: /\b(gynandromorph|chimera|calico|bilateral|mosaic)\b/i,
+      seasonal: /\b(breeding|non-breeding|eclipse|winter|summer|molt|plumage)\b/i,
+      subspecies: /\b(subspecies|hybrid|race|breed|variety|intergrade)\b/i
     };
     const filterRe = stageReMap[filterKey] || null;
 
@@ -5196,12 +5227,14 @@
     const sciParts = String(taxMeta.sciName || candidate.scientificName || "").trim().split(/\s+/);
     const parentBinomial = sciParts.length >= 2 ? `${sciParts[0]} ${sciParts[1]}` : "";
     const labelShort = tabMeta.label.split("/")[0].trim();
+    const isMutationTab = MUTATION_KEYS.has(filterKey);
     const stageQueryWord = filterKey === "all" ? ""
       : (filterKey === "larva" ? "caterpillar larva"
       : (filterKey === "pupa" ? "chrysalis pupa"
       : (filterKey === "signs" ? (conditionHint && conditionHint !== "alive" ? conditionHint : "track feather shed")
+      : (tabMeta.wmQ ? tabMeta.wmQ
       : (filterKey === "morph" ? ([hintText, candidate.breedMorphDetail].join(" ").replace(/selected traits:/gi, "").trim().split(/\s+/).filter((w) => w.length > 2 && !/^(the|and|with|for|from|this|that|looks?|like)$/i.test(w)).slice(0, 3).join(" ") || "morph variant")
-      : labelShort))));
+      : labelShort)))));
 
     const wmQuery = `${baseName} ${stageQueryWord || parentBinomial}`.trim();
     const ovQuery = `${baseName} ${stageQueryWord}`.trim();
@@ -5210,11 +5243,14 @@
     let note = "";
     const notes = [];
 
-    const fetchInatObs = async (termPair, labelText, grade = "research") => {
+    const fetchInatObs = async (termPair, labelText, grade = "research", textQ = "") => {
       if (!taxMeta.inatId) return [];
       let url = `https://api.inaturalist.org/v1/observations?taxon_id=${encodeURIComponent(taxMeta.inatId)}&photos=true&quality_grade=${encodeURIComponent(grade)}&order_by=votes&per_page=10&page=${page}`;
       if (termPair) {
         url += `&term_id=${encodeURIComponent(termPair[0])}&term_value_id=${encodeURIComponent(termPair[1])}`;
+      }
+      if (textQ) {
+        url += `&q=${encodeURIComponent(textQ)}&search_on=description,tags`;
       }
       try {
         const res = await fetch(url);
@@ -5243,9 +5279,48 @@
           const needs = await fetchInatObs(null, "Needs ID · iNat", "needs_id");
           list = [...list, ...needs];
         }
+        // Automatically tuck up to 3 rare color-mutation photos right inside "All" so users spot variants immediately!
+        if (page === 1 && taxMeta.inatId) {
+          const mutPicks = await Promise.all([
+            fetchInatObs(null, "Melanistic · iNat", "research", "melanistic"),
+            fetchInatObs(null, "Albino · iNat", "research", "albino"),
+            fetchInatObs(null, "Leucistic · iNat", "research", "leucistic"),
+            fetchInatObs(null, "Piebald · iNat", "research", "piebald")
+          ]);
+          const mutTop = mutPicks.flatMap((arr) => arr.slice(0, 1)).slice(0, 3);
+          if (mutTop.length) list = [...list.slice(0, 4), ...mutTop, ...list.slice(4)];
+        }
         return list;
       }
-      if (filterKey === "morph") return [];
+      if (filterKey === "morph") {
+        // Fan out across the top known mutation keywords on iNaturalist for this exact species!
+        const mutQueries = [
+          { q: "melanistic", label: "Melanistic · iNat" },
+          { q: "albino", label: "Albino · iNat" },
+          { q: "leucistic", label: "Leucistic · iNat" },
+          { q: "piebald", label: "Piebald · iNat" },
+          { q: "morph", label: "Morph · iNat" }
+        ];
+        const batches = await Promise.all(mutQueries.map((m) => fetchInatObs(null, m.label, "research", m.q)));
+        return dedupeRefPhotos(batches.flat());
+      }
+      if (isMutationTab && tabMeta.inatQ) {
+        let mutObs = await fetchInatObs(null, `${labelShort} · iNat`, "research", tabMeta.inatQ);
+        if (mutObs.length < 3) {
+          const needs = await fetchInatObs(null, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ);
+          mutObs = [...mutObs, ...needs];
+        }
+        // Check alternate common spelling for calico/chimera
+        if (filterKey === "chimera" && mutObs.length < 3) {
+          const extra = await fetchInatObs(null, "Chimera · iNat", "research", "chimera");
+          mutObs = [...mutObs, ...extra];
+        }
+        if (filterKey === "xanthic" && mutObs.length < 3) {
+          const extra = await fetchInatObs(null, "Lutino · iNat", "research", "lutino");
+          mutObs = [...mutObs, ...extra];
+        }
+        return mutObs;
+      }
       let termPair = tabMeta.term;
       if (filterKey === "signs" && conditionHint && SIGN_CONDITION_TO_TERM[conditionHint]) {
         termPair = [22, SIGN_CONDITION_TO_TERM[conditionHint]];
@@ -5305,19 +5380,23 @@
       const blended = [...inatRes.slice(0, 6), ...wikiRes.slice(0, 4), ...gbifRes.slice(0, 6), ...wmRes.slice(0, 6), ...inatRes.slice(6), ...wikiRes.slice(4), ...gbifRes.slice(6), ...wmRes.slice(6)];
       collected = dedupeRefPhotos(blended);
 
-      // Auto-supplement with Openverse (Flickr / Smithsonian / Museums) when options are scarce OR on Morph/Variant tab
-      if (collected.length < 6 || (filterKey === "morph" && collected.length < 10)) {
-        const ovRes = await fetchOpenversePhotos(ovQuery, "Openverse", page);
+      // Auto-supplement with Openverse (Flickr / Smithsonian / Museums) when options are scarce OR on any Mutation/Morph tab!
+      if (collected.length < 6 || (isMutationTab && collected.length < 10)) {
+        const ovRes = await fetchOpenversePhotos(ovQuery, isMutationTab ? `${labelShort} · OV` : "Openverse", page);
         collected = dedupeRefPhotos([...collected, ...ovRes]);
       }
 
       if (!collected.length && page === 1) {
-        const [fallbackObs, fallbackWiki] = await Promise.all([
-          fetchInatObs(null, "General · iNat", "research"),
-          fetchWikipediaArticlePhotos(taxMeta.wikiUrl, taxMeta.sciName || candidate.scientificName, baseName, "all", "")
-        ]);
-        collected = dedupeRefPhotos([...taxMeta.taxonPhotos, ...fallbackWiki, ...fallbackObs]);
-        notes.push(`No photos matched "${tabMeta.label}" across sources — showing general species photos instead.`);
+        if (isMutationTab && filterKey !== "morph") {
+          notes.push(`No verified "${tabMeta.label}" photos found for this exact species yet — try Morphs & Mutations or All.`);
+        } else {
+          const [fallbackObs, fallbackWiki] = await Promise.all([
+            fetchInatObs(null, "General · iNat", "research"),
+            fetchWikipediaArticlePhotos(taxMeta.wikiUrl, taxMeta.sciName || candidate.scientificName, baseName, "all", "")
+          ]);
+          collected = dedupeRefPhotos([...taxMeta.taxonPhotos, ...fallbackWiki, ...fallbackObs]);
+          notes.push(`No photos matched "${tabMeta.label}" across sources — showing general species photos instead.`);
+        }
       }
     }
 
@@ -5360,7 +5439,7 @@
           ${REF_VARIANT_TABS.map((t) => {
             const isMatch = matchedFilter && t.key === matchedFilter && matchedFilter !== "all";
             const isAct = t.key === activeFilter;
-            return `<button type="button" class="ref-tab-btn ${isMatch ? "matched" : ""} ${isAct ? "active" : ""}" data-ref-tab="${t.key}" title="${isMatch ? "Auto-matched to predicted/searched variant" : `Show ${t.label} photos`}">${isMatch ? "★ " : ""}${escapeHtml(t.label)}</button>`;
+            return `<button type="button" class="ref-tab-btn ${t.isMutation ? "is-mutation" : ""} ${isMatch ? "matched" : ""} ${isAct ? "active" : ""}" data-ref-tab="${t.key}" title="${isMatch ? "Auto-matched to predicted/searched variant" : `Show ${t.label} photos`}">${isMatch ? "★ " : ""}${escapeHtml(t.label)}</button>`;
           }).join("")}
         </div>
         <div class="ref-source-bar" role="tablist" aria-label="Picture sources">
