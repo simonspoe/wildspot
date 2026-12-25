@@ -494,6 +494,15 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v97",
+      version: "v97",
+      date: "Dec 25, 2026",
+      title: "Location Shown on Rarest Discovery in the Community",
+      highlights: [
+        "The '👑 Rarest Discovery in the Community' spotlight card now displays where it was found (general city/state/country, masking raw GPS coordinates for privacy)!"
+      ]
+    },
+    {
       id: "v96",
       version: "v96",
       date: "Dec 25, 2026",
