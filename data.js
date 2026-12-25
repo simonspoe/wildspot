@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v74",
+      version: "v74",
+      date: "Dec 24, 2026",
+      title: "Interactive Personal Food Web & Customizable Nature Soundscape!",
+      highlights: [
+        "Added a brand-new 'Food Web' tab that maps every species you've spotted into trophic layers (Apex Predators, Predators, Omnivores, Herbivores/Pollinators, Plants & Decomposers) with curved arrows, clickable spotlights & 'Missing Links to Find' tips!",
+        "Added an opt-in Background Nature Soundscape Mixer (OFF by default!) in the header: choose Forest, Rainforest, Desert, Ocean, Beach, Wetland/Swamp, or Mountain — toggle Clear / Light Rain / Heavy Rain / Thunderstorm, tweak Wind/Creek/Crickets/Frogs/Birds sliders, layer REAL calls from species you've spotted, or pick mood presets & a sleep timer!"
+      ]
+    },
+    {
       id: "v73",
       version: "v73",
       date: "Dec 24, 2026",
