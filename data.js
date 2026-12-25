@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v61",
+      version: "v61",
+      date: "Dec 24, 2026",
+      title: "Species-Specific First Aid, Pain Relief & Healing-Faster Care",
+      highlights: [
+        "Split generic safety tips into tailored guides for what each exact species does — including Fire Ants (pustule blister care & healing faster!), Honeybees (barbed stinger scraping), Wasps/Hornets/Yellowjackets (multiple stings & vinegar/cold relief), Velvet Ants, Scorpions, Centipedes vs Millipedes, Black Widow vs Brown Recluse, Chiggers vs Ticks vs Mosquitoes, Jellyfish vs Stingray/Catfish hot-water soaks, Snapping Turtles, Poison Ivy vs Stinging Nettles, Sandspurs/Cacti, and Pit Vipers vs Coral Snakes/Cobras.",
+        "Added a dedicated 'How to Help It Heal Faster' section in Encyclopedia safety cards and upgraded AI dossiers to tailor recovery & soothing tips to each species' exact venom or injury mechanism."
+      ]
+    },
+    {
       id: "v60",
       version: "v60",
       date: "Dec 24, 2026",
