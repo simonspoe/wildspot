@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v81",
+      version: "v81",
+      date: "Dec 24, 2026",
+      title: "Photo Ownership & Originality Badges (Mine vs. Friends vs. Online!)",
+      highlights: [
+        "Every sighting photo now shows a clear color-coded credit pill: emerald '✓ Your Photo' / 'Original by [Your Name]' on your own captures, sky-blue '[Friend]'s Photo' on friends' sightings, purple 'Community Photo' in Collective, and amber 'Online Reference' in the fullscreen Lightbox for web images (iNaturalist, GBIF, Wikipedia, Wikimedia, Archive.org, Openverse).",
+        "Shareable Sighting Trading Cards now stamp an emerald '✓ ORIGINAL PHOTO • BY [YOUR NAME]' badge right on your photo so everyone knows you took it yourself!"
+      ]
+    },
+    {
       id: "v80",
       version: "v80",
       date: "Dec 24, 2026",
