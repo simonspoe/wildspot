@@ -7824,3 +7824,50 @@ details[open] > .form-details-summary {
 .geo-visited-stat {
   color: var(--text-secondary);
 }
+
+/* ==================== v85: Collapsible Saved Friend Notifications ==================== */
+.saved-notifs-details {
+  margin-top: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+.saved-notifs-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.72rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.saved-notifs-summary::-webkit-details-marker {
+  display: none;
+}
+.saved-notifs-summary:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+}
+.saved-notifs-summary::after {
+  content: "Show ▾";
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: #7dd3fc;
+}
+.saved-notifs-details[open] .saved-notifs-summary::after {
+  content: "Hide ▴";
+}
+.saved-notifs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.45rem 0.55rem 0.55rem;
+  border-top: 1px solid var(--border);
+  max-height: 300px;
+  overflow-y: auto;
+}
