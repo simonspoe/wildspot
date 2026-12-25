@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v99",
+      version: "v99",
+      date: "Dec 25, 2026",
+      title: "New Alerts: Stars on Your Finds, Badge Upgrades & Wish List Matches!",
+      highlights: [
+        "Get notified right away (and in your Notifications inbox with a ⭐ Starred pill) whenever a friend stars one of your discoveries!",
+        "Medal upgrades (Bronze 10% → Silver 50% → Gold 100%), Challenge completions, and new Regional State/Country badges now trigger accurate celebratory alerts & notify your friends!",
+        "Get a dedicated 🎯 Wish List Spotted alert (both live and when you return from being offline!) whenever a friend logs a species on your Wish List — even if you mute regular sighting alerts, with separate toggles under Alerts!"
+      ]
+    },
+    {
       id: "v98",
       version: "v98",
       date: "Dec 25, 2026",
