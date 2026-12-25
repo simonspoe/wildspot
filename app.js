@@ -6787,6 +6787,37 @@
 
     const parts = [];
 
+    // v90: Multi-Subject Detection Card (shows every distinct animal, plant, fungi, breed, or sign in one photo!)
+    const multiSubjects = isVisionAi && Array.isArray(result.detectedSubjects) ? result.detectedSubjects : [];
+    if (multiSubjects.length > 1) {
+      const kindIcon = (k) => k === "plant" ? "🌿" : (k === "fungi" ? "🍄" : (k === "sign" ? "🐾" : (k === "domestic" ? "🏠" : "🦎")));
+      parts.push(`
+        <div class="ai-multi-subj-card">
+          <div class="ai-multi-subj-head">
+            <strong style="font-size:0.86rem;color:#fde68a;">&#128269; ${multiSubjects.length} Distinct Things Found in This Photo!</strong>
+            <span class="mono-pill" style="font-size:0.62rem;color:#fde68a;border-color:rgba(251,191,36,0.4);">Log each one separately or Focus AI</span>
+          </div>
+          <div class="ai-multi-subj-grid">
+            ${multiSubjects.map((subj, sIdx) => `
+              <div class="ai-subj-tile">
+                <div class="ai-subj-top">
+                  <span class="ai-subj-pos">${escapeHtml(subj.positionHint || subj.label || `Item ${sIdx + 1}`)}</span>
+                  <span class="mono-pill" style="font-size:0.62rem;padding:1px 6px;">${subj.confidence}%</span>
+                </div>
+                <div class="ai-subj-name">${kindIcon(subj.kind)} ${escapeHtml(subj.commonName)}</div>
+                ${subj.scientificName ? `<div class="ai-subj-sci">${escapeHtml(subj.scientificName)}</div>` : ""}
+                ${(subj.estimatedSize || subj.estimatedWeight) ? `<div class="ai-subj-meta">${escapeHtml([subj.estimatedSize, subj.estimatedWeight].filter(Boolean).join(" • "))}</div>` : ""}
+                <div class="ai-subj-actions">
+                  <button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:0.69rem;" data-subj-log="${sIdx}">Log This One &rarr;</button>
+                  <button type="button" class="btn-secondary btn-sm" style="padding:3px 9px;font-size:0.69rem;" data-subj-focus="${sIdx}">Focus AI</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `);
+    }
+
     if (isVisionAi && result.traits) {
       const t = result.traits;
       const condMeta = getConditionMeta(t.conditionOrSign);
@@ -7109,6 +7140,53 @@
       resetAiRefinementState();
       setAiStatus("Helper reset! Click Analyze again for a fresh first pass.", "info");
       renderAiResults(aiContext.lastResult, isVisionAi);
+    });
+
+    // Bind Multi-Subject Log & Focus AI buttons
+    wrap.querySelectorAll("[data-subj-log]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const subj = (aiContext.lastResult?.detectedSubjects || [])[Number(btn.dataset.subjLog)];
+        if (!subj) return;
+        const extraNote = [
+          subj.positionHint ? `[Photo Position] ${subj.positionHint} (${subj.label})` : "",
+          (subj.estimatedSize || subj.estimatedWeight) ? `[Est. Size/Weight] ${[subj.estimatedSize, subj.estimatedWeight].filter(Boolean).join(" | ")}` : ""
+        ].filter(Boolean).join("\n");
+        openLogModalWithPrefill({
+          commonName: subj.commonName,
+          scientificName: subj.scientificName || "",
+          kingdom: subj.kingdom || "",
+          phylum: subj.phylum || "",
+          taxClass: subj.taxClass || "",
+          order: subj.order || "",
+          group: subj.group || "",
+          family: subj.family || "",
+          genus: subj.genus || "",
+          origin: subj.origin || "wild",
+          status: subj.status || "native",
+          conservation: subj.conservation || "DD",
+          location: aiContext.location || DEFAULT_LOCATION,
+          notes: extraNote
+        }, true);
+        if (aiContext.photoDataUrl) setPhotoPreview(aiContext.photoDataUrl);
+        if (subj.conditionOrSign && CONDITION_OPTIONS.some((c) => c.value === subj.conditionOrSign)) {
+          setConditionValue(subj.conditionOrSign);
+        }
+        if (aiContext.pendingExif?.datetime) $("inputDatetime").value = aiContext.pendingExif.datetime;
+        if (aiContext.pendingExif && hasValidCoords(aiContext.pendingExif.lat, aiContext.pendingExif.lng)) {
+          applyExifCoordsToForm(aiContext.pendingExif.lat, aiContext.pendingExif.lng, $("exifStatusMsg"));
+        }
+        showToast("Subject Ready!", `Pre-filled "${subj.commonName}" — photo kept in Smart AI ID so you can log the others too!`, "success", { duration: 4500 });
+      });
+    });
+
+    wrap.querySelectorAll("[data-subj-focus]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const subj = (aiContext.lastResult?.detectedSubjects || [])[Number(btn.dataset.subjFocus)];
+        if (!subj) return;
+        const focusHint = `Focus strictly on: ${subj.label || subj.commonName}${subj.positionHint ? ` (${subj.positionHint})` : ""}. Give full ranked candidates, traits, size/weight, and color specifically for THIS subject only.`;
+        if ($("aiHintInput")) $("aiHintInput").value = focusHint;
+        await runAiVisionAnalysis(false);
+      });
     });
 
     $("aiRefineSubmitBtn")?.addEventListener("click", async () => {
