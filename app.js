@@ -2208,6 +2208,106 @@
     );
   }
 
+  const FEED_RANK_CONTROLS = [
+    { key: "kingdom", id: "filterKingdom", allLabel: "All Kingdoms" },
+    { key: "phylum", id: "filterPhylum", allLabel: "All Phyla" },
+    { key: "taxClass", id: "filterTaxClass", allLabel: "All Classes" },
+    { key: "order", id: "filterOrder", allLabel: "All Orders" },
+    { key: "group", id: "filterGroup", allLabel: "All Groups" },
+    { key: "family", id: "filterFamily", allLabel: "All Families" },
+    { key: "genus", id: "filterGenus", allLabel: "All Genera" }
+  ];
+
+  function getFeedRankFilters() {
+    const out = {};
+    FEED_RANK_CONTROLS.forEach((c) => {
+      out[c.key] = $(c.id)?.value || "all";
+    });
+    return out;
+  }
+
+  function populateFeedTaxonFilters() {
+    const allSightings = state.sightings || [];
+    const curVals = getFeedRankFilters();
+
+    // 1. Render quick Kingdom chips (All Life, Animals Only, Plants Only, Fungi Only, + any others found!)
+    const chipBar = $("feedKingdomChips");
+    if (chipBar) {
+      const kCounts = new Map();
+      allSightings.forEach((s) => {
+        const k = String(s.kingdom || "").trim();
+        if (k) kCounts.set(k, (kCounts.get(k) || 0) + 1);
+      });
+      const prettyKingdom = (k) => {
+        const low = k.toLowerCase();
+        if (low === "animalia") return "🐾 Animals Only";
+        if (low === "plantae") return "🌿 Plants Only";
+        if (low === "fungi") return "🍄 Fungi Only";
+        if (low === "chromista") return "🪸 Chromista Only";
+        if (low === "protista") return "🦠 Protists Only";
+        if (low === "bacteria") return "🧫 Bacteria Only";
+        return `${k} Only`;
+      };
+      // Always show core Animalia, Plantae, Fungi chips first + any extra kingdoms
+      const ordered = [];
+      ["Animalia", "Plantae", "Fungi"].forEach((k) => {
+        if (kCounts.has(k) || k === "Animalia" || k === "Plantae") ordered.push(k);
+      });
+      Array.from(kCounts.keys()).sort().forEach((k) => {
+        if (!ordered.some((o) => o.toLowerCase() === k.toLowerCase())) ordered.push(k);
+      });
+
+      const activeK = curVals.kingdom || "all";
+      chipBar.innerHTML = [
+        `<button type="button" class="kingdom-chip-btn ${activeK === "all" ? "active" : ""}" data-kingdom-chip="all">All Life<span class="chip-cnt">(${allSightings.length})</span></button>`,
+        ...ordered.map((k) => {
+          const cnt = Array.from(kCounts.entries()).find(([ek]) => ek.toLowerCase() === k.toLowerCase())?.[1] || 0;
+          const isAct = activeK.toLowerCase() === k.toLowerCase();
+          return `<button type="button" class="kingdom-chip-btn ${isAct ? "active" : ""}" data-kingdom-chip="${escapeHtml(k)}">${escapeHtml(prettyKingdom(k))}<span class="chip-cnt">(${cnt})</span></button>`;
+        })
+      ].join("");
+
+      chipBar.querySelectorAll("[data-kingdom-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sel = $("filterKingdom");
+          if (sel) sel.value = btn.dataset.kingdomChip;
+          // Reset lower ranks if they no longer fit the chosen kingdom
+          FEED_RANK_CONTROLS.slice(1).forEach((rc) => {
+            const el = $(rc.id);
+            if (el) el.value = "all";
+          });
+          renderFeedAndMap();
+        });
+      });
+    }
+
+    // 2. Populate cascading Kingdom -> Phylum -> Class -> Order -> Group -> Family -> Genus selects
+    FEED_RANK_CONTROLS.forEach((ctrl, idx) => {
+      const sel = $(ctrl.id);
+      if (!sel) return;
+      const subset = allSightings.filter((s) => {
+        for (let i = 0; i < idx; i++) {
+          const pk = FEED_RANK_CONTROLS[i].key;
+          const pv = curVals[pk];
+          if (pv && pv !== "all" && String(s[pk] || "").toLowerCase() !== pv.toLowerCase()) return false;
+        }
+        return true;
+      });
+      const counts = new Map();
+      subset.forEach((s) => {
+        const val = String(s[ctrl.key] || "").trim();
+        if (val) counts.set(val, (counts.get(val) || 0) + 1);
+      });
+      const sortedVals = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b));
+      const wanted = curVals[ctrl.key] || "all";
+      const validWanted = wanted === "all" || sortedVals.some((v) => v.toLowerCase() === wanted.toLowerCase()) ? wanted : "all";
+      sel.innerHTML = `<option value="all">${escapeHtml(ctrl.allLabel)}</option>` +
+        sortedVals.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)} (${counts.get(v)})</option>`).join("");
+      sel.value = validWanted;
+      curVals[ctrl.key] = validWanted;
+    });
+  }
+
   // ---------- Filtering ----------
   function getFilteredSightings() {
     const q = $("feedSearchInput").value.trim().toLowerCase();
@@ -2217,6 +2317,7 @@
     const rarityFilter = $("filterRarity")?.value || "all";
     const sortMode = $("feedSortSelect")?.value || "newest";
     const taxon = state.selectedTaxonFilter;
+    const rankFilters = getFeedRankFilters();
 
     return state.sightings
       .filter((s) => {
@@ -2224,6 +2325,10 @@
         if (cons !== "all" && s.conservation !== cons) return false;
         if (status !== "all" && s.status !== status) return false;
         if (rarityFilter !== "all" && s.rarity?.tier !== rarityFilter) return false;
+        for (const rk of Object.keys(rankFilters)) {
+          const rv = rankFilters[rk];
+          if (rv && rv !== "all" && String(s[rk] || "").toLowerCase() !== rv.toLowerCase()) return false;
+        }
         if (taxon && String(s[taxon.rank] || "").toLowerCase() !== taxon.value.toLowerCase()) return false;
         if (q) {
           const hay = [
@@ -2245,6 +2350,12 @@
           if (rDiff !== 0) return rDiff;
           return String(b.datetime || "").localeCompare(String(a.datetime || ""));
         }
+        if (["kingdom", "phylum", "taxClass", "order", "group", "family", "genus"].includes(sortMode)) {
+          const va = String(a[sortMode] || "\uffff").trim().toLowerCase();
+          const vb = String(b[sortMode] || "\uffff").trim().toLowerCase();
+          if (va !== vb) return va.localeCompare(vb);
+          return String(a.commonName || "").localeCompare(String(b.commonName || ""));
+        }
         if (sortMode === "related") {
           // True taxonomic tree ordering: Kingdom > Phylum > Class > Order > Group > Family > Genus > Species
           const ranks = ["kingdom", "phylum", "taxClass", "order", "group", "family", "genus", "scientificName", "commonName"];
@@ -2261,12 +2372,14 @@
   }
 
   function hasActiveFilters() {
+    const rankFilters = getFeedRankFilters();
     return (
       Boolean($("feedSearchInput").value.trim()) ||
       $("filterCondition").value !== "all" ||
       $("filterConservation").value !== "all" ||
       $("filterStatus").value !== "all" ||
       (($("filterRarity")?.value || "all") !== "all") ||
+      Object.values(rankFilters).some((v) => v && v !== "all") ||
       Boolean(state.selectedTaxonFilter)
     );
   }
@@ -11090,6 +11203,7 @@
 
   // ---------- Master Render ----------
   function renderFeedAndMap() {
+    populateFeedTaxonFilters();
     const filtered = getFilteredSightings();
     renderFeed(filtered);
 
@@ -11543,6 +11657,16 @@
     $("filterStatus").addEventListener("change", renderFeedAndMap);
     $("filterRarity").addEventListener("change", renderFeedAndMap);
     $("feedSortSelect").addEventListener("change", renderFeedAndMap);
+    FEED_RANK_CONTROLS.forEach((rc, idx) => {
+      $(rc.id)?.addEventListener("change", () => {
+        // When changing a higher rank, clear lower ranks so cascading options stay fresh
+        for (let i = idx + 1; i < FEED_RANK_CONTROLS.length; i++) {
+          const lower = $(FEED_RANK_CONTROLS[i].id);
+          if (lower) lower.value = "all";
+        }
+        renderFeedAndMap();
+      });
+    });
     $("kpiPointsCard")?.addEventListener("click", () => {
       if ($("feedSortSelect")) $("feedSortSelect").value = "points_desc";
       renderFeedAndMap();
@@ -11561,6 +11685,10 @@
       $("filterStatus").value = "all";
       $("filterRarity").value = "all";
       $("feedSortSelect").value = "newest";
+      FEED_RANK_CONTROLS.forEach((rc) => {
+        const el = $(rc.id);
+        if (el) el.value = "all";
+      });
       state.selectedTaxonFilter = null;
       renderTaxonomySidebar();
       renderFeedAndMap();
