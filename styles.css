@@ -341,10 +341,14 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
-@media (max-width: 1220px) {
+@media (max-width: 1280px) {
+  .header-inner {
+    flex-wrap: wrap;
+  }
   .header-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
+    max-width: 100%;
   }
 }
 
