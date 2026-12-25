@@ -274,6 +274,15 @@ window.WILDSPOT_FRIENDS = (() => {
     return { friends, incoming, outgoing, profileMap };
   }
 
+  async function fetchFriendsOfFriends() {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+    const { data, error } = await client.rpc("get_friends_of_friends");
+    if (error) return [];
+    return Array.isArray(data) ? data : [];
+  }
+
   // Lightweight score-only fetch (NO photo column!) so leaderboards stay instant across hundreds of sightings
   async function fetchFriendsScoreSightings(limit = 1000) {
     const client = getActiveClient();
@@ -1313,6 +1322,7 @@ window.WILDSPOT_FRIENDS = (() => {
     respondToFriendRequest,
     removeFriendship,
     fetchFriendsOverview,
+    fetchFriendsOfFriends,
     fetchFriendsSightings,
     fetchFriendsScoreSightings,
     RARITY_TIER_BASE_POINTS,
