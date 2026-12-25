@@ -213,6 +213,14 @@
         <span aria-hidden="true">&#10024;</span>
         <span>Year Recap</span>
       </button>
+      <button type="button" id="openMonthRecapBtn" class="tool-pill-btn tool-pill-recap" title="Watch your Monthly Recap!">
+        <span aria-hidden="true">&#128197;</span>
+        <span>Month Recap</span>
+      </button>
+      <button type="button" id="openSeasonRecapBtn" class="tool-pill-btn tool-pill-recap" title="Watch your Seasonal Recap (Spring, Summer, Fall, Winter)!">
+        <span aria-hidden="true">&#127810;</span>
+        <span>Season Recap</span>
+      </button>
       <button type="button" id="openWishListBtn" class="tool-pill-btn" title="Target &amp; Wish List — species you still want to find">
         <span aria-hidden="true">&#127919;</span>
         <span>Wish List</span>
@@ -2744,10 +2752,15 @@
           <span id="recapModalTitle">WildSpot Recap</span>
         </div>
         <div style="display:flex;align-items:center;gap:0.4rem;">
-          <select id="recapYearSelect" class="recap-year-select" aria-label="Select Recap year"></select>
+          <select id="recapYearSelect" class="recap-year-select" aria-label="Select Recap period"></select>
           <button type="button" id="recapPauseBtn" class="recap-icon-btn" title="Pause / Resume auto-advance" aria-label="Pause or resume">&#10074;&#10074;</button>
           <button type="button" class="recap-icon-btn" data-close-modal="recapModal" aria-label="Close Recap">&times;</button>
         </div>
+      </div>
+      <div class="recap-mode-tabs" id="recapModeTabs" role="tablist" aria-label="Recap timeframe">
+        <button type="button" class="recap-mode-btn active" data-recap-mode="year">Yearly</button>
+        <button type="button" class="recap-mode-btn" data-recap-mode="month">Monthly</button>
+        <button type="button" class="recap-mode-btn" data-recap-mode="season">Seasonal</button>
       </div>
 
       <div class="recap-stage" id="recapStage">
