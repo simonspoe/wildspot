@@ -7964,3 +7964,69 @@ details[open] > .form-details-summary {
   font-size: 0.65rem;
   color: #7dd3fc;
 }
+
+/* ==================== v90: Multi-Subject Photo Detection Card ==================== */
+.ai-multi-subj-card {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.2), rgba(15, 23, 42, 0.55));
+  border-radius: 12px;
+  padding: 0.72rem 0.85rem;
+  margin-bottom: 0.7rem;
+}
+.ai-multi-subj-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.ai-multi-subj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.48rem;
+}
+.ai-subj-tile {
+  padding: 0.55rem 0.68rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: rgba(9, 9, 11, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.ai-subj-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ai-subj-pos {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #fde68a;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.ai-subj-name {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: #fff;
+  line-height: 1.2;
+}
+.ai-subj-sci {
+  font-style: italic;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.ai-subj-meta {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #93c5fd;
+}
+.ai-subj-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.15rem;
+}
