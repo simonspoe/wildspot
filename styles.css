@@ -4586,6 +4586,118 @@ details[open] > .form-details-summary {
   line-height: 1.35;
 }
 
+/* ---------- Species History Timeline & Theory Certainty Badges ---------- */
+.history-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-left: 2px solid rgba(165, 28, 48, 0.45);
+  padding-left: 0.85rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.history-step {
+  position: relative;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.5rem 0.7rem;
+}
+
+.history-step::before {
+  content: "";
+  position: absolute;
+  left: -1.18rem;
+  top: 0.78rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 2px solid #09090b;
+}
+
+.history-era {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #fca5a5;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.history-event {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.48;
+  margin-top: 0.18rem;
+}
+
+.theory-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.theory-proven {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.42);
+}
+
+.theory-widely {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+
+.theory-debate {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+
+.theory-fringe {
+  background: rgba(168, 85, 247, 0.16);
+  color: #d8b4fe;
+  border: 1px solid rgba(168, 85, 247, 0.42);
+}
+
+.theory-debunked {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+}
+
+.encyc-theory-card.is-debunked {
+  border-color: rgba(244, 63, 94, 0.32);
+  background: rgba(244, 63, 94, 0.05);
+}
+
+.encyc-theory-card.is-fringe {
+  border-color: rgba(168, 85, 247, 0.32);
+  background: rgba(168, 85, 247, 0.05);
+}
+
+.encyc-theory-card.is-widely {
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.theory-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  align-items: center;
+  margin-bottom: 0.55rem;
+}
+
 .encyc-bullet-list {
   margin: 0.15rem 0 0;
   padding-left: 1.2rem;
