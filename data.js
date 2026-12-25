@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v98",
+      version: "v98",
+      date: "Dec 25, 2026",
+      title: "Community Hall of Fame: Rarest Animal, Plant, Fungus & Sign + Finder!",
+      highlights: [
+        "Upgraded the Community spotlight into a 4-card Hall of Fame showing the #1 Rarest Animal, #1 Rarest Plant, #1 Rarest Fungus, AND #1 Rarest Wildlife Sign!",
+        "Every card now shows BOTH 👤 Found by [Explorer Name] AND 📍 Found in [Location] (with raw GPS coordinates masked for privacy) — click any card to open its Encyclopedia dossier!"
+      ]
+    },
+    {
       id: "v97",
       version: "v97",
       date: "Dec 25, 2026",
