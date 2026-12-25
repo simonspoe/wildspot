@@ -8543,3 +8543,33 @@ details[open] > .form-details-summary {
   text-transform: none;
   letter-spacing: 0;
 }
+
+/* ==================== Monthly & Seasonal Recap Switcher (v102) ==================== */
+.recap-mode-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0 1rem 0.45rem;
+  position: relative;
+  z-index: 4;
+}
+.recap-mode-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.28);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.recap-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+.recap-mode-btn.active {
+  background: #fde047;
+  border-color: #fde047;
+  color: #18181b;
+}
