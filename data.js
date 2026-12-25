@@ -494,6 +494,15 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v92",
+      version: "v92",
+      date: "Dec 25, 2026",
+      title: "Kingdom, Group & Sort Controls on ALL Percentage Panels!",
+      highlights: [
+        "Added Kingdom filter (e.g. show percentages ONLY for Plantae, Animalia, or Fungi!), Group filter, and Sort controls (% High → Low, % Low → High, Most Found, Smallest Group, A–Z) to the Dashboard Taxonomic Completion sidebar, Community Taxonomic Completion, AND Regional Species Completion!"
+      ]
+    },
+    {
       id: "v91",
       version: "v91",
       date: "Dec 25, 2026",
