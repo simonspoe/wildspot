@@ -835,7 +835,7 @@ window.WILDSPOT_FRIENDS = (() => {
     if (!client || !user || !friendId) return;
     await client
       .from("friend_messages")
-      .update({ is_read: true })
+      .update({ is_read: true, read_at: new Date().toISOString() })
       .eq("recipient_id", user.id)
       .eq("sender_id", friendId)
       .eq("is_read", false);
@@ -853,7 +853,7 @@ window.WILDSPOT_FRIENDS = (() => {
     if (error) throw error;
   }
 
-  function subscribeToIncomingMessages(onInsert, onDelete) {
+  function subscribeToIncomingMessages(onInsert, onDelete, onUpdate) {
     const client = getActiveClient();
     const user = currentUser();
     if (!client || !user || typeof client.channel !== "function") return null;
@@ -878,6 +878,17 @@ window.WILDSPOT_FRIENDS = (() => {
       )
       .on(
         "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "friend_messages" },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          if (row.sender_id === user.id || row.recipient_id === user.id) {
+            if (typeof onUpdate === "function") onUpdate(row);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
         { event: "DELETE", schema: "public", table: "friend_messages" },
         (payload) => {
           const oldRow = payload?.old;
@@ -887,6 +898,76 @@ window.WILDSPOT_FRIENDS = (() => {
       .subscribe();
 
     return chatChannel;
+  }
+
+  let readsChannel = null;
+
+  async function fetchMessageReads(chatType, messageIds) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !Array.isArray(messageIds) || !messageIds.length) return [];
+    const clean = Array.from(new Set(messageIds.filter(Boolean))).slice(-200);
+    if (!clean.length) return [];
+    const { data, error } = await client
+      .from("chat_message_reads")
+      .select("chat_type, message_id, user_id, read_at")
+      .eq("chat_type", String(chatType))
+      .in("message_id", clean);
+    if (error) return [];
+    return data || [];
+  }
+
+  async function markMessagesRead(chatType, messageIds) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || !Array.isArray(messageIds) || !messageIds.length) return;
+    const clean = Array.from(new Set(messageIds.filter(Boolean))).slice(-60);
+    if (!clean.length) return;
+    const nowIso = new Date().toISOString();
+    const rows = clean.map((mid) => ({
+      chat_type: String(chatType),
+      message_id: mid,
+      user_id: user.id,
+      read_at: nowIso
+    }));
+    try {
+      await client
+        .from("chat_message_reads")
+        .upsert(rows, { onConflict: "chat_type,message_id,user_id" });
+    } catch {}
+  }
+
+  function subscribeToMessageReads(onReadChange) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user || typeof client.channel !== "function") return null;
+
+    if (readsChannel) {
+      try { client.removeChannel(readsChannel); } catch {}
+      readsChannel = null;
+    }
+
+    readsChannel = client
+      .channel(`wildspot-reads-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_message_reads" },
+        (payload) => {
+          const row = payload?.new;
+          if (row && typeof onReadChange === "function") onReadChange(row);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "chat_message_reads" },
+        (payload) => {
+          const row = payload?.new;
+          if (row && typeof onReadChange === "function") onReadChange(row);
+        }
+      )
+      .subscribe();
+
+    return readsChannel;
   }
 
   let notifChannel = null;
@@ -1419,10 +1500,14 @@ window.WILDSPOT_FRIENDS = (() => {
     if (notifChannel && client && typeof client.removeChannel === "function") {
       try { client.removeChannel(notifChannel); } catch {}
     }
+    if (readsChannel && client && typeof client.removeChannel === "function") {
+      try { client.removeChannel(readsChannel); } catch {}
+    }
     chatChannel = null;
     poolChannel = null;
     groupMsgChannel = null;
     notifChannel = null;
+    readsChannel = null;
   }
 
   return {
@@ -1459,6 +1544,9 @@ window.WILDSPOT_FRIENDS = (() => {
     sendChatMessage,
     markChatRead,
     deleteChatMessage,
+    fetchMessageReads,
+    markMessagesRead,
+    subscribeToMessageReads,
     fetchPoolMessages,
     sendPoolMessage,
     deletePoolMessage,
