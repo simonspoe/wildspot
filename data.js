@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v93",
+      version: "v93",
+      date: "Dec 25, 2026",
+      title: "Tiered Regional Badges (State/Territory & Country!)",
+      highlights: [
+        "Earn easier tiered regional badges for every category of life inside each State/Territory (Bronze 10%, Silver 25%, Gold 50%, Diamond 100%) and Country (Bronze 5%, Silver 15%, Gold 35%, Diamond 100%)!",
+        "Shown right inside Regional Species Completion (with 'Closest next badge' hints on every card) AND inside your Trophy Case!"
+      ]
+    },
+    {
       id: "v92",
       version: "v92",
       date: "Dec 25, 2026",
