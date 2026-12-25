@@ -11985,7 +11985,20 @@
     return null;
   }
 
-  const REGIONAL_CACHE_KEY = "wildspot_regional_totals_v1";
+  const REGIONAL_CACHE_KEY = "wildspot_regional_totals_v2";
+  const CANONICAL_INAT_PLACES = {
+    "state::florida": { id: 21, displayName: "Florida, US" },
+    "state::georgia": { id: 23, displayName: "Georgia, US" },
+    "state::washington": { id: 46, displayName: "Washington, US" },
+    "state::texas": { id: 18, displayName: "Texas, US" },
+    "state::california": { id: 14, displayName: "California, US" },
+    "state::new york": { id: 48, displayName: "New York, US" },
+    "state::north carolina": { id: 30, displayName: "North Carolina, US" },
+    "state::alabama": { id: 19, displayName: "Alabama, US" },
+    "state::puerto rico": { id: 6848, displayName: "Puerto Rico" },
+    "country::united states": { id: 1, displayName: "United States" },
+    "country::usa": { id: 1, displayName: "United States" }
+  };
   let geoRegionMode = "state"; // "state" | "country"
   let geoSelectedRegion = ""; // e.g. "Florida" or "United States"
   let geoTotalsCache = {};
@@ -12036,18 +12049,46 @@
   }
 
   async function resolveInatPlaceForRegion(regionName, mode) {
-    const q = encodeURIComponent(regionName);
-    const res = await fetch(`https://api.inaturalist.org/v1/places/autocomplete?q=${q}&per_page=8`);
+    const clean = String(regionName || "").trim();
+    const key = `${mode}::${clean.toLowerCase()}`;
+    if (CANONICAL_INAT_PLACES[key]) return CANONICAL_INAT_PLACES[key];
+
+    const q = encodeURIComponent(clean);
+    const res = await fetch(`https://api.inaturalist.org/v1/places/autocomplete?q=${q}&per_page=20`);
     if (!res.ok) throw new Error("Could not look up that place on iNaturalist.");
     const json = await res.json();
     const list = Array.isArray(json?.results) ? json.results : [];
-    if (!list.length) throw new Error(`No matching place found for "${regionName}".`);
-    const desiredAdmin = mode === "country" ? 0 : 10;
-    const exact = list.find((p) => String(p.name || "").toLowerCase() === regionName.toLowerCase() && (p.admin_level === desiredAdmin || p.admin_level == null))
-      || list.find((p) => p.admin_level === desiredAdmin)
-      || list.find((p) => String(p.name || "").toLowerCase() === regionName.toLowerCase())
-      || list[0];
-    return { id: exact.id, displayName: exact.display_name || exact.name || regionName };
+    if (!list.length) throw new Error(`No matching place found for "${clean}".`);
+
+    const low = clean.toLowerCase();
+    const isUsStateName = US_STATES_TERRITORIES.some(([, n]) => n.toLowerCase() === low);
+    const areaOf = (p) => Number(p?.bbox_area) || 0;
+    const byAreaDesc = (a, b) => areaOf(b) - areaOf(a);
+
+    let chosen = null;
+    if (mode === "state") {
+      // Strictly prefer ", US" state-level matches so "Florida" picks Florida, US (21), NOT Florida, PR (7539) or Florida, UY!
+      if (isUsStateName) {
+        const usStateHits = list.filter((p) =>
+          String(p.name || "").toLowerCase() === low &&
+          /,\s*US$/i.test(String(p.display_name || "")) &&
+          p.admin_level === 10
+        ).sort(byAreaDesc);
+        chosen = usStateHits[0] || null;
+      }
+      if (!chosen) {
+        chosen = list.filter((p) => String(p.name || "").toLowerCase() === low && (p.admin_level === 10 || p.admin_level === 0)).sort(byAreaDesc)[0]
+          || list.filter((p) => String(p.name || "").toLowerCase() === low).sort(byAreaDesc)[0]
+          || list.sort(byAreaDesc)[0];
+      }
+    } else {
+      chosen = list.filter((p) => String(p.name || "").toLowerCase() === low && p.admin_level === 0).sort(byAreaDesc)[0]
+        || list.filter((p) => String(p.name || "").toLowerCase() === low).sort(byAreaDesc)[0]
+        || list.filter((p) => p.admin_level === 0).sort(byAreaDesc)[0]
+        || list.sort(byAreaDesc)[0];
+    }
+
+    return { id: chosen.id, displayName: chosen.display_name || chosen.name || clean };
   }
 
   async function loadRegionalTotalsForPlace(regionName, mode) {
