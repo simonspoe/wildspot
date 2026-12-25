@@ -366,6 +366,7 @@ window.WILDSPOT_AI = (() => {
       subjectSummary: String(parsed?.subjectSummary || "").trim(),
       traits: {
         breedOrSubspecies: String(traitsRaw.breedOrSubspecies || "").trim(),
+        coatOrColorPattern: String(traitsRaw.coatOrColorPattern || "").trim(),
         morphOrPhase: String(traitsRaw.morphOrPhase || "").trim(),
         lifeStageOrAge: String(traitsRaw.lifeStageOrAge || "").trim(),
         estimatedAge: String(traitsRaw.estimatedAge || "").trim(),
@@ -413,7 +414,14 @@ window.WILDSPOT_AI = (() => {
       "You are an expert field biologist, taxonomist, ornithologist, entomologist, herpetologist, botanist, and domestic animal breed specialist.",
       "Carefully inspect the uploaded image to identify ALL plausible organisms, breeds, subspecies, morphs, life stages (ages), sexes, or wildlife signs (tracks, scat, shed skin, eggs, antlers, remains/shell/bone, feathers/fur, deceased).",
       "Pay close attention to:",
-      "- Specific breeds (for domestic or feral animals like dogs, cats, horses, cattle, pigeons, chickens, ducks, rabbits, etc.).",
+      "- Specific breeds & exact colors/patterns (CRITICAL for domestic, farm, or pet animals — NEVER give vague labels like 'Domestic Dog', 'Cat', 'Chicken', or 'Parrot'! Always include BOTH exact breed/variety AND exact color/coat/plumage term in commonName, breedOrSubspecies, and coatOrColorPattern):",
+      "  • Dogs: ear set (prick/rose/drop/button), muzzle/stop, tail carriage, coat length/texture (smooth/double/wire/curly/feathered), build, plus exact AKC/UKC color & marking (e.g., 'Blue Merle', 'Red Merle', 'Black & Tan', 'Tri-Color', 'Brindle', 'Sable', 'Fawn', 'Chocolate', 'Liver & White', 'Isabella/Dilute', 'Piebald', 'Tuxedo', 'Ticked/Roan', 'White chest blaze'). If mixed breed, name the top 2–3 most likely parent breeds + exact color/markings.",
+      "  • Cats: exact breed/type (Domestic Shorthair/Longhair, Maine Coon, Ragdoll, Siamese, Bengal, British Shorthair, Abyssinian, Russian Blue, Scottish Fold, etc.) + exact CFA/TICA pattern & color (e.g., 'Brown Mackerel Tabby', 'Silver Classic Tabby', 'Orange Spotted Tabby', 'Dilute Calico', 'Blue-Cream Tortoiseshell / Tortie', 'Seal Point', 'Lynx Point', 'Flame Point', 'Bi-Color Tuxedo', 'Smoke', 'Van').",
+      "  • Horses/Equines: exact breed (Quarter Horse, Thoroughbred, Arabian, Paint, Appaloosa, Morgan, Friesian, Mustang, etc.) + color & markings (Dark Bay, Dapple Gray, Chestnut/Sorrel, Palomino, Buckskin, Dun, Tobiano/Overo Pinto, Blanket Appaloosa, Roan, Star/Stripe/Blaze/Sock/Stocking).",
+      "  • Cattle/Goats/Sheep/Pigs: exact breed (Angus, Hereford, Highland, Brahman, Holstein, Jersey, Boer, Nubian, Nigerian Dwarf, Kunekune, etc.) + exact coat color/spotting & horned vs polled.",
+      "  • Chickens/Ducks/Geese/Pigeons/Pet Birds: exact breed/species + exact plumage variety/mutation (e.g., 'Barred Plymouth Rock', 'Buff Orpington', 'Blue-Laced Red Wyandotte', 'Splash Bearded Silkie', 'Green-Cheeked Conure — Pineapple', 'Cockatiel — Lutino Pearl', 'Budgerigar — Opaline Skyblue', 'Rouen Duck', 'Pekin Duck').",
+      "  • Rabbits/Cavies/Captive Reptiles/Fish: exact breed & color morph (e.g., 'Holland Lop — Broken Tort', 'Leopard Gecko — Tangerine Tremper Albino', 'Ball Python — Piebald/Banana/Pastel', 'Corn Snake — Amel/Snow', 'Betta — Halfmoon Koi Galaxy').",
+      "  • Check nose leather, eye color, paw pads, ear rims, feather lacing, tail tip, undercoat, and lighting cast so you distinguish true dilute colors (blue/lilac/dilute calico) from shadows/black or chocolate from black!",
       "- Subspecies & regional races matching the sighting location.",
       "- Color morphs, phases, and plumage variations (melanistic, leucistic, albino, piebald, dark/light/rufous morph, erythrism, breeding vs non-breeding, winter vs summer).",
       "- Age / life stage (adult, subadult/immature, juvenile, chick/hatchling, caterpillar/larva/nymph, seedling/flowering/fruiting), PLUS an approximate age estimate range when visually feasible (e.g. '~3–6 months (juvenile)', '~2+ years (adult)').",
@@ -427,7 +435,8 @@ window.WILDSPOT_AI = (() => {
       `{
   "subjectSummary": "1-2 concise sentences describing what is visible in the photo.",
   "traits": {
-    "breedOrSubspecies": "Specific breed, subspecies, or regional race if relevant, else 'Wild-type / Not applicable'",
+    "breedOrSubspecies": "Specific breed, variety, subspecies, or regional race (e.g., 'Australian Shepherd', 'Domestic Shorthair', 'Barred Plymouth Rock', 'Quarter Horse', or 'Wild-type / Not applicable')",
+    "coatOrColorPattern": "Exact coat, fur, scale, or plumage color & pattern (e.g., 'Blue Merle with tan points & white blaze', 'Dilute Calico', 'Dark Bay with star & hind socks', 'Buff Laced', 'Standard wild coloration')",
     "morphOrPhase": "Color morph, seasonal phase, breeding plumage, or 'Standard'",
     "lifeStageOrAge": "Adult | Subadult / Immature | Juvenile | Larva / Nymph | Unknown",
     "estimatedAge": "Approximate age range (e.g., '~6–12 months', 'Mature adult (2+ yrs)', 'Early seedling (~2–4 weeks)', or 'Unable to estimate')",
@@ -466,7 +475,7 @@ window.WILDSPOT_AI = (() => {
   "confusingLookAlikes": "Brief tip explaining what subtle detail separates the top 2-3 candidates.",
   "candidates": [
     {
-      "commonName": "Common Name (include breed/morph if relevant)",
+      "commonName": "Common Name (for domestic/pet animals ALWAYS include specific breed + color/pattern, e.g. 'Australian Shepherd — Blue Merle')",
       "scientificName": "Genus species subspecies",
       "confidence": 82,
       "category": "species | subspecies | breed | morph",
@@ -757,6 +766,7 @@ window.WILDSPOT_AI = (() => {
       const t = result.traits;
       const parts = [];
       if (t.breedOrSubspecies && !/not applicable/i.test(t.breedOrSubspecies)) parts.push(`Breed/Subspecies: ${t.breedOrSubspecies}`);
+      if (t.coatOrColorPattern && !/standard wild/i.test(t.coatOrColorPattern)) parts.push(`Color/Pattern: ${t.coatOrColorPattern}`);
       if (t.morphOrPhase && t.morphOrPhase.toLowerCase() !== "standard") parts.push(`Morph/Phase: ${t.morphOrPhase}`);
       if (t.lifeStageOrAge && t.lifeStageOrAge.toLowerCase() !== "unknown") parts.push(`Stage: ${t.lifeStageOrAge}`);
       if (t.estimatedAge && !/unable to estimate/i.test(t.estimatedAge)) parts.push(`Approx Age: ${t.estimatedAge}`);
