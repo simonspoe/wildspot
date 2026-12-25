@@ -207,6 +207,42 @@
     </nav>
 
     <div id="dashboardView" class="page-view">
+    <!-- Quick Tools Strip: Year Recap, Wish List, Field Trips & Active Trip Banner -->
+    <div class="dashboard-tools-strip" aria-label="Quick field tools and Recap">
+      <button type="button" id="openRecapBtn" class="tool-pill-btn tool-pill-recap" title="Watch your YouTube Music-style Year-in-Review Recap!">
+        <span aria-hidden="true">&#10024;</span>
+        <span>Year Recap</span>
+      </button>
+      <button type="button" id="openWishListBtn" class="tool-pill-btn" title="Target &amp; Wish List — species you still want to find">
+        <span aria-hidden="true">&#127919;</span>
+        <span>Wish List</span>
+        <span class="mono-pill tool-pill-count" id="wishListCountBadge">0</span>
+      </button>
+      <button type="button" id="openTripsBtn" class="tool-pill-btn" title="Field Trip &amp; Outing Mode — group sightings under a trip">
+        <span class="trip-live-dot hidden" id="tripLiveDot"></span>
+        <span aria-hidden="true">&#129517;</span>
+        <span id="tripsBtnLabel">Field Trips</span>
+      </button>
+      <button type="button" id="quickOfflineSyncBtn" class="tool-pill-btn tool-pill-offline hidden" title="Sync sightings saved while offline">
+        <span aria-hidden="true">&#9729;&#65039;</span>
+        <span id="quickOfflineSyncText">0 pending sync</span>
+      </button>
+    </div>
+
+    <div id="activeTripBanner" class="active-trip-banner hidden" role="status">
+      <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+        <span class="trip-live-dot"></span>
+        <div style="min-width:0;">
+          <div id="activeTripBannerTitle" style="font-weight:700;font-size:0.86rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Active Field Trip</div>
+          <div id="activeTripBannerMeta" style="font-family:var(--font-mono);font-size:0.7rem;color:#a7f3d0;">0 sightings &bull; 0 pts</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:0.4rem;flex-shrink:0;">
+        <button type="button" id="activeTripLogBtn" class="btn-primary btn-sm">+ Log Find</button>
+        <button type="button" id="activeTripEndBtn" class="btn-secondary btn-sm">End Trip</button>
+      </div>
+    </div>
+
     <!-- 4 KPI Stat Cards -->
     <section class="kpi-grid" aria-label="Key wildlife statistics">
       <div class="kpi-card">
@@ -1451,6 +1487,30 @@
         </div>
         <div id="backupEngineBadge" class="lookup-status info" style="margin:0;">Storage Engine: Checking IndexedDB...</div>
 
+        <div class="backup-action-card" id="offlineQueueCard">
+          <div>
+            <h4>Offline Sighting Sync Queue</h4>
+            <p id="offlineQueueDesc">0 sightings waiting to sync. Sightings logged without cell signal auto-save here and upload when you reconnect!</p>
+          </div>
+          <button type="button" id="syncOfflineQueueBtn" class="btn-secondary">Sync Now</button>
+        </div>
+
+        <div class="backup-action-card">
+          <div>
+            <h4>Standardize Taxonomy</h4>
+            <p>Auto-fix common typos &amp; inconsistent labels across saved sightings (e.g. <code class="mono-inline">Artropoda &rarr; Arthropoda</code>, <code class="mono-inline">Fish &rarr; Fishes</code>).</p>
+          </div>
+          <button type="button" id="cleanupTaxonomyBtn" class="btn-secondary">Fix Typos</button>
+        </div>
+
+        <div class="backup-action-card">
+          <div>
+            <h4>Export CSV Spreadsheet</h4>
+            <p>Download your sightings as <code class="mono-inline">wildspot-sightings.csv</code> for Excel, Google Sheets, or iNaturalist.</p>
+          </div>
+          <button type="button" id="downloadCsvBtn" class="btn-secondary">Download CSV</button>
+        </div>
+
         <div class="backup-action-card">
           <div>
             <h4>Optimize Saved Photos</h4>
@@ -2174,23 +2234,32 @@
           <button type="button" id="cameraTorchBtn" class="camera-hud-btn hidden" title="Toggle flashlight / torch" aria-label="Toggle flash">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           </button>
-          <button type="button" id="cameraFlipBtn" class="camera-hud-btn" title="Switch front / rear camera" aria-label="Switch camera">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><circle cx="12" cy="12" r="3"/><path d="m18 22-3-3 3-3"/><path d="m6 2 3 3-3 3"/></svg>
-          </button>
+          <span id="cameraRecTimer" class="camera-rec-timer hidden">REC 0:00</span>
           <button type="button" class="camera-hud-btn camera-close-btn" data-close-modal="cameraIdModal" aria-label="Close camera">&times;</button>
         </div>
       </div>
 
       <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+        <div class="camera-focus-ring hidden" id="cameraFocusRing" aria-hidden="true"></div>
         <div class="camera-reticle" id="cameraReticle" aria-hidden="true">
           <span class="reticle-corner tl"></span>
           <span class="reticle-corner tr"></span>
           <span class="reticle-corner bl"></span>
           <span class="reticle-corner br"></span>
-          <span class="reticle-hint">Center the wildlife, plant, or sign</span>
+          <span class="reticle-hint">Tap to focus &bull; pinch to zoom</span>
         </div>
         <div class="camera-flash-overlay" id="cameraFlashOverlay" aria-hidden="true"></div>
+
+        <!-- Review / Retake overlay shown when Review Shot is checked -->
+        <div id="cameraReviewOverlay" class="camera-review-overlay hidden">
+          <img id="cameraReviewImg" src="" alt="Captured preview" />
+          <div class="camera-review-actions">
+            <button type="button" id="cameraRetakeBtn" class="btn-secondary">Retake</button>
+            <button type="button" id="cameraReviewSaveBtn" class="btn-secondary">Save Photo Only</button>
+            <button type="button" id="cameraReviewIdBtn" class="btn-primary">Identify with AI</button>
+          </div>
+        </div>
 
         <div id="cameraFallbackBox" class="camera-fallback-box hidden">
           <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
@@ -2212,7 +2281,12 @@
         <div class="camera-mode-toggle" role="tablist" aria-label="After capture action">
           <button type="button" id="cameraModeInstantBtn" class="camera-mode-pill active" data-camera-mode="instant">Instant AI ID</button>
           <button type="button" id="cameraModeAttachBtn" class="camera-mode-pill" data-camera-mode="attach">Photo Only</button>
+          <button type="button" id="cameraModeVideoBtn" class="camera-mode-pill" data-camera-mode="video">Video Clip</button>
         </div>
+        <label class="camera-review-toggle">
+          <input type="checkbox" id="cameraReviewCheck" />
+          <span>Preview shot before sending (Retake blurry shots)</span>
+        </label>
 
         <div class="camera-controls-row">
           <label class="camera-side-btn" for="cameraNativeFileInput" title="Open device native camera / gallery">
@@ -2229,6 +2303,97 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
             <span>Flip</span>
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Target / Wish List ("Still Want to Find") ==================== -->
+  <div id="wishListModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wishListModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="wishListModalTitle" class="modal-title">&#127919; Target / Wish List</h3>
+          <p class="modal-subtitle">Track species you still want to find — auto-checks off as soon as you log them!</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="wishListModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:0.75rem;">
+        <form id="wishListAddForm" style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <input type="text" id="wishCommonInput" placeholder="Species name (e.g. Painted Bunting)" style="flex:1 1 180px;" required />
+          <input type="text" id="wishSeasonInput" placeholder="Best season / spot (optional)" style="flex:1 1 160px;" />
+          <button type="submit" class="btn-primary btn-sm">+ Add Target</button>
+        </form>
+        <div id="wishListContainer" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="wishListModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: Field Trip / Session Mode ==================== -->
+  <div id="tripsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tripsModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="tripsModalTitle" class="modal-title">&#129517; Field Trip &amp; Outing Mode</h3>
+          <p class="modal-subtitle">Start a hike, park walk, or kayak trip to auto-group sightings, time &amp; points!</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="tripsModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:0.85rem;">
+        <div id="tripsActiveCard" class="backup-action-card hidden" style="background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.4);"></div>
+        <form id="tripStartForm" style="display:flex;flex-direction:column;gap:0.55rem;padding:0.75rem;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.025);">
+          <div class="fieldset-title" style="margin:0;">Start a New Field Trip</div>
+          <div class="form-row form-row-2">
+            <input type="text" id="tripNameInput" placeholder="Trip name (e.g. St. Andrews Morning Walk)" required />
+            <input type="text" id="tripLocationInput" placeholder="Park / Location (optional)" />
+          </div>
+          <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="tripWeatherInput" placeholder="Weather / notes (e.g. 72°F Sunny, calm)" style="flex:1 1 200px;" />
+            <button type="submit" class="btn-primary btn-sm">Start Field Trip</button>
+          </div>
+        </form>
+        <div>
+          <div class="fieldset-title" style="margin:0 0 0.45rem;">Past Field Trips</div>
+          <div id="tripsHistoryContainer" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="tripsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: YouTube Music-Style Year-in-Review Recap ==================== -->
+  <div id="recapModal" class="modal-backdrop recap-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="recapModalTitle">
+    <div class="recap-phone-frame">
+      <div class="recap-progress-bars" id="recapProgressBars" aria-hidden="true"></div>
+      <div class="recap-topbar">
+        <div class="recap-brand">
+          <img src="./icons/icon-192.png?v=cobra2" alt="" width="24" height="24" />
+          <span id="recapModalTitle">WildSpot Recap</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.4rem;">
+          <select id="recapYearSelect" class="recap-year-select" aria-label="Select Recap year"></select>
+          <button type="button" id="recapPauseBtn" class="recap-icon-btn" title="Pause / Resume auto-advance" aria-label="Pause or resume">&#10074;&#10074;</button>
+          <button type="button" class="recap-icon-btn" data-close-modal="recapModal" aria-label="Close Recap">&times;</button>
+        </div>
+      </div>
+
+      <div class="recap-stage" id="recapStage">
+        <button type="button" class="recap-tap-zone left" id="recapPrevZone" aria-label="Previous slide"></button>
+        <div class="recap-slide-content" id="recapSlideContent"></div>
+        <button type="button" class="recap-tap-zone right" id="recapNextZone" aria-label="Next slide"></button>
+      </div>
+
+      <div class="recap-footer">
+        <button type="button" id="recapPrevBtn" class="recap-nav-btn">&larr; Prev</button>
+        <span id="recapCounter" class="recap-counter">1 / 8</span>
+        <div style="display:flex;gap:0.4rem;">
+          <button type="button" id="recapShareBtn" class="recap-share-btn hidden">Share Card</button>
+          <button type="button" id="recapNextBtn" class="recap-nav-btn recap-nav-next">Next &rarr;</button>
         </div>
       </div>
     </div>
