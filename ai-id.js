@@ -663,7 +663,15 @@ window.WILDSPOT_AI = (() => {
       { "label": "Materials / Crafts", "detail": "Fiber, wood, dye, silk, shell, wax, or tool uses (if any)." },
       { "label": "Ecosystem / Agriculture", "detail": "Pollination, pest control, soil aeration, water filtration, or indicator species value." }
     ]
-  }
+  },
+  "soundRepertoire": [
+    {
+      "name": "Specific call/sound name (list EVERY known vocal & non-vocal sound — song, contact call, flight call, alarm/scold call, mating chorus, juvenile/begging call, warning hiss/rattle, drumming/wing sounds; if silent, state 'Silent / Non-vocal')",
+      "type": "song | call | alarm | mating | mechanical | juvenile | other",
+      "whatItSoundsLike": "Plain-English description of pitch, rhythm, phonetics, trill/buzz speed, and duration so a tracker knows exactly what to listen for.",
+      "whenHeard": "Time of day, season, weather, and behavioral trigger when this sound is made."
+    }
+  ]
 }`
     ].filter(Boolean).join("\n");
 
@@ -706,6 +714,7 @@ window.WILDSPOT_AI = (() => {
       fieldSigns: parsed?.fieldSigns && typeof parsed.fieldSigns === "object" ? parsed.fieldSigns : null,
       safetyAndFirstAid: parsed?.safetyAndFirstAid && typeof parsed.safetyAndFirstAid === "object" ? parsed.safetyAndFirstAid : null,
       humanUses: parsed?.humanUses && typeof parsed.humanUses === "object" ? parsed.humanUses : null,
+      soundRepertoire: Array.isArray(parsed?.soundRepertoire) ? parsed.soundRepertoire.filter((s) => s && s.name).slice(0, 12) : [],
       generatedAt: new Date().toISOString(),
       model: usedModel || model || DEFAULT_MODEL
     };
