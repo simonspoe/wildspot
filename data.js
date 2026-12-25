@@ -494,6 +494,15 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v95",
+      version: "v95",
+      date: "Dec 25, 2026",
+      title: "Separated Regional Category Filter Options",
+      highlights: [
+        "Split the combined options inside Regional Species Completion's filter dropdown ('Reptiles & Amphibians', 'Birds & Mammals', 'Insects, Butterflies & Spiders', 'Fishes & Mollusks') so every single category can be filtered on its own!"
+      ]
+    },
+    {
       id: "v94",
       version: "v94",
       date: "Dec 25, 2026",
