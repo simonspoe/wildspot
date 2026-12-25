@@ -3816,8 +3816,9 @@
     let pinned = 0;
 
     // Zero-dependency screen-pixel clustering when zoomed out (< 14) with 2+ nearby pins
+    // Paused automatically while dragging a pin so far-range drags work effortlessly at ANY zoom!
     const curZoom = typeof map.getZoom === "function" ? map.getZoom() : 10;
-    const enableClustering = curZoom < 14 && lastRenderedMapSightings.length > 8;
+    const enableClustering = !activeDragState && curZoom < 14 && lastRenderedMapSightings.length > 8;
     const pendingClusterItems = [];
 
     sightings.forEach((s) => {
@@ -4142,8 +4143,16 @@
     if (activeDragState?.marker && map) {
       map.removeLayer(activeDragState.marker);
     }
+    if (activeDragState?.mapClickHandler && map) {
+      map.off("click", activeDragState.mapClickHandler);
+    }
+    const hadDrag = Boolean(activeDragState);
     activeDragState = null;
+    document.querySelector(".map-panel")?.classList.remove("map-is-dragging");
     $("mapDragBanner").classList.add("hidden");
+    if (hadDrag && lastRenderedMapSightings) {
+      renderMapPins(lastRenderedMapSightings);
+    }
   }
 
   function startInlinePinDrag(sightingId, startCoords) {
@@ -4153,18 +4162,43 @@
     if (!s) return;
 
     map.closePopup();
-    const draggable = L.marker(startCoords, { draggable: true }).addTo(map);
+    // Keep the user's current zoom level (never force-zoom in!) and uncluster pins for easy far-range dragging
+    const draggable = L.marker(startCoords, {
+      draggable: true,
+      zIndexOffset: 2000,
+      icon: L.divIcon({
+        className: "ws-pin-wrapper",
+        html: `<div class="ws-drag-pin-dot" title="Drag me or click anywhere on the map to drop!"></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      })
+    }).addTo(map);
+
+    const updateBanner = () => {
+      if (!activeDragState) return;
+      $("mapDragLabel").textContent = `Drag "${s.commonName}" pin (or click anywhere):`;
+      $("mapDragCoords").textContent = `${activeDragState.lat.toFixed(6)}, ${activeDragState.lng.toFixed(6)}`;
+    };
+
+    const mapClickHandler = (ev) => {
+      if (!activeDragState || !ev?.latlng) return;
+      draggable.setLatLng(ev.latlng);
+      activeDragState.lat = ev.latlng.lat;
+      activeDragState.lng = ev.latlng.lng;
+      updateBanner();
+    };
+
     activeDragState = {
       sightingId: s.id,
       marker: draggable,
       lat: startCoords[0],
-      lng: startCoords[1]
+      lng: startCoords[1],
+      mapClickHandler
     };
 
-    const updateBanner = () => {
-      $("mapDragLabel").textContent = `Drag "${s.commonName}" pin:`;
-      $("mapDragCoords").textContent = `${activeDragState.lat.toFixed(6)}, ${activeDragState.lng.toFixed(6)}`;
-    };
+    // Uncluster all pins temporarily so you can see where you're dropping across any distance
+    if (lastRenderedMapSightings) renderMapPins(lastRenderedMapSightings);
+    document.querySelector(".map-panel")?.classList.add("map-is-dragging");
     updateBanner();
     $("mapDragBanner").classList.remove("hidden");
 
@@ -4180,9 +4214,9 @@
       activeDragState.lng = ll.lng;
       updateBanner();
     });
+    map.on("click", mapClickHandler);
 
-    map.setView(startCoords, Math.max(map.getZoom(), 15));
-    showToast("Pin Unlocked", `Drag the marker for "${s.commonName}" to its exact spot, then click Save Position.`, "info");
+    showToast("Pin Unlocked", `Drag "${s.commonName}" or click anywhere on the map at any zoom level — then hit Save Position!`, "info", { duration: 5000 });
   }
 
   function saveInlinePinDrag() {
@@ -11882,12 +11916,123 @@
     renderMapPins(mapItems);
   }
 
+  // ---------- v82: Geographic Coverage (% US States/Territories & % Countries Worldwide) ----------
+  let geoCoverageScope = "mine";
+  const US_STATES_TERRITORIES = [
+    ["AL","Alabama"],["AK","Alaska"],["AZ","Arizona"],["AR","Arkansas"],["CA","California"],
+    ["CO","Colorado"],["CT","Connecticut"],["DE","Delaware"],["FL","Florida"],["GA","Georgia"],
+    ["HI","Hawaii"],["ID","Idaho"],["IL","Illinois"],["IN","Indiana"],["IA","Iowa"],
+    ["KS","Kansas"],["KY","Kentucky"],["LA","Louisiana"],["ME","Maine"],["MD","Maryland"],
+    ["MA","Massachusetts"],["MI","Michigan"],["MN","Minnesota"],["MS","Mississippi"],["MO","Missouri"],
+    ["MT","Montana"],["NE","Nebraska"],["NV","Nevada"],["NH","New Hampshire"],["NJ","New Jersey"],
+    ["NM","New Mexico"],["NY","New York"],["NC","North Carolina"],["ND","North Dakota"],["OH","Ohio"],
+    ["OK","Oklahoma"],["OR","Oregon"],["PA","Pennsylvania"],["RI","Rhode Island"],["SC","South Carolina"],
+    ["SD","South Dakota"],["TN","Tennessee"],["TX","Texas"],["UT","Utah"],["VT","Vermont"],
+    ["VA","Virginia"],["WA","Washington"],["WV","West Virginia"],["WI","Wisconsin"],["WY","Wyoming"],
+    ["DC","District of Columbia"],["PR","Puerto Rico"],["GU","Guam"],["VI","U.S. Virgin Islands"],
+    ["AS","American Samoa"],["MP","Northern Mariana Islands"]
+  ];
+  const COUNTRY_ALIASES = [
+    ["United States", ["united states","usa","u.s.a.","u.s."]],
+    ["Canada", ["canada"]], ["Mexico", ["mexico"]], ["United Kingdom", ["united kingdom","uk","great britain","england","scotland","wales","northern ireland"]],
+    ["Australia", ["australia"]], ["New Zealand", ["new zealand"]], ["Japan", ["japan"]], ["China", ["china"]],
+    ["India", ["india"]], ["Brazil", ["brazil"]], ["Argentina", ["argentina"]], ["Chile", ["chile"]],
+    ["Colombia", ["colombia"]], ["Peru", ["peru"]], ["Costa Rica", ["costa rica"]], ["Panama", ["panama"]],
+    ["Belize", ["belize"]], ["Guatemala", ["guatemala"]], ["Honduras", ["honduras"]], ["Ecuador", ["ecuador"]],
+    ["France", ["france"]], ["Germany", ["germany"]], ["Spain", ["spain"]], ["Portugal", ["portugal"]],
+    ["Italy", ["italy"]], ["Switzerland", ["switzerland"]], ["Austria", ["austria"]], ["Netherlands", ["netherlands","holland"]],
+    ["Belgium", ["belgium"]], ["Ireland", ["ireland"]], ["Norway", ["norway"]], ["Sweden", ["sweden"]],
+    ["Finland", ["finland"]], ["Denmark", ["denmark"]], ["Iceland", ["iceland"]], ["Poland", ["poland"]],
+    ["Greece", ["greece"]], ["Croatia", ["croatia"]], ["Czechia", ["czechia","czech republic"]], ["Hungary", ["hungary"]],
+    ["Romania", ["romania"]], ["Turkey", ["turkey","turkiye"]], ["Egypt", ["egypt"]], ["Morocco", ["morocco"]],
+    ["South Africa", ["south africa"]], ["Kenya", ["kenya"]], ["Tanzania", ["tanzania"]], ["Botswana", ["botswana"]],
+    ["Namibia", ["namibia"]], ["Madagascar", ["madagascar"]], ["Nigeria", ["nigeria"]], ["Ethiopia", ["ethiopia"]],
+    ["Thailand", ["thailand"]], ["Vietnam", ["vietnam"]], ["Indonesia", ["indonesia"]], ["Malaysia", ["malaysia"]],
+    ["Philippines", ["philippines"]], ["Singapore", ["singapore"]], ["South Korea", ["south korea","korea"]],
+    ["Taiwan", ["taiwan"]], ["Nepal", ["nepal"]], ["Sri Lanka", ["sri lanka"]], ["Pakistan", ["pakistan"]],
+    ["Russia", ["russia"]], ["Ukraine", ["ukraine"]], ["Israel", ["israel"]], ["Jordan", ["jordan"]],
+    ["UAE", ["united arab emirates","uae","dubai"]], ["Saudi Arabia", ["saudi arabia"]], ["Bahamas", ["bahamas"]],
+    ["Jamaica", ["jamaica"]], ["Cuba", ["cuba"]], ["Dominican Republic", ["dominican republic"]], ["Barbados", ["barbados"]],
+    ["Trinidad and Tobago", ["trinidad and tobago","trinidad","tobago"]], ["Fiji", ["fiji"]], ["Papua New Guinea", ["papua new guinea"]],
+    ["Bolivia", ["bolivia"]], ["Paraguay", ["paraguay"]], ["Uruguay", ["uruguay"]], ["Venezuela", ["venezuela"]],
+    ["Nicaragua", ["nicaragua"]], ["El Salvador", ["el salvador"]], ["Guyana", ["guyana"]], ["Suriname", ["suriname"]]
+  ];
+
+  function detectUsStateOrTerritory(locText) {
+    const raw = String(locText || "").trim();
+    if (!raw) return null;
+    const low = raw.toLowerCase();
+    // Skip clearly non-US countries unless explicitly USA/PR/GU/VI/AS/MP
+    for (const [code, name] of US_STATES_TERRITORIES) {
+      if (new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(raw)) return name;
+      // Only match 2-letter state abbreviations when explicitly uppercase and preceded by a comma (e.g. ", FL" or ", TX, USA")
+      const re = new RegExp(`,\\s*${code}(?:\\s*,|\\s+USA|\\s+U\\.S\\.|\\s+United States|\\s+\\d{5}|\\s*$)`);
+      if (re.test(raw)) return name;
+    }
+    return null;
+  }
+
+  function detectCountryName(locText, detectedState) {
+    if (detectedState) return "United States";
+    const raw = String(locText || "").trim().toLowerCase();
+    if (!raw) return null;
+    for (const [canonical, aliases] of COUNTRY_ALIASES) {
+      for (const a of aliases) {
+        const esc = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`(^|[,\\s/])${esc}([,\\s/]|$)`).test(raw)) return canonical;
+      }
+    }
+    return null;
+  }
+
+  function renderGeographicCoverage() {
+    if (!$("geoCoveragePanel")) return;
+    const pool = geoCoverageScope === "all"
+      ? [...state.sightings, ...(friendsCache?.friendSightings || [])]
+      : state.sightings;
+
+    const stateCounts = new Map();
+    const countryCounts = new Map();
+    pool.forEach((s) => {
+      const loc = s.location || "";
+      const st = detectUsStateOrTerritory(loc);
+      if (st) stateCounts.set(st, (stateCounts.get(st) || 0) + 1);
+      const co = detectCountryName(loc, st);
+      if (co) countryCounts.set(co, (countryCounts.get(co) || 0) + 1);
+    });
+
+    const TOTAL_STATES = US_STATES_TERRITORIES.length; // 56 (50 states + DC + 5 territories)
+    const TOTAL_COUNTRIES = 195;
+    const stPct = Math.round((stateCounts.size / TOTAL_STATES) * 1000) / 10;
+    const coPct = Math.round((countryCounts.size / TOTAL_COUNTRIES) * 1000) / 10;
+
+    if ($("geoCoverageSummaryPill")) $("geoCoverageSummaryPill").textContent = `${stateCounts.size} State${stateCounts.size === 1 ? "" : "s"} • ${countryCounts.size} Countr${countryCounts.size === 1 ? "y" : "ies"}`;
+    if ($("geoStatesSub")) $("geoStatesSub").textContent = `${stateCounts.size} of ${TOTAL_STATES} states & territories visited`;
+    if ($("geoStatesPct")) $("geoStatesPct").textContent = `${stPct}%`;
+    if ($("geoStatesBar")) $("geoStatesBar").style.width = `${Math.min(100, stPct)}%`;
+    if ($("geoStatesChips")) {
+      $("geoStatesChips").innerHTML = stateCounts.size
+        ? Array.from(stateCounts.entries()).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span class="geo-cov-chip">${escapeHtml(n)} (${c})</span>`).join("")
+        : `<span style="font-size:0.72rem;color:var(--text-muted);">Log sightings with state names (e.g. "FL", "Texas") to track!</span>`;
+    }
+
+    if ($("geoCountriesSub")) $("geoCountriesSub").textContent = `${countryCounts.size} of ${TOTAL_COUNTRIES} UN countries visited`;
+    if ($("geoCountriesPct")) $("geoCountriesPct").textContent = `${coPct}%`;
+    if ($("geoCountriesBar")) $("geoCountriesBar").style.width = `${Math.min(100, coPct)}%`;
+    if ($("geoCountriesChips")) {
+      $("geoCountriesChips").innerHTML = countryCounts.size
+        ? Array.from(countryCounts.entries()).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span class="geo-cov-chip is-country">${escapeHtml(n)} (${c})</span>`).join("")
+        : `<span style="font-size:0.72rem;color:var(--text-muted);">Log sightings with country names (e.g. "USA", "Canada") to track!</span>`;
+    }
+  }
+
   function renderAll() {
     const badges = computeFirstDiscoveryBadges();
     renderKPIs(badges);
     renderTaxonomySidebar();
     populateRangeSpeciesSelect();
     renderFeedAndMap();
+    renderGeographicCoverage();
     const uniqueCount = getDiscoveredSpeciesList().length;
     if ($("encycSpeciesCount")) $("encycSpeciesCount").textContent = String(uniqueCount);
     updateCollectiveTabBadge();
@@ -14609,30 +14754,46 @@
     const cards = challenges.map((ch) => {
       const isCreator = ch.creator_id === myId;
       const isJoined = (ch.participantIds || []).includes(myId);
-      const goal = Math.max(1, Number(ch.goal_count) || 1);
       const rules = ch.rules && typeof ch.rules === "object" ? ch.rules : {};
+      const isUnlimited = Boolean(rules.unlimited);
+      const goal = Math.max(1, Number(ch.goal_count) || 1);
       const ruleBadges = [];
+      if (isUnlimited) ruleBadges.push(`<span class="badge" style="background:rgba(245,158,11,0.18);color:#fde68a;border:1px solid rgba(251,191,36,0.45);">&#128081; Unlimited (Most Wins)</span>`);
       if (ch.target_type === "count_domestic") ruleBadges.push(`<span class="badge badge-domestic">Domestic Only</span>`);
       else if (rules.includeDomestic) ruleBadges.push(`<span class="badge badge-domestic">+Domestic</span>`);
       if (ch.target_type === "count_signs") ruleBadges.push(`<span class="badge badge-sign">Signs &amp; Remains</span>`);
       else if (rules.includeSigns) ruleBadges.push(`<span class="badge badge-sign">+Signs &amp; Remains</span>`);
       if (!ruleBadges.length) ruleBadges.push(`<span class="badge badge-lc">Wild Living Only</span>`);
 
-      const leaderboard = (ch.participantIds || []).map((uid) => {
+      const rawBoard = (ch.participantIds || []).map((uid) => {
         const prof = friendsCache.profileMap[uid] || { display_name: uid === myId ? "You" : "Friend", username: "" };
         const name = uid === myId ? `${prof.display_name || "You"} (You)` : (prof.display_name || prof.username || "Friend");
         const score = FRIENDS.scoreParticipantForChallenge(ch, allByUser[uid] || []);
-        return { uid, name, score, pct: Math.min(100, (score / goal) * 100) };
+        return { uid, name, score };
       }).sort((a, b) => b.score - a.score);
+      const leaderScore = Math.max(1, rawBoard[0]?.score || 0);
+      const leaderboard = rawBoard.map((p) => ({
+        ...p,
+        pct: isUnlimited ? (p.score > 0 ? Math.min(100, (p.score / leaderScore) * 100) : 0) : Math.min(100, (p.score / goal) * 100)
+      }));
 
-      const targetDescMap = {
-        count_living: `${goal} sightings`,
-        count_unique_species: `${goal} unique species`,
-        count_taxon: `${goal} ${ch.target_value || "species"}`,
-        find_species: `Find ${ch.target_value || "species"}`,
-        count_signs: `${goal} signs / remains`,
-        count_domestic: `${goal} domestic animals`
-      };
+      const targetDescMap = isUnlimited
+        ? {
+            count_living: "Most sightings wins",
+            count_unique_species: "Most unique species wins",
+            count_taxon: `Most ${ch.target_value || "species"} wins`,
+            find_species: `Most ${ch.target_value || "species"} finds wins`,
+            count_signs: "Most signs / remains wins",
+            count_domestic: "Most domestic animals wins"
+          }
+        : {
+            count_living: `${goal} sightings`,
+            count_unique_species: `${goal} unique species`,
+            count_taxon: `${goal} ${ch.target_value || "species"}`,
+            find_species: `Find ${ch.target_value || "species"}`,
+            count_signs: `${goal} signs / remains`,
+            count_domestic: `${goal} domestic animals`
+          };
 
       return `
         <div class="challenge-card">
@@ -14652,7 +14813,7 @@
               <div class="challenge-player-row">
                 <div class="challenge-player-top">
                   <span>${idx === 0 && p.score > 0 ? "🏆 " : ""}${escapeHtml(p.name)}</span>
-                  <span style="font-family:var(--font-mono);color:${p.score >= goal ? "var(--emerald)" : "var(--text-secondary)"};">${p.score} / ${goal}</span>
+                  <span style="font-family:var(--font-mono);color:${!isUnlimited && p.score >= goal ? "var(--emerald)" : (isUnlimited && idx === 0 && p.score > 0 ? "#fde047" : "var(--text-secondary)")};">${isUnlimited ? `${p.score} found` : `${p.score} / ${goal}`}</span>
                 </div>
                 <div class="taxon-bar-track" style="margin:0;">
                   <div class="taxon-bar-fill" style="width:${p.pct}%;"></div>
@@ -15260,6 +15421,9 @@
       return;
     }
     $("challengeForm").reset();
+    if ($("challengeUnlimitedCheck")) $("challengeUnlimitedCheck").checked = false;
+    if ($("challengeGoalInput")) $("challengeGoalInput").disabled = false;
+    if ($("challengeGoalHint")) $("challengeGoalHint").textContent = "(goal to reach)";
     const today = new Date();
     const nextWeek = new Date(Date.now() + 7 * 86400000);
     const pad = (n) => String(n).padStart(2, "0");
@@ -15301,13 +15465,14 @@
         description: $("challengeDescInput").value.trim(),
         targetType: $("challengeTypeSelect").value,
         targetValue: $("challengeTargetValueInput").value.trim(),
-        goalCount: Number($("challengeGoalInput").value) || 1,
+        goalCount: $("challengeUnlimitedCheck")?.checked ? 1 : (Number($("challengeGoalInput").value) || 1),
         startDate: $("challengeStartDate").value,
         endDate,
         inviteIds,
         rules: {
           includeDomestic: Boolean($("challengeIncludeDomestic")?.checked),
-          includeSigns: Boolean($("challengeIncludeSigns")?.checked)
+          includeSigns: Boolean($("challengeIncludeSigns")?.checked),
+          unlimited: Boolean($("challengeUnlimitedCheck")?.checked)
         }
       });
       closeModal("challengeModal");
@@ -16177,6 +16342,23 @@
     $("activeTripEndBtn")?.addEventListener("click", endActiveFieldTrip);
 
     // Offline Sync, CSV & Taxonomy Cleanup
+    $("challengeUnlimitedCheck")?.addEventListener("change", (e) => {
+      const on = Boolean(e.target.checked);
+      if ($("challengeGoalInput")) $("challengeGoalInput").disabled = on;
+      if ($("challengeGoalHint")) $("challengeGoalHint").textContent = on ? "(ignored — unlimited mode!)" : "(goal to reach)";
+    });
+    $("geoScopeMineBtn")?.addEventListener("click", () => {
+      geoCoverageScope = "mine";
+      $("geoScopeMineBtn")?.classList.add("active");
+      $("geoScopeAllBtn")?.classList.remove("active");
+      renderGeographicCoverage();
+    });
+    $("geoScopeAllBtn")?.addEventListener("click", () => {
+      geoCoverageScope = "all";
+      $("geoScopeAllBtn")?.classList.add("active");
+      $("geoScopeMineBtn")?.classList.remove("active");
+      renderGeographicCoverage();
+    });
     $("quickOfflineSyncBtn")?.addEventListener("click", flushOfflineQueue);
     $("syncOfflineQueueBtn")?.addEventListener("click", flushOfflineQueue);
     $("downloadCsvBtn")?.addEventListener("click", downloadCsvExport);
