@@ -4971,37 +4971,48 @@
     return meta;
   }
 
+  async function fetchJsonFast(url, timeoutMs = 4500) {
+    const hasAbort = typeof AbortController !== "undefined";
+    const ctrl = hasAbort ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!res.ok) return { ok: false, status: res.status, json: null };
+      const json = await res.json();
+      return { ok: true, status: res.status, json };
+    } catch {
+      return { ok: false, status: 0, json: null };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function fetchWikimediaVariantPhotos(query, label = "Wikimedia", page = 1) {
     const clean = String(query || "").trim();
     if (!clean || clean.length < 2) return [];
     const offset = Math.max(0, (page - 1) * 10);
     const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsroffset=${offset}&gsrsearch=${encodeURIComponent(clean)}&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=500&format=json&origin=*`;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const json = await res.json();
-      const pages = Object.values(json?.query?.pages || {});
-      return pages
-        .map((pg) => {
-          const ii = pg?.imageinfo?.[0];
-          if (!ii || !/^image\/(jpeg|png|webp)$/i.test(ii.mime || "")) return null;
-          if ((ii.width || 0) < 250 || (ii.height || 0) < 180) return null;
-          if (/map|range|distribution|chart|diagram|logo|icon|flag|coat_of_arms|stamp|coin|painting|drawing|illustration/i.test(pg.title || "")) return null;
-          const thumb = ii.thumburl || ii.url;
-          const full = ii.url || thumb;
-          return {
-            url: thumb,
-            fullUrl: full,
-            label,
-            source: "Wikimedia Commons",
-            sourceKey: "wikimedia",
-            dedupeKey: normalizeWikimediaDedupeKey(full || pg.title)
-          };
-        })
-        .filter(Boolean);
-    } catch {
-      return [];
-    }
+    const r = await fetchJsonFast(url, 4500);
+    if (!r.ok || !r.json) return [];
+    const pages = Object.values(r.json?.query?.pages || {});
+    return pages
+      .map((pg) => {
+        const ii = pg?.imageinfo?.[0];
+        if (!ii || !/^image\/(jpeg|png|webp)$/i.test(ii.mime || "")) return null;
+        if ((ii.width || 0) < 250 || (ii.height || 0) < 180) return null;
+        if (/map|range|distribution|chart|diagram|logo|icon|flag|coat_of_arms|stamp|coin|painting|drawing|illustration/i.test(pg.title || "")) return null;
+        const thumb = ii.thumburl || ii.url;
+        const full = ii.url || thumb;
+        return {
+          url: thumb,
+          fullUrl: full,
+          label,
+          source: "Wikimedia Commons",
+          sourceKey: "wikimedia",
+          dedupeKey: normalizeWikimediaDedupeKey(full || pg.title)
+        };
+      })
+      .filter(Boolean);
   }
 
   function buildWikimediaQuery(subject, filterKey, fallbackWords = "") {
@@ -5040,28 +5051,23 @@
     params.append("fl[]", "identifier");
     params.append("fl[]", "title");
     params.append("fl[]", "creator");
-    try {
-      const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`);
-      if (!res.ok) return [];
-      const json = await res.json();
-      const docs = Array.isArray(json?.response?.docs) ? json.response.docs : [];
-      return docs
-        .filter((d) => d && d.identifier && !/cover|book|magazine|journal|newspaper|map|logo|icon|stamp|coin/i.test(String(d.title || "")))
-        .map((d) => {
-          const thumb = `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`;
-          return {
-            url: thumb,
-            fullUrl: thumb,
-            label,
-            source: "Archive.org",
-            sourceKey: "archive",
-            captionSuffix: d.title ? ` • ${String(d.title).slice(0, 80)}${d.creator ? ` (${String(d.creator).slice(0, 40)})` : ""}` : "",
-            dedupeKey: `ia-${d.identifier}`
-          };
-        });
-    } catch {
-      return [];
-    }
+    const r = await fetchJsonFast(`https://archive.org/advancedsearch.php?${params.toString()}`, 3500);
+    if (!r.ok || !r.json) return [];
+    const docs = Array.isArray(r.json?.response?.docs) ? r.json.response.docs : [];
+    return docs
+      .filter((d) => d && d.identifier && !/cover|book|magazine|journal|newspaper|map|logo|icon|stamp|coin/i.test(String(d.title || "")))
+      .map((d) => {
+        const thumb = `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`;
+        return {
+          url: thumb,
+          fullUrl: thumb,
+          label,
+          source: "Archive.org",
+          sourceKey: "archive",
+          captionSuffix: d.title ? ` • ${String(d.title).slice(0, 80)}${d.creator ? ` (${String(d.creator).slice(0, 40)})` : ""}` : "",
+          dedupeKey: `ia-${d.identifier}`
+        };
+      });
   }
 
   async function fetchGbifMediaPhotos(sciName, commonName, filterKey = "all", { conditionHint = "", page = 1, includeInatDupes = false } = {}) {
@@ -5102,14 +5108,8 @@
     else if (filterKey === "female") params.set("sex", "FEMALE");
 
     const fetchRecords = async (p) => {
-      try {
-        const res = await fetch(`https://api.gbif.org/v1/occurrence/search?${p.toString()}`);
-        if (!res.ok) return [];
-        const json = await res.json();
-        return Array.isArray(json?.results) ? json.results : [];
-      } catch {
-        return [];
-      }
+      const r = await fetchJsonFast(`https://api.gbif.org/v1/occurrence/search?${p.toString()}`, 4500);
+      return r.ok && Array.isArray(r.json?.results) ? r.json.results : [];
     };
 
     let rows = await fetchRecords(params);
@@ -5277,41 +5277,36 @@
     if (Date.now() < openverseCooldownUntil) return [];
 
     const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(clean)}&page_size=12&page=${page}&mature=false&size=medium,large`;
-    try {
-      const res = await fetch(url);
-      if (res.status === 429) {
-        openverseCooldownUntil = Date.now() + 60000;
-        return [];
-      }
-      if (!res.ok) return [];
-      const json = await res.json();
-      const rows = Array.isArray(json?.results) ? json.results : [];
-      return rows
-        .map((r) => {
-          const thumb = r.thumbnail || r.url;
-          const full = r.url || thumb;
-          if (!thumb || !/^https?:\/\//i.test(thumb)) return null;
-          if (/map|chart|diagram|logo|icon|coat of arms|flag|stamp|coin|vector|clipart/i.test(r.title || "")) return null;
-          const srcName = String(r.source || "openverse").toLowerCase();
-          const niceSrc = srcName === "flickr" ? "Flickr"
-            : (srcName === "smithsonian" ? "Smithsonian"
-            : (srcName === "wikimedia" ? "Wikimedia"
-            : (srcName === "nypl" ? "NYPL"
-            : (srcName === "rawpixel" ? "Rawpixel" : labelPrefix))));
-          return {
-            url: thumb,
-            fullUrl: full,
-            label: niceSrc === labelPrefix ? labelPrefix : `${niceSrc} · OV`,
-            source: niceSrc,
-            sourceKey: srcName === "wikimedia" ? "wikimedia" : "openverse",
-            captionSuffix: r.title ? ` • ${String(r.title).slice(0, 80)}${r.creator ? ` (${r.creator})` : ""}` : "",
-            dedupeKey: srcName === "wikimedia" ? normalizeWikimediaDedupeKey(full) : `ov-${r.id || thumb.split("?")[0]}`
-          };
-        })
-        .filter(Boolean);
-    } catch {
+    const r = await fetchJsonFast(url, 3500);
+    if (r.status === 429) {
+      openverseCooldownUntil = Date.now() + 60000;
       return [];
     }
+    if (!r.ok || !r.json) return [];
+    const rows = Array.isArray(r.json?.results) ? r.json.results : [];
+    return rows
+      .map((r) => {
+        const thumb = r.thumbnail || r.url;
+        const full = r.url || thumb;
+        if (!thumb || !/^https?:\/\//i.test(thumb)) return null;
+        if (/map|chart|diagram|logo|icon|coat of arms|flag|stamp|coin|vector|clipart/i.test(r.title || "")) return null;
+        const srcName = String(r.source || "openverse").toLowerCase();
+        const niceSrc = srcName === "flickr" ? "Flickr"
+          : (srcName === "smithsonian" ? "Smithsonian"
+          : (srcName === "wikimedia" ? "Wikimedia"
+          : (srcName === "nypl" ? "NYPL"
+          : (srcName === "rawpixel" ? "Rawpixel" : labelPrefix))));
+        return {
+          url: thumb,
+          fullUrl: full,
+          label: niceSrc === labelPrefix ? labelPrefix : `${niceSrc} · OV`,
+          source: niceSrc,
+          sourceKey: srcName === "wikimedia" ? "wikimedia" : "openverse",
+          captionSuffix: r.title ? ` • ${String(r.title).slice(0, 80)}${r.creator ? ` (${r.creator})` : ""}` : "",
+          dedupeKey: srcName === "wikimedia" ? normalizeWikimediaDedupeKey(full) : `ov-${r.id || thumb.split("?")[0]}`
+        };
+      })
+      .filter(Boolean);
   }
 
   function dedupeRefPhotos(list) {
@@ -5331,7 +5326,7 @@
   async function fetchCandidatePhotoGallery(candidate, filterKey = "all", { hintText = "", conditionHint = "", page = 1, sourceFilter = "all" } = {}) {
     const tabMeta = REF_VARIANT_TABS.find((t) => t.key === filterKey) || REF_VARIANT_TABS[0];
     const srcKey = sourceFilter || "all";
-    const cacheKey = `${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${filterKey}|${srcKey}|${conditionHint}|${page}|${hintText.slice(0, 40).toLowerCase()}`;
+    const cacheKey = `v2|${(candidate.scientificName || candidate.commonName || "").toLowerCase()}|${filterKey}|${srcKey}|${conditionHint}|${page}|${hintText.slice(0, 40).toLowerCase()}`;
     if (refGalleryCache.has(cacheKey)) return refGalleryCache.get(cacheKey);
 
     const taxMeta = await resolveInatTaxonPhotos(candidate);
@@ -5377,23 +5372,18 @@
       if (textQ) {
         url += `&q=${encodeURIComponent(textQ)}&search_on=description,tags`;
       }
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return [];
-        const json = await res.json();
-        const rows = [];
-        (json.results || []).forEach((obs) => {
-          const p = obs.photos?.[0];
-          const item = normalizeInatPhoto(p, labelText);
-          if (item) {
-            item.captionSuffix = obs.place_guess ? ` • ${obs.place_guess}` : "";
-            rows.push(item);
-          }
-        });
-        return rows;
-      } catch {
-        return [];
-      }
+      const r = await fetchJsonFast(url, 4500);
+      if (!r.ok || !r.json) return [];
+      const rows = [];
+      (r.json.results || []).forEach((obs) => {
+        const p = obs.photos?.[0];
+        const item = normalizeInatPhoto(p, labelText);
+        if (item) {
+          item.captionSuffix = obs.place_guess ? ` • ${obs.place_guess}` : "";
+          rows.push(item);
+        }
+      });
+      return rows;
     };
 
     const getInatForTab = async () => {
@@ -5451,23 +5441,14 @@
       if (filterKey === "signs" && conditionHint && SIGN_CONDITION_TO_TERM[conditionHint]) {
         termPair = [22, SIGN_CONDITION_TO_TERM[conditionHint]];
       }
-      // For specific sign tabs with both annotation term AND keyword (e.g. den -> burrow, nest -> nest, web -> web), try both!
+      // For specific sign tabs, run annotation + keyword queries IN PARALLEL (2× faster, never 4 sequential waits!)
       if (isSignTab && filterKey !== "signs") {
-        let obs = await fetchInatObs(termPair, `${labelShort} · iNat`, "research", tabMeta.inatQ || "");
-        if (obs.length < 3 && tabMeta.inatQ && termPair) {
-          // Broaden within iNat using keyword alone (many burrow/chew/fossil obs aren't tagged with term_id=22)
-          const byKw = await fetchInatObs(null, `${labelShort} · iNat`, "research", tabMeta.inatQ);
-          obs = dedupeRefPhotos([...obs, ...byKw]);
-        }
-        if (obs.length < 3 && termPair) {
-          const needs = await fetchInatObs(termPair, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ || "");
-          obs = dedupeRefPhotos([...obs, ...needs]);
-        }
-        if (obs.length < 3 && tabMeta.inatQ) {
-          const needsKw = await fetchInatObs(null, `${labelShort} · Needs ID`, "needs_id", tabMeta.inatQ);
-          obs = dedupeRefPhotos([...obs, ...needsKw]);
-        }
-        return obs;
+        const tasks = [];
+        if (termPair) tasks.push(fetchInatObs(termPair, `${labelShort} · iNat`, "research", ""));
+        if (tabMeta.inatQ) tasks.push(fetchInatObs(null, `${labelShort} · iNat`, "research", tabMeta.inatQ));
+        if (termPair) tasks.push(fetchInatObs(termPair, `${labelShort} · Needs ID`, "needs_id", ""));
+        const batches = await Promise.all(tasks);
+        return dedupeRefPhotos(batches.flat());
       }
       if (filterKey === "subadult" || filterKey === "young") {
         const kwList = filterKey === "young"
@@ -5570,11 +5551,13 @@
       const blended = [...inatRes.slice(0, 6), ...wikiRes.slice(0, 4), ...gbifRes.slice(0, 6), ...wmRes.slice(0, 6), ...iaRes.slice(0, 4), ...inatRes.slice(6), ...wikiRes.slice(4), ...gbifRes.slice(6), ...wmRes.slice(6), ...iaRes.slice(4)];
       collected = dedupeRefPhotos(blended);
 
-      // For sparse sign tabs, also try scientific-name Wikimedia OR query + Archive.org + Openverse + genus-level fallback!
+      // For sparse sign tabs, run ONE single parallel fallback wave (never duplicate Openverse calls!)
+      let ranOpenverse = false;
       if (isSignTab && collected.length < 4 && page === 1) {
         const extraPromises = [];
         if (wmSciQuery && wmSciQuery !== wmQuery) extraPromises.push(fetchWikimediaVariantPhotos(wmSciQuery, `${labelShort} · Wiki`, page));
         extraPromises.push(fetchOpenversePhotos(`${baseName} ${labelShort}`, `${labelShort} · OV`, page));
+        ranOpenverse = true;
         if (genusName) extraPromises.push(fetchWikimediaVariantPhotos(buildWikimediaQuery(genusName, filterKey), `Genus ${labelShort}`, page));
         const extraBatches = await Promise.all(extraPromises);
         const added = dedupeRefPhotos(extraBatches.flat());
@@ -5586,8 +5569,8 @@
         }
       }
 
-      // Auto-supplement with Openverse (Flickr / Smithsonian / Museums) when options are scarce OR on any Mutation/Morph tab!
-      if (collected.length < 6 || (isMutationTab && collected.length < 10)) {
+      // Auto-supplement with Openverse (Flickr / Smithsonian / Museums) when scarce — skip if we just queried it!
+      if (!ranOpenverse && (collected.length < 6 || (isMutationTab && collected.length < 10))) {
         const ovRes = await fetchOpenversePhotos(ovQuery, isMutationTab ? `${labelShort} · OV` : "Openverse", page);
         collected = dedupeRefPhotos([...collected, ...ovRes]);
       }
