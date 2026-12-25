@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v96",
+      version: "v96",
+      date: "Dec 25, 2026",
+      title: "Unified Medal System: Bronze 10%, Silver 50%, Gold 100%!",
+      highlights: [
+        "Replaced the old rank-based Bronze/Silver/Gold/Ruby/Mythic 100%-only system with pure completion-percentage medals across ALL regular & Community taxonomic groups!",
+        "Now every taxonomic group earns 🥉 Bronze at 10%, 🥈 Silver at 50%, and 🥇 Gold at 100% — keeping each rank's unique crest shape while coloring the rim by your medal metal!"
+      ]
+    },
+    {
       id: "v95",
       version: "v95",
       date: "Dec 25, 2026",
