@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v91",
+      version: "v91",
+      date: "Dec 25, 2026",
+      title: "Community Dex Rename, Rarest Discovery Spotlight & Multi-Subject Toggle!",
+      highlights: [
+        "Renamed 'Collective' to 'Community' across the navigation tab, page title, badges, completion header, captions, and Quick Guide.",
+        "Added a gold '👑 Rarest Discovery in the Community' spotlight card right at the top of Community showing the #1 highest-scoring rare species discovered app-wide (photo, rarity tier/score, first-found date & explorer count — tap to open its Encyclopedia dossier!).",
+        "Made Multi-Subject AI Scan an explicit toggle checkbox inside Smart AI ID (OFF by default, remembered on your device)."
+      ]
+    },
+    {
       id: "v90",
       version: "v90",
       date: "Dec 25, 2026",
