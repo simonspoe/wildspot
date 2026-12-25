@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v76",
+      version: "v76",
+      date: "Dec 24, 2026",
+      title: "Biome-Authentic Wildlife Soundscapes (Amazon Night & More!)",
+      highlights: [
+        "Every biome now synthesizes genuinely different native species voices + a Day/Night switch: Amazon Rainforest (coqui & túngara treefrogs, howler monkey, potoo night whistle, katydids & leaf drips!), Ocean (distant humpback whale songs & seabirds — no crickets!), Beach (laughing gulls & shorebirds), Desert (coyote yip-howl & dry cicadas), Florida Swamp (spring peepers, bullfrogs, alligator rumble & barred owl), Mountain (elk bugles & echoes), and Forest!",
+        "When 'Mix In Real Calls' is ON, WildSpot now prioritizes verified real recordings of species that actually live in the selected biome!"
+      ]
+    },
+    {
       id: "v74",
       version: "v74",
       date: "Dec 24, 2026",
