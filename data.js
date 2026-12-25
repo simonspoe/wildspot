@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v67",
+      version: "v67",
+      date: "Dec 24, 2026",
+      title: "Dedicated Photo Galleries for Tracks, Droppings, Dens & All Signs",
+      highlights: [
+        "Split 'Signs / Sheds' into 12 dedicated amber-accented photo tabs right in Smart AI ID, Log Sighting & Encyclopedia: All Signs, Tracks / Prints, Droppings / Scat, Dens / Burrows, Nests / Lodges, Webs / Cocoons, Sheds / Molts, Feathers / Fur, Bones / Skulls, Chew / Rub Marks, Galls / Leafmines & Fossils (plus Eggs!).",
+        "Uses exact iNaturalist Evidence-of-Presence annotations + keyword searches alongside GBIF, Wikipedia, Wikimedia Commons & Openverse/Flickr.",
+        "Added one-click 'See Sign Photos' buttons right inside every Encyclopedia Field Signs card to jump straight to real photos of each sign."
+      ]
+    },
+    {
       id: "v65",
       version: "v65",
       date: "Dec 24, 2026",
