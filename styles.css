@@ -3952,6 +3952,107 @@ details[open] > .form-details-summary {
   border-top: 1px solid rgba(245, 158, 11, 0.22);
 }
 
+/* ---------- Age Stages & Male vs Female Side-by-Side Comparison ---------- */
+.age-sex-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 0.55rem;
+  margin: 0.55rem 0 0.7rem;
+}
+
+.age-sex-photo-card {
+  background: rgba(15, 15, 22, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s, border-color 0.14s;
+}
+
+.age-sex-photo-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.age-sex-photo-card.is-male {
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.age-sex-photo-card.is-female {
+  border-color: rgba(244, 114, 182, 0.42);
+}
+
+.age-sex-thumb-wrap {
+  width: 100%;
+  height: 112px;
+  background: #0d0d12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.age-sex-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.age-sex-card-body {
+  padding: 0.42rem 0.52rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.age-sex-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #f4f4f5;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.age-sex-photo-card.is-male .age-sex-label { color: #7dd3fc; }
+.age-sex-photo-card.is-female .age-sex-label { color: #f9a8d4; }
+
+.age-sex-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.sex-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.sex-box {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+}
+
+.sex-box.is-male {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(14, 165, 233, 0.06);
+}
+
+.sex-box.is-female {
+  border-color: rgba(244, 114, 182, 0.35);
+  background: rgba(236, 72, 153, 0.06);
+}
+
 .ref-source-bar {
   display: flex;
   align-items: center;
