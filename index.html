@@ -990,6 +990,43 @@
               </select>
             </div>
           </div>
+          <div class="feed-toolbar" style="padding:0.65rem 0.9rem 0.25rem;border-bottom:1px solid var(--border);gap:0.45rem;flex-wrap:wrap;" aria-label="Filter friends sightings">
+            <input type="text" id="friendSightingsSearchInput" class="toolbar-input" style="min-width:170px;flex:1 1 190px;" placeholder="Search species, location, friend..." aria-label="Search friends sightings" />
+            <select id="friendSightingsTypeSelect" class="toolbar-select" aria-label="Filter by sighting type">
+              <option value="all">All Types</option>
+              <option value="living">Wild Living Only</option>
+              <option value="signs">Signs &amp; Calls</option>
+              <option value="domestic">Domestic / Pets</option>
+              <option value="unseen">Unseen by Me</option>
+            </select>
+            <select id="friendSightingsGroupSelect" class="toolbar-select" aria-label="Filter by species group">
+              <option value="all">All Groups</option>
+            </select>
+            <select id="friendSightingsStatusSelect" class="toolbar-select" aria-label="Filter by conservation status">
+              <option value="all">All Statuses</option>
+              <option value="CR">CR — Critically Endangered</option>
+              <option value="EN">EN — Endangered</option>
+              <option value="VU">VU — Vulnerable</option>
+              <option value="NT">NT — Near Threatened</option>
+              <option value="LC">LC — Least Concern</option>
+              <option value="INV">INV — Invasive</option>
+              <option value="DD">DD — Data Deficient</option>
+            </select>
+            <select id="friendSightingsMediaSelect" class="toolbar-select" aria-label="Filter by media">
+              <option value="all">Any Media</option>
+              <option value="photo">Has Photo</option>
+              <option value="video">Has Video</option>
+              <option value="audio">Has Audio / Call</option>
+            </select>
+            <select id="friendSightingsSortSelect" class="toolbar-select" aria-label="Sort friends sightings">
+              <option value="newest">Sort: Newest</option>
+              <option value="oldest">Sort: Oldest</option>
+              <option value="rarity">Sort: Rarest First</option>
+              <option value="points">Sort: Highest Points</option>
+              <option value="alpha">Sort: A &ndash; Z</option>
+            </select>
+            <button type="button" id="friendSightingsClearBtn" class="btn-ghost btn-sm hidden">Clear Filters</button>
+          </div>
           <div class="friends-card-body" id="friendsSightingsContainer"></div>
         </div>
       </div>
