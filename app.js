@@ -4887,6 +4887,7 @@
     { key: "gbif", label: "GBIF / Museums" },
     { key: "wikipedia", label: "Wikipedia" },
     { key: "wikimedia", label: "Wikimedia" },
+    { key: "archive", label: "Archive.org" },
     { key: "openverse", label: "Flickr / Openverse" }
   ];
 
@@ -5003,6 +5004,66 @@
     }
   }
 
+  function buildWikimediaQuery(subject, filterKey, fallbackWords = "") {
+    const cleanSub = String(subject || "").trim();
+    if (!cleanSub) return "";
+    const orMap = {
+      signs: "(track OR footprint OR scat OR droppings OR nest OR burrow OR den OR shed OR feather OR skull)",
+      tracks: "(track OR tracks OR footprint OR pawprint OR trail)",
+      scat: "(scat OR droppings OR pellet OR feces OR dung)",
+      den: "(burrow OR den OR tunnel OR hole)",
+      nest: "(nest OR lodge OR dam OR drey OR eyrie)",
+      web: "(web OR cocoon OR hive OR mound)",
+      shed: "(shed OR molt OR exuvia OR exoskeleton OR slough)",
+      feather: "(feather OR fur OR hair OR quill)",
+      bone: "(skull OR bone OR skeleton OR antler OR shell)",
+      chew: "(chew OR gnaw OR rub OR bark OR scratch)",
+      gall: "(gall OR leafmine)",
+      fossil: "(fossil OR petrified)",
+      egg: "(egg OR eggs OR eggshell OR clutch)",
+      subadult: "(subadult OR immature OR yearling)",
+      young: "(chick OR fledgling OR hatchling OR duckling OR fawn OR cub OR pup OR tadpole OR seedling)"
+    };
+    if (orMap[filterKey]) return `"${cleanSub}" ${orMap[filterKey]}`;
+    return `${cleanSub} ${fallbackWords}`.trim();
+  }
+
+  async function fetchArchiveOrgPhotos(query, label = "Archive.org", page = 1) {
+    const clean = String(query || "").trim();
+    if (!clean || clean.length < 2) return [];
+    const params = new URLSearchParams({
+      q: `(${clean}) AND mediatype:image`,
+      rows: "12",
+      page: String(page),
+      output: "json"
+    });
+    params.append("fl[]", "identifier");
+    params.append("fl[]", "title");
+    params.append("fl[]", "creator");
+    try {
+      const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const docs = Array.isArray(json?.response?.docs) ? json.response.docs : [];
+      return docs
+        .filter((d) => d && d.identifier && !/cover|book|magazine|journal|newspaper|map|logo|icon|stamp|coin/i.test(String(d.title || "")))
+        .map((d) => {
+          const thumb = `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`;
+          return {
+            url: thumb,
+            fullUrl: thumb,
+            label,
+            source: "Archive.org",
+            sourceKey: "archive",
+            captionSuffix: d.title ? ` • ${String(d.title).slice(0, 80)}${d.creator ? ` (${String(d.creator).slice(0, 40)})` : ""}` : "",
+            dedupeKey: `ia-${d.identifier}`
+          };
+        });
+    } catch {
+      return [];
+    }
+  }
+
   async function fetchGbifMediaPhotos(sciName, commonName, filterKey = "all", { conditionHint = "", page = 1, includeInatDupes = false } = {}) {
     const targetName = String(sciName || commonName || "").trim();
     if (!targetName || targetName.length < 2) return [];
@@ -5021,8 +5082,19 @@
       params.set("q", targetName);
     }
     if (filterKey === "adult") params.set("lifeStage", "ADULT");
-    else if (filterKey === "juvenile") params.set("lifeStage", "JUVENILE");
+    else if (filterKey === "juvenile" || filterKey === "subadult" || filterKey === "young") params.set("lifeStage", "JUVENILE");
     else if (filterKey === "larva") params.set("lifeStage", "LARVA");
+    else if (filterKey === "fossil") params.set("basisOfRecord", "FOSSIL_SPECIMEN");
+    else if (filterKey === "bone") {
+      params.set("basisOfRecord", "PRESERVED_SPECIMEN");
+      params.set("q", "skull bone skeleton");
+    } else if (["tracks", "scat", "den", "nest", "web", "shed", "feather", "chew", "gall"].includes(filterKey)) {
+      const kwMap = {
+        tracks: "track", scat: "scat", den: "burrow", nest: "nest",
+        web: "web", shed: "molt", feather: "feather", chew: "chew", gall: "gall"
+      };
+      params.set("q", kwMap[filterKey]);
+    }
     else if (filterKey === "pupa") params.set("lifeStage", "PUPA");
     else if (filterKey === "nymph") params.set("lifeStage", "NYMPH");
     else if (filterKey === "egg") params.set("lifeStage", "EGG");
@@ -5276,7 +5348,20 @@
       : (filterKey === "morph" ? ([hintText, candidate.breedMorphDetail].join(" ").replace(/selected traits:/gi, "").trim().split(/\s+/).filter((w) => w.length > 2 && !/^(the|and|with|for|from|this|that|looks?|like)$/i.test(w)).slice(0, 3).join(" ") || "morph variant")
       : labelShort)))));
 
-    const wmQuery = `${baseName} ${stageQueryWord || parentBinomial}`.trim();
+    const wmQuery = buildWikimediaQuery(baseName, filterKey, stageQueryWord || parentBinomial);
+    const wmSciQuery = parentBinomial ? buildWikimediaQuery(parentBinomial, filterKey, stageQueryWord) : "";
+    const genusName = sciParts.length >= 1 && sciParts[0].length > 2 ? sciParts[0] : "";
+    const iaSignTerm = filterKey === "all" ? `"${baseName}"`
+      : (filterKey === "tracks" ? `"${baseName}" (track OR footprint)`
+      : (filterKey === "scat" ? `"${baseName}" (scat OR droppings OR pellet)`
+      : (filterKey === "den" ? `"${baseName}" (burrow OR den)`
+      : (filterKey === "nest" ? `"${baseName}" nest`
+      : (filterKey === "bone" ? `"${baseName}" (skull OR skeleton OR bone)`
+      : (filterKey === "fossil" ? `"${baseName}" fossil`
+      : (filterKey === "feather" ? `"${baseName}" feather`
+      : (filterKey === "shed" ? `"${baseName}" (shed OR molt)`
+      : (filterKey === "egg" ? `"${baseName}" egg`
+      : `"${baseName}" ${labelShort}`)))))))));
     const ovQuery = `${baseName} ${stageQueryWord}`.trim();
 
     let collected = [];
@@ -5440,9 +5525,25 @@
       }
     } else if (srcKey === "wikimedia") {
       collected = dedupeRefPhotos(await fetchWikimediaVariantPhotos(wmQuery, filterKey === "morph" ? "Morph · Wiki" : (filterKey === "all" ? "Wikimedia" : `${labelShort} · Wiki`), page));
+      if (collected.length < 4 && wmSciQuery && wmSciQuery !== wmQuery) {
+        const wmSci = await fetchWikimediaVariantPhotos(wmSciQuery, `${labelShort} · Wiki`, page);
+        collected = dedupeRefPhotos([...collected, ...wmSci]);
+      }
       if (collected.length < 4 && filterKey === "morph" && parentBinomial) {
         const wm2 = await fetchWikimediaVariantPhotos(`${parentBinomial} morph variant`, "Morph · Wiki", page);
         collected = dedupeRefPhotos([...collected, ...wm2]);
+      }
+      if (collected.length < 2 && isSignTab && genusName && page === 1) {
+        const wmGenus = await fetchWikimediaVariantPhotos(buildWikimediaQuery(genusName, filterKey), `Genus ${labelShort}`, page);
+        collected = dedupeRefPhotos([...collected, ...wmGenus]);
+        if (wmGenus.length) notes.push(`Showing related ${genusName} genus sign photos for reference.`);
+      }
+    } else if (srcKey === "archive") {
+      collected = dedupeRefPhotos(await fetchArchiveOrgPhotos(iaSignTerm, isSignTab ? `${labelShort} · IA` : "Archive.org", page));
+      if (collected.length < 3 && genusName && isSignTab && page === 1) {
+        const iaGen = await fetchArchiveOrgPhotos(`"${genusName}" ${labelShort}`, `Genus · IA`, page);
+        collected = dedupeRefPhotos([...collected, ...iaGen]);
+        if (iaGen.length) notes.push(`Added related ${genusName} Archive.org images.`);
       }
     } else if (srcKey === "openverse") {
       if (Date.now() < openverseCooldownUntil) {
@@ -5455,17 +5556,35 @@
         }
       }
     } else {
-      // ALL SOURCES MODE: query iNaturalist + GBIF + Wikipedia + Wikimedia in parallel for maximum options!
-      const [inatRes, gbifRes, wikiRes, wmRes] = await Promise.all([
+      // ALL SOURCES MODE: query iNaturalist + GBIF + Wikipedia + Wikimedia (+ Archive.org on Signs/Fossils/Bones!) in parallel!
+      const useIaNow = isSignTab || filterKey === "fossil" || filterKey === "bone" || filterKey === "egg";
+      const [inatRes, gbifRes, wikiRes, wmRes, iaRes] = await Promise.all([
         getInatForTab(),
         fetchGbifMediaPhotos(taxMeta.sciName || candidate.scientificName, baseName, filterKey, { conditionHint, page, includeInatDupes: false }),
         page === 1 ? fetchWikipediaArticlePhotos(taxMeta.wikiUrl, taxMeta.sciName || candidate.scientificName, baseName, filterKey, conditionHint) : Promise.resolve([]),
-        fetchWikimediaVariantPhotos(wmQuery, filterKey === "morph" ? "Morph · Wiki" : (filterKey === "all" ? "Wikimedia" : `${labelShort} · Wiki`), page)
+        fetchWikimediaVariantPhotos(wmQuery, filterKey === "morph" ? "Morph · Wiki" : (filterKey === "all" ? "Wikimedia" : `${labelShort} · Wiki`), page),
+        useIaNow ? fetchArchiveOrgPhotos(iaSignTerm, `${labelShort} · IA`, page) : Promise.resolve([])
       ]);
 
       // Interleave/group nicely so users immediately see variety across databases!
-      const blended = [...inatRes.slice(0, 6), ...wikiRes.slice(0, 4), ...gbifRes.slice(0, 6), ...wmRes.slice(0, 6), ...inatRes.slice(6), ...wikiRes.slice(4), ...gbifRes.slice(6), ...wmRes.slice(6)];
+      const blended = [...inatRes.slice(0, 6), ...wikiRes.slice(0, 4), ...gbifRes.slice(0, 6), ...wmRes.slice(0, 6), ...iaRes.slice(0, 4), ...inatRes.slice(6), ...wikiRes.slice(4), ...gbifRes.slice(6), ...wmRes.slice(6), ...iaRes.slice(4)];
       collected = dedupeRefPhotos(blended);
+
+      // For sparse sign tabs, also try scientific-name Wikimedia OR query + Archive.org + Openverse + genus-level fallback!
+      if (isSignTab && collected.length < 4 && page === 1) {
+        const extraPromises = [];
+        if (wmSciQuery && wmSciQuery !== wmQuery) extraPromises.push(fetchWikimediaVariantPhotos(wmSciQuery, `${labelShort} · Wiki`, page));
+        extraPromises.push(fetchOpenversePhotos(`${baseName} ${labelShort}`, `${labelShort} · OV`, page));
+        if (genusName) extraPromises.push(fetchWikimediaVariantPhotos(buildWikimediaQuery(genusName, filterKey), `Genus ${labelShort}`, page));
+        const extraBatches = await Promise.all(extraPromises);
+        const added = dedupeRefPhotos(extraBatches.flat());
+        if (added.length) {
+          collected = dedupeRefPhotos([...collected, ...added]);
+          if (added.some((x) => String(x.label || "").startsWith("Genus "))) {
+            notes.push(`Added related ${genusName} genus sign examples where exact-species photos are scarce.`);
+          }
+        }
+      }
 
       // Auto-supplement with Openverse (Flickr / Smithsonian / Museums) when options are scarce OR on any Mutation/Morph tab!
       if (collected.length < 6 || (isMutationTab && collected.length < 10)) {
@@ -5476,6 +5595,8 @@
       if (!collected.length && page === 1) {
         if (isMutationTab && filterKey !== "morph") {
           notes.push(`No verified "${tabMeta.label}" photos found for this exact species yet — try Morphs & Mutations or All.`);
+        } else if (isSignTab) {
+          notes.push(`No "${tabMeta.label}" photos found across 6 sources yet — try All Signs or another source pill.`);
         } else {
           const [fallbackObs, fallbackWiki] = await Promise.all([
             fetchInatObs(null, "General · iNat", "research"),
