@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v58",
+      version: "v58",
+      date: "Dec 24, 2026",
+      title: "Interactive AI Helper (Photo, Video & Sound ID)",
+      highlights: [
+        "When AI suggestions don't quite match, you can now tell the AI why they don't fit (e.g. wrong color, size, beak shape, pitch, or rhythm) using quick chips or your own words.",
+        "The AI excludes the ruled-out guesses, re-checks your exact photo/video/audio with your feedback, and returns brand-new closer matches."
+      ]
+    },
+    {
       id: "v56",
       version: "v56",
       date: "Dec 24, 2026",
