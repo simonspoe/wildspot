@@ -2,7 +2,7 @@
    WildSpot — Offline-Ready Service Worker (App Shell Caching)
    ========================================================================== */
 
-const CACHE_NAME = "wildspot-shell-v73";
+const CACHE_NAME = "wildspot-shell-v74";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./ai-id.js",
   "./supabase-cloud.js",
   "./friends-social.js",
+  "./soundscape.js",
   "./app.js",
   "./manifest.webmanifest?v=cobra2",
   "./icons/icon-192.png?v=cobra2",
