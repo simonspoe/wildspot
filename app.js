@@ -14856,19 +14856,170 @@
       showToast("WildSpot Installed", "You can now launch WildSpot right from your taskbar or home screen.", "success");
     });
 
+    // ---------- Live In-App Updater (auto-detects new versions & updates in 1 tap!) ----------
+    let swRegRef = null;
+    let swReloading = false;
+    let updateAvailableVersion = "";
+    let updateToastShownFor = "";
+    let updateCheckInFlight = false;
+
+    const getLocalBuildNum = () => {
+      const top = String(DATA?.APP_UPDATES?.[0]?.version || "");
+      const m = top.match(/v?(\d+)/i);
+      return m ? Number(m[1]) : 0;
+    };
+
+    const parseVersionNum = (raw) => {
+      const m = String(raw || "").match(/v(\d+)/i);
+      return m ? Number(m[1]) : 0;
+    };
+
+    const revealUpdateAvailable = (remoteLabel, { showToastNow = true } = {}) => {
+      const verTag = remoteLabel || "new version";
+      updateAvailableVersion = verTag;
+      $("updateReadyDot")?.classList.remove("hidden");
+      $("checkUpdateBtn")?.setAttribute("title", `Update Available (${verTag}) — Click to Update Now!`);
+      if ($("updateBannerTitle")) {
+        $("updateBannerTitle").textContent = `WildSpot Update Ready${remoteLabel ? ` (${remoteLabel})` : ""}!`;
+      }
+      if ($("updateBannerSub")) {
+        $("updateBannerSub").textContent = "Tap Update Now to apply the latest changes — your sightings & login stay completely safe.";
+      }
+      $("updateAppBanner")?.classList.remove("hidden");
+      const mBtn = $("modalUpdateAppBtn");
+      if (mBtn) {
+        mBtn.textContent = `⬆ Update Now${remoteLabel ? ` (${remoteLabel})` : ""}`;
+        mBtn.classList.add("btn-primary");
+        mBtn.classList.remove("btn-secondary");
+      }
+      if (showToastNow && updateToastShownFor !== verTag) {
+        updateToastShownFor = verTag;
+        showToast(
+          `Update Ready${remoteLabel ? ` (${remoteLabel})` : ""}!`,
+          "Tap Update Now to load the newest features without closing the app.",
+          "success",
+          {
+            duration: 9000,
+            actionLabel: "Update Now",
+            onAction: () => applyAppUpdateNow()
+          }
+        );
+      }
+    };
+
+    const applyAppUpdateNow = async () => {
+      const b1 = $("applyAppUpdateBtn");
+      const b2 = $("modalUpdateAppBtn");
+      if (b1) { b1.disabled = true; b1.textContent = "Updating..."; }
+      if (b2) { b2.disabled = true; b2.textContent = "Updating..."; }
+      showToast("Updating WildSpot...", "Fetching the latest version and refreshing safely.", "info", { duration: 4000 });
+
+      try {
+        if (swRegRef && typeof swRegRef.update === "function") {
+          await swRegRef.update().catch(() => {});
+        }
+        if (swRegRef?.waiting) {
+          swRegRef.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+
+      if (!swReloading) {
+        swReloading = true;
+        setTimeout(() => window.location.reload(), 250);
+      }
+    };
+
+    const checkForAppUpdate = async ({ manual = false } = {}) => {
+      if (updateCheckInFlight) return false;
+      if (manual && updateAvailableVersion) {
+        await applyAppUpdateNow();
+        return true;
+      }
+      updateCheckInFlight = true;
+      const icon = $("checkUpdateIcon");
+      if (manual && icon) icon.classList.add("ws-spin");
+
+      try {
+        if (swRegRef && typeof swRegRef.update === "function") {
+          await swRegRef.update().catch(() => {});
+        }
+        if (swRegRef?.waiting) {
+          revealUpdateAvailable(updateAvailableVersion || "New", { showToastNow: true });
+          return true;
+        }
+        const res = await fetch(`./sw.js?t=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) {
+          const txt = await res.text();
+          const m = txt.match(/CACHE_NAME\s*=\s*["'](wildspot-shell-v(\d+))["']/i);
+          if (m) {
+            const remoteNum = Number(m[2]);
+            const localNum = getLocalBuildNum();
+            if (remoteNum > localNum) {
+              revealUpdateAvailable(`v${remoteNum}`, { showToastNow: true });
+              return true;
+            }
+          }
+        }
+        if (manual) {
+          const localLbl = DATA?.APP_UPDATES?.[0]?.version || "";
+          showToast("You're Up to Date!", `WildSpot ${localLbl ? `(${localLbl}) ` : ""}is already on the latest version.`, "success", { duration: 3200 });
+        }
+        return false;
+      } catch {
+        if (manual) {
+          showToast("Couldn't Check Updates", "Check your internet connection and try again.", "warn", { duration: 3500 });
+        }
+        return false;
+      } finally {
+        updateCheckInFlight = false;
+        if (icon) icon.classList.remove("ws-spin");
+      }
+    };
+
+    $("checkUpdateBtn")?.addEventListener("click", () => checkForAppUpdate({ manual: true }));
+    $("applyAppUpdateBtn")?.addEventListener("click", () => applyAppUpdateNow());
+    $("modalUpdateAppBtn")?.addEventListener("click", () => checkForAppUpdate({ manual: true }));
+    $("dismissUpdateBannerBtn")?.addEventListener("click", () => {
+      $("updateAppBanner")?.classList.add("hidden");
+    });
+
     if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
       const hadController = Boolean(navigator.serviceWorker.controller);
-      let swReloading = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (!hadController || swReloading) return;
         swReloading = true;
         window.location.reload();
       });
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
-        if (reg && typeof reg.update === "function") reg.update().catch(() => {});
+        swRegRef = reg;
+        if (reg.waiting) revealUpdateAvailable("", { showToastNow: true });
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) {
+              revealUpdateAvailable(updateAvailableVersion || "", { showToastNow: true });
+            }
+          });
+        });
+        // Check shortly after startup, then every 3 minutes + whenever the app returns to foreground
+        setTimeout(() => checkForAppUpdate({ manual: false }), 4000);
+        setInterval(() => {
+          if (document.visibilityState === "visible") checkForAppUpdate({ manual: false });
+        }, 3 * 60 * 1000);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") checkForAppUpdate({ manual: false });
+        });
+        window.addEventListener("online", () => checkForAppUpdate({ manual: false }));
       }).catch(() => {
-        // Non-fatal if offline or unsupported
+        setTimeout(() => checkForAppUpdate({ manual: false }), 4000);
       });
+    } else {
+      setTimeout(() => checkForAppUpdate({ manual: false }), 4000);
     }
   }
 
