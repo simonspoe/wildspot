@@ -111,7 +111,7 @@ window.WILDSPOT_RECORDS = (() => {
       speciesName: "Dracula Ant", scientificName: "Mystrium camillae", stat: "~200 mph (320 km/h) snap",
       match: { sci: ["mystrium camillae"], common: ["dracula ant"] },
       fact: "Snaps its mandibles like a human finger snap in 0.000015 seconds — fastest measured animal movement." },
-    { id: "fastest_plant_move", title: "Fastest Moving Plant", icon: "🌿", category: "speed", scope: "world",
+    { id: "fastest_plant_move", title: "Fastest Moving Plant", icon: "🌿", category: "speed", scope: "world", kingdom: "plantae",
       speciesName: "Venus Flytrap", scientificName: "Dionaea muscipula", stat: "~0.1 sec snap",
       match: { sci: ["dionaea muscipula"], common: ["venus flytrap"] },
       fact: "Counts two trigger-hair touches within 20 seconds before slamming shut (native only to the Carolinas!)." },
@@ -489,35 +489,35 @@ window.WILDSPOT_RECORDS = (() => {
       fact: "Floods cells with natural glucose antifreeze so its heart can literally stop all winter." },
 
     // --- PLANTS & FUNGI ---
-    { id: "tallest_tree", title: "Tallest Living Tree", icon: "🌲", category: "plants_fungi", scope: "world",
+    { id: "tallest_tree", title: "Tallest Living Tree", icon: "🌲", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Coast Redwood", scientificName: "Sequoia sempervirens", stat: "380.1 ft (115.9 m) 'Hyperion'",
       match: { sci: ["sequoia sempervirens"], common: ["coast redwood"] },
       fact: "Taller than the Statue of Liberty and Big Ben!" },
-    { id: "largest_tree_volume", title: "Largest Single-Stem Tree (Volume)", icon: "🌳", category: "plants_fungi", scope: "world",
+    { id: "largest_tree_volume", title: "Largest Single-Stem Tree (Volume)", icon: "🌳", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Giant Sequoia", scientificName: "Sequoiadendron giganteum", stat: "52,500 cu ft 'General Sherman'",
       match: { sci: ["sequoiadendron giganteum"], common: ["giant sequoia"] },
       fact: "Most massive individual living tree by trunk volume on Earth." },
-    { id: "oldest_single_tree", title: "Oldest Non-Clonal Living Tree", icon: "⏳", category: "plants_fungi", scope: "world",
+    { id: "oldest_single_tree", title: "Oldest Non-Clonal Living Tree", icon: "⏳", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Great Basin Bristlecone Pine", scientificName: "Pinus longaeva", stat: "~4,850+ years ('Methuselah')",
       match: { sci: ["pinus longaeva"], common: ["bristlecone pine", "great basin bristlecone pine"] },
       fact: "Already alive when the Great Pyramid of Giza was built." },
-    { id: "largest_organism_fungus", title: "Largest Living Organism by Area", icon: "🍄", category: "plants_fungi", scope: "world",
+    { id: "largest_organism_fungus", title: "Largest Living Organism by Area", icon: "🍄", category: "plants_fungi", scope: "world", kingdom: "fungi",
       speciesName: "Honey Fungus (Humongous Fungus)", scientificName: "Armillaria ostoyae", stat: "~2,385 acres (Oregon)",
       match: { sci: ["armillaria ostoyae", "armillaria solidipes"], common: ["honey fungus", "humongous fungus"] },
       fact: "Single underground mycelial network estimated at 2,400+ years old." },
-    { id: "largest_single_flower", title: "Largest Single Flower", icon: "🌺", category: "plants_fungi", scope: "world",
+    { id: "largest_single_flower", title: "Largest Single Flower", icon: "🌺", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Corpse Flower (Rafflesia)", scientificName: "Rafflesia arnoldii", stat: "up to 3.3 ft wide / 24 lb",
       match: { sci: ["rafflesia arnoldii"], common: ["rafflesia", "stinking corpse lily"] },
       fact: "Parasitic vine with no roots, stems, or leaves — smells like rotting meat to attract flies." },
-    { id: "smallest_flowering_plant", title: "Smallest Flowering Plant", icon: "🌱", category: "plants_fungi", scope: "world",
+    { id: "smallest_flowering_plant", title: "Smallest Flowering Plant", icon: "🌱", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Watermeal (Duckweed)", scientificName: "Wolffia globosa", stat: "~0.02 in (0.6 mm)",
       match: { sci: ["wolffia globosa", "wolffia arrhiza", "wolffia"], common: ["watermeal", "asian watermeal"] },
       fact: "Doubles its population every 24–48 hours and packs rich protein." },
-    { id: "largest_clonal_colony", title: "Heaviest Single Organism (Clonal)", icon: "🍂", category: "plants_fungi", scope: "world",
+    { id: "largest_clonal_colony", title: "Heaviest Single Organism (Clonal)", icon: "🍂", category: "plants_fungi", scope: "world", kingdom: "plantae",
       speciesName: "Quaking Aspen ('Pando')", scientificName: "Populus tremuloides", stat: "~13 million lb (47,000 trunks)",
       match: { sci: ["populus tremuloides"], common: ["quaking aspen", "pando"] },
       fact: "An entire Utah forest linked by one ancient shared root system." },
-    { id: "resurrection_plant", title: "Master Plant Survivor (Resurrection)", icon: "🌿", category: "plants_fungi", scope: "taxon",
+    { id: "resurrection_plant", title: "Master Plant Survivor (Resurrection)", icon: "🌿", category: "plants_fungi", scope: "taxon", kingdom: "plantae",
       speciesName: "Resurrection Fern", scientificName: "Pleopeltis polypodioides", stat: "loses 97% water & revives",
       match: { sci: ["pleopeltis polypodioides", "polypodium polypodioides"], common: ["resurrection fern"] },
       fact: "Turns brown and crisp for months on Southern live oaks, then turns bright green hours after rain." },
@@ -583,11 +583,11 @@ window.WILDSPOT_RECORDS = (() => {
       speciesName: "Pileated Woodpecker", scientificName: "Dryocopus pileatus", stat: "16–19 in / rectangular tree holes",
       match: { sci: ["dryocopus pileatus"], common: ["pileated woodpecker"] },
       fact: "Carves massive rectangular foraging holes deep into dead trees — creating homes for owls & ducks." },
-    { id: "na_longest_lived_se_tree", title: "Longest-Lived Tree (Eastern NA)", icon: "🌲", category: "regional_na", scope: "north_america",
+    { id: "na_longest_lived_se_tree", title: "Longest-Lived Tree (Eastern NA)", icon: "🌲", category: "regional_na", scope: "north_america", kingdom: "plantae",
       speciesName: "Bald Cypress", scientificName: "Taxodium distichum", stat: "2,624+ years (Black River, NC)",
       match: { sci: ["taxodium distichum"], common: ["bald cypress"] },
       fact: "Oldest known living tree east of the Rocky Mountains — thrives standing straight in swamp water." },
-    { id: "na_largest_broadleaf_spread", title: "Widest Coastal Oak Canopy Icon", icon: "🌳", category: "regional_na", scope: "north_america",
+    { id: "na_largest_broadleaf_spread", title: "Widest Coastal Oak Canopy Icon", icon: "🌳", category: "regional_na", scope: "north_america", kingdom: "plantae",
       speciesName: "Southern Live Oak", scientificName: "Quercus virginiana", stat: "130+ ft canopy spread",
       match: { sci: ["quercus virginiana"], common: ["southern live oak", "live oak"] },
       fact: "Dense curved timber was nicknamed 'Old Ironsides' after deflecting cannonballs in naval battles." },
@@ -707,7 +707,7 @@ window.WILDSPOT_RECORDS = (() => {
     // --- MAMMALS ---
     { k: ["balaenoptera musculus", "blue whale"], g: "mammal", massG: 130000000, lengthCm: 2700, speedKmh: 37, speedMode: "swim", loudDb: 188, lifespanYrs: 90, diveM: 500 },
     { k: ["physeter macrocephalus", "sperm whale"], g: "mammal", massG: 41000000, lengthCm: 1600, speedKmh: 37, speedMode: "swim", loudDb: 230, lifespanYrs: 70, diveM: 2250 },
-    { k: ["orcinus orca", "orca", "killer whale"], g: "mammal", massG: 4500000, lengthCm: 800, speedKmh: 56, speedMode: "swim", bitePsi: 19000, lifespanYrs: 80, diveM: 260 },
+    { k: ["orcinus orca", "orca", "killer whale"], g: "mammal", massG: 4500000, lengthCm: 800, speedKmh: 56, speedMode: "swim", lifespanYrs: 80, diveM: 260 },
     { k: ["tursiops truncatus", "bottlenose dolphin", "common bottlenose dolphin"], g: "mammal", massG: 260000, lengthCm: 290, speedKmh: 35, speedMode: "swim", lifespanYrs: 45, diveM: 300 },
     { k: ["trichechus manatus", "florida manatee", "west indian manatee", "manatee"], g: "mammal", massG: 500000, lengthCm: 310, speedKmh: 24, speedMode: "swim", lifespanYrs: 60, diveM: 10 },
     { k: ["loxodonta africana", "african bush elephant", "elephant"], g: "mammal", massG: 5500000, lengthCm: 650, speedKmh: 40, speedMode: "run", loudDb: 117, lifespanYrs: 70 },
@@ -844,6 +844,9 @@ window.WILDSPOT_RECORDS = (() => {
     { k: ["aedes", "culex", "mosquito"], g: "insect", massG: 0.0025, lengthCm: 0.6, speedKmh: 2.4, speedMode: "fly", lifespanYrs: 0.08 },
     { k: ["musca domestica", "house fly"], g: "insect", massG: 0.012, lengthCm: 0.7, speedKmh: 7.2, speedMode: "fly", lifespanYrs: 0.08 },
     { k: ["drosophila", "drosophila melanogaster", "fruit fly"], g: "insect", massG: 0.001, lengthCm: 0.3, speedKmh: 3, speedMode: "fly", lifespanYrs: 0.1 },
+    { k: ["zelus longipes", "milkweed assassin bug", "assassin bug"], g: "insect", massG: 0.08, lengthCm: 1.7, speedKmh: 6, speedMode: "fly", lifespanYrs: 0.4 },
+    { k: ["oncopeltus fasciatus", "large milkweed bug"], g: "insect", massG: 0.07, lengthCm: 1.5, speedKmh: 7, speedMode: "fly", lifespanYrs: 0.3 },
+    { k: ["lygaeus kalmii", "small milkweed bug"], g: "insect", massG: 0.04, lengthCm: 1.1, speedKmh: 7, speedMode: "fly", lifespanYrs: 0.3 },
 
     // --- SPIDERS / ARACHNIDS ---
     { k: ["trichonephila clavipes", "nephila clavipes", "golden silk orb-weaver", "banana spider"], g: "spider", massG: 2.8, lengthCm: 5, lifespanYrs: 1 },
@@ -858,7 +861,7 @@ window.WILDSPOT_RECORDS = (() => {
     // --- CRUSTACEANS, MOLLUSKS & MARINE INVERTS ---
     { k: ["callinectes sapidus", "blue crab", "atlantic blue crab"], g: "crustacean", massG: 220, lengthCm: 18, speedKmh: 6, speedMode: "swim", lifespanYrs: 3 },
     { k: ["ocypode quadrata", "atlantic ghost crab", "ghost crab"], g: "crustacean", massG: 65, lengthCm: 10, speedKmh: 16, speedMode: "run", lifespanYrs: 3 },
-    { k: ["limulus polyphemus", "horseshoe crab", "atlantic horseshoe crab"], g: "crustacean", massG: 2200, lengthCm: 55, speedKmh: 1, speedMode: "swim", lifespanYrs: 20 },
+    { k: ["limulus polyphemus", "horseshoe crab", "atlantic horseshoe crab"], g: "arthropod", massG: 2200, lengthCm: 55, speedKmh: 1, speedMode: "swim", lifespanYrs: 20 },
     { k: ["homarus americanus", "american lobster"], g: "crustacean", massG: 2500, lengthCm: 45, speedKmh: 18, speedMode: "swim", lifespanYrs: 50 },
     { k: ["macrocheira kaempferi", "japanese spider crab"], g: "crustacean", massG: 16000, lengthCm: 320, lifespanYrs: 80 },
     { k: ["anomia simplex", "atlantic jingle shell", "jingle shell"], g: "mollusk", massG: 8, lengthCm: 4, lifespanYrs: 4 },
@@ -923,23 +926,89 @@ window.WILDSPOT_RECORDS = (() => {
     });
   });
 
+  // Strict kingdom / taxon guard so e.g. "Milkweed Assassin Bug" (Animalia/Insecta) can NEVER match "Milkweed" (Plantae)!
+  const ANIMAL_NAME_HINTS = /\b(bug|beetle|butterfly|moth|bee|wasp|ant|fly|gnat|mosquito|aphid|cicada|mantis|roach|cricket|grasshopper|katydid|dragonfly|damselfly|weevil|spider|scorpion|tick|mite|crab|lobster|shrimp|crayfish|barnacle|snail|slug|clam|oyster|scallop|conch|squid|octopus|jellyfish|starfish|urchin|worm|fish|shark|ray|eel|bass|trout|gar|mullet|frog|toad|newt|salamander|snake|viper|python|boa|mamba|cobra|lizard|skink|gecko|anole|iguana|turtle|tortoise|terrapin|alligator|crocodile|bird|eagle|hawk|owl|falcon|osprey|pelican|heron|egret|ibis|stork|crane|duck|goose|swan|gull|tern|dove|pigeon|jay|crow|raven|wren|robin|sparrow|cardinal|bunting|warbler|swallow|woodpecker|hummingbird|kingfisher|vulture|turkey|parrot|macaw|cockatoo|mammal|deer|bear|fox|wolf|coyote|cat|dog|lynx|bobcat|panther|cougar|raccoon|opossum|armadillo|squirrel|chipmunk|mouse|rat|shrew|mole|bat|rabbit|hare|otter|beaver|skunk|pig|boar|hog|dolphin|whale|manatee|seal|elephant|giraffe|horse|cow|bison|moose|pronghorn)\b/i;
+
+  function inferRowKingdom(row) {
+    const k = String(row?.kingdom || "").trim().toLowerCase();
+    if (k === "animalia" || k === "plantae" || k === "fungi") return k;
+    const cls = String(row?.tax_class || row?.taxClass || "").trim().toLowerCase();
+    const grp = String(row?.tax_group || row?.group || "").trim().toLowerCase();
+    if (/aves|mammalia|reptilia|amphibia|actinopterygii|chondrichthyes|insecta|arachnida|malacostraca|bivalvia|gastropoda|cephalopoda|merostomata/.test(cls)) return "animalia";
+    if (/bird|mammal|reptil|amphib|fish|shark|insect|butterfl|moth|spider|arachn|crustac|mollusk|shell/.test(grp)) return "animalia";
+    if (/magnoliopsida|liliopsida|pinopsida|polypodiopsida|bryopsida/.test(cls) || /tree|plant|flower|fern|moss|grass|cactus|palm|vine/.test(grp)) return "plantae";
+    if (/agaricomycetes|sordariomycetes/.test(cls) || /fung|mushroom|lichen/.test(grp)) return "fungi";
+    const com = String(row?.common_name || row?.commonName || "").toLowerCase();
+    if (ANIMAL_NAME_HINTS.test(com)) return "animalia";
+    return "";
+  }
+
+  function traitKingdomOf(entry) {
+    if (!entry) return "";
+    if (entry.g === "plant") return "plantae";
+    if (entry.g === "fungus") return "fungi";
+    return "animalia";
+  }
+
+  function isTraitCompatibleWithRow(row, entry) {
+    if (!row || !entry) return false;
+    const rk = inferRowKingdom(row);
+    const tk = traitKingdomOf(entry);
+    if (rk && tk && rk !== tk) return false;
+
+    // Cross-class sanity guard for animals when tax_class is available
+    const cls = String(row.tax_class || row.taxClass || "").trim().toLowerCase();
+    if (cls && tk === "animalia") {
+      if (cls === "insecta" && entry.g !== "insect") return false;
+      if (cls === "aves" && entry.g !== "bird") return false;
+      if (cls === "mammalia" && entry.g !== "mammal") return false;
+      if (cls === "reptilia" && entry.g !== "reptile") return false;
+      if (cls === "amphibia" && entry.g !== "amphibian") return false;
+      if ((cls.includes("actinopt") || cls.includes("chondricht")) && entry.g !== "fish") return false;
+      if (cls === "arachnida" && entry.g !== "spider") return false;
+    }
+    return true;
+  }
+
+  function escapeRegex(str) {
+    return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
   function lookupSpeciesTraits(row) {
     if (!row) return null;
     const sci = String(row.scientific_name || row.scientificName || "").trim().toLowerCase();
     const com = String(row.common_name || row.commonName || "").trim().toLowerCase();
     const genus = String(row.genus || sci.split(/\s+/)[0] || "").trim().toLowerCase();
 
-    if (sci && traitExactMap.has(sci)) return { traits: traitExactMap.get(sci), exact: true };
-    if (com && traitExactMap.has(com)) return { traits: traitExactMap.get(com), exact: true };
-    // Substring match against known multi-word names (e.g., "Eastern Diamondback Rattlesnake (Juvenile)")
-    if (com.length >= 5) {
+    // 1. Exact scientific name match (strict kingdom/class compatible)
+    if (sci && traitExactMap.has(sci)) {
+      const hit = traitExactMap.get(sci);
+      if (isTraitCompatibleWithRow(row, hit)) return { traits: hit, exact: true };
+    }
+    // 2. Exact common name match (strict kingdom/class compatible)
+    if (com && traitExactMap.has(com)) {
+      const hit = traitExactMap.get(com);
+      if (isTraitCompatibleWithRow(row, hit)) return { traits: hit, exact: true };
+    }
+    // 3. Multi-word boundary match ONLY (prevents "milkweed" matching "milkweed assassin bug"!)
+    if (com.length >= 6) {
       for (const [key, val] of traitExactMap.entries()) {
-        if (key.length >= 6 && (com.includes(key) || (sci && sci.startsWith(key)))) {
+        if (!key.includes(" ")) continue; // single words require exact match above!
+        if (!isTraitCompatibleWithRow(row, val)) continue;
+        if (sci && (sci === key || sci.startsWith(key + " "))) {
+          return { traits: val, exact: true };
+        }
+        const re = new RegExp(`(?:^|\\s|\\()${escapeRegex(key)}(?:$|\\s|\\))`);
+        if (re.test(com)) {
           return { traits: val, exact: true };
         }
       }
     }
-    if (genus && traitGenusMap.has(genus)) return { traits: traitGenusMap.get(genus), exact: false };
+    // 4. Tight genus fallback (strict kingdom/class compatible)
+    if (genus && traitGenusMap.has(genus)) {
+      const hit = traitGenusMap.get(genus);
+      if (isTraitCompatibleWithRow(row, hit)) return { traits: hit, exact: false };
+    }
     return null;
   }
 
@@ -993,12 +1062,16 @@ window.WILDSPOT_RECORDS = (() => {
 
   // ---------- 3. CHECK REAL-LIFE WORLD RECORD BADGES FOR A USER'S SIGHTINGS ----------
   function sightingMatchesRecord(sighting, rec) {
+    const rk = inferRowKingdom(sighting);
+    const expectedKingdom = rec.kingdom || "animalia";
+    if (rk && expectedKingdom && rk !== expectedKingdom) return false;
+
     const sci = String(sighting.scientificName || sighting.scientific_name || "").trim().toLowerCase();
     const com = String(sighting.commonName || sighting.common_name || "").trim().toLowerCase();
     const sciList = rec.match?.sci || [];
     const comList = rec.match?.common || [];
     if (sci && sciList.some((m) => sci === m || sci.startsWith(m + " ") || (m.includes(" ") && sci.includes(m)))) return true;
-    if (com && comList.some((m) => com === m || (m.length >= 6 && com.includes(m)))) return true;
+    if (com && comList.some((m) => com === m || (m.includes(" ") && m.length >= 8 && new RegExp(`(?:^|\\s|\\()${escapeRegex(m)}(?:$|\\s|\\))`).test(com)))) return true;
     return false;
   }
 
@@ -1030,30 +1103,56 @@ window.WILDSPOT_RECORDS = (() => {
     return (Number(r.living_count) || 0) > 0 && r.origin !== "domestic";
   }
   function kingdomIs(r, target) {
-    const k = String(r.kingdom || "").toLowerCase();
-    if (target === "animalia") return k === "animalia" || (k !== "plantae" && k !== "fungi");
+    const k = inferRowKingdom(r);
+    if (!k) return target === "animalia";
     return k === target;
   }
   function groupMatch(r, t, key) {
+    const k = inferRowKingdom(r);
     const cls = String(r.tax_class || "").toLowerCase();
     const grp = String(r.tax_group || "").toLowerCase();
     const ord = String(r.tax_order || "").toLowerCase();
     const fam = String(r.family || "").toLowerCase();
     const phy = String(r.phylum || "").toLowerCase();
-    if (key === "bird") return t?.g === "bird" || cls === "aves" || grp.includes("bird");
-    if (key === "mammal") return t?.g === "mammal" || cls === "mammalia" || grp.includes("mammal");
-    if (key === "reptile") return t?.g === "reptile" || cls === "reptilia" || grp.includes("reptil");
-    if (key === "snake") return ord === "squamata" && (grp.includes("snake") || /snake|viper|python|boa|mamba|cobra|krait|cottonmouth|copperhead|racer|rattlesnake/.test(String(r.common_name || "").toLowerCase()));
-    if (key === "turtle") return ord === "testudines" || /turtle|tortoise|terrapin|slider/.test(String(r.common_name || "").toLowerCase());
-    if (key === "lizard") return ord === "squamata" && /anole|lizard|skink|gecko|iguana|racerunner|dragon|chameleon|monitor/.test(String(r.common_name || "").toLowerCase());
-    if (key === "amphibian") return t?.g === "amphibian" || cls === "amphibia" || grp.includes("amphib");
-    if (key === "fish") return t?.g === "fish" || cls.includes("actinopt") || cls.includes("chondricht") || grp.includes("fish") || grp.includes("shark");
-    if (key === "insect") return t?.g === "insect" || cls === "insecta" || grp.includes("insect") || grp.includes("butterfl");
-    if (key === "spider") return t?.g === "spider" || cls === "arachnida" || grp.includes("spider") || grp.includes("arachn");
-    if (key === "crustacean") return t?.g === "crustacean" || grp.includes("crustac") || fam.includes("portunidae") || fam.includes("limulidae");
-    if (key === "mollusk") return t?.g === "mollusk" || phy === "mollusca" || grp.includes("mollusk") || grp.includes("shell");
-    if (key === "plant") return t?.g === "plant" || kingdomIs(r, "plantae");
-    if (key === "fungus") return t?.g === "fungus" || kingdomIs(r, "fungi");
+    const com = String(r.common_name || "").toLowerCase();
+
+    if (key === "plant") return k === "plantae";
+    if (key === "fungus") return k === "fungi";
+    if (k && k !== "animalia") return false;
+
+    if (key === "bird") return cls === "aves" || (cls === "" && (t?.g === "bird" || grp.includes("bird")));
+    if (key === "mammal") return cls === "mammalia" || (cls === "" && (t?.g === "mammal" || grp.includes("mammal")));
+    if (key === "reptile") return cls === "reptilia" || (cls === "" && (t?.g === "reptile" || grp.includes("reptil")));
+    if (key === "snake") {
+      if (/lizard|skink|eel|worm|snakebird|anhinga|plant|weed/.test(com)) return false;
+      return (ord === "squamata" || cls === "reptilia" || cls === "") && (grp.includes("snake") || /\b(snake|viper|python|boa|mamba|cobra|krait|cottonmouth|cotton-mouth|copperhead|racer|rattlesnake|moccasin)\b/.test(com));
+    }
+    if (key === "turtle") {
+      if (/dove|beetle|plant|grass|flower/.test(com)) return false;
+      return ord === "testudines" || /\b(turtle|tortoise|terrapin|slider)\b/.test(com);
+    }
+    if (key === "lizard") {
+      if (/snake|salamander|newt|dragonfly|sea dragon|bird|plant/.test(com)) return false;
+      return (ord === "squamata" || cls === "reptilia" || cls === "") && /\b(anole|lizard|skink|gecko|iguana|racerunner|dragon|chameleon|monitor)\b/.test(com);
+    }
+    if (key === "amphibian") return cls === "amphibia" || (cls === "" && (t?.g === "amphibian" || grp.includes("amphib")));
+    if (key === "fish") {
+      if (/crayfish|starfish|jellyfish|cuttlefish|silverfish|shellfish|kingfisher|fish crow|fishing spider|fish owl|fisher\b/.test(com)) return false;
+      return cls.includes("actinopt") || cls.includes("chondricht") || (cls === "" && (t?.g === "fish" || grp.includes("fish") || grp.includes("shark")));
+    }
+    if (key === "insect") return cls === "insecta" || (cls === "" && (t?.g === "insect" || grp.includes("insect") || grp.includes("butterfl")));
+    if (key === "spider") {
+      if (/spider crab|spider lily|spider plant|spider wasp|sea spider/.test(com)) return false;
+      return cls === "arachnida" || (cls === "" && (t?.g === "spider" || grp.includes("spider") || grp.includes("arachn")));
+    }
+    if (key === "crustacean") {
+      if (/horseshoe crab|crab spider|crabapple/.test(com) || cls === "merostomata" || ord === "xiphosura") return false;
+      return cls === "malacostraca" || grp.includes("crustac") || fam.includes("portunidae") || (cls === "" && t?.g === "crustacean");
+    }
+    if (key === "mollusk") {
+      if (/tortoiseshell|eggshell|nutshell/.test(com) || cls === "insecta") return false;
+      return phy === "mollusca" || cls === "bivalvia" || cls === "gastropoda" || cls === "cephalopoda" || (phy === "" && (t?.g === "mollusk" || grp.includes("mollusk") || grp.includes("shell")));
+    }
     return false;
   }
 
