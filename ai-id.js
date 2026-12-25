@@ -634,7 +634,7 @@ window.WILDSPOT_AI = (() => {
     "milestones": [
       {
         "era": "Timeframe (e.g., ~130,000 yrs ago | 1800s | 1972)",
-        "event": "Interesting verified milestone or historically discussed event (mark clearly if debated/uncertain).",
+        "event": "Interesting historical event or scientific model. IMPORTANT: Always label evolution, deep-time origins, prehistoric dates, fossil-lineage interpretations, and mass-extinction models as 'Widely Accepted Theory' or 'Active Debate' — reserve 'Proven Fact' ONLY for directly documented modern historical events (e.g. 1972 DDT ban, 1880s bison crash).",
         "certainty": "Proven Fact | Widely Accepted Theory | Active Debate"
       }
     ]
