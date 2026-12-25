@@ -1007,6 +1007,54 @@ window.WILDSPOT_FRIENDS = (() => {
     return data || [];
   }
 
+  // ---------- Community Find of the Month / Season / Year Voting ----------
+  async function fetchCommunityVoteNominees(scope, periodKey) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return [];
+    const { data, error } = await client.rpc("get_community_vote_nominees", {
+      p_scope: String(scope || "month"),
+      p_period_key: String(periodKey || "")
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? data : [];
+  }
+
+  async function castCommunityVote(scope, periodKey, nomineeOwnerId, nomineeSightingId) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) throw new Error("Sign in first to vote.");
+    if (!nomineeOwnerId || !nomineeSightingId) throw new Error("Invalid nominee.");
+    const { error } = await client
+      .from("community_find_votes")
+      .upsert(
+        {
+          voter_id: user.id,
+          scope: String(scope),
+          period_key: String(periodKey),
+          nominee_owner_id: nomineeOwnerId,
+          nominee_sighting_id: String(nomineeSightingId)
+        },
+        { onConflict: "voter_id,scope,period_key" }
+      );
+    if (error) throw error;
+    return true;
+  }
+
+  async function removeCommunityVote(scope, periodKey) {
+    const client = getActiveClient();
+    const user = currentUser();
+    if (!client || !user) return false;
+    const { error } = await client
+      .from("community_find_votes")
+      .delete()
+      .eq("voter_id", user.id)
+      .eq("scope", String(scope))
+      .eq("period_key", String(periodKey));
+    if (error) throw error;
+    return true;
+  }
+
   // ---------- All-Friends Group Chat Pool (RLS: Self + Accepted Friends Only) ----------
   let poolChannel = null;
 
@@ -1426,6 +1474,9 @@ window.WILDSPOT_FRIENDS = (() => {
     unstarSighting,
     fetchSightingsByRefs,
     fetchCollectiveSpecies,
+    fetchCommunityVoteNominees,
+    castCommunityVote,
+    removeCommunityVote,
     subscribeToIncomingMessages,
     subscribeToNotifications,
     unsubscribeChat
