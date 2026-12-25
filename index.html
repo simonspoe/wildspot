@@ -1732,16 +1732,35 @@
         </div>
         <div id="trophyGrid" class="trophy-grid"></div>
 
-        <!-- Tiered Regional Badges (State/Territory & Country) -->
+        <!-- Tiered Regional Badges (State/Territory & Country — Categories + All 7 Taxonomic Ranks!) -->
         <div class="regional-trophies-section" id="regionalTrophiesSection">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin:1rem 0 0.5rem;">
             <div>
               <h4 style="margin:0;color:#fff;font-size:0.95rem;">Regional Badges — State / Territory &amp; Country</h4>
               <p style="margin:0.15rem 0 0;font-size:0.72rem;color:var(--text-secondary);">
-                Easier tiered milestones from your Regional Completion % &bull; States/Territories: <strong>Bronze 10% &rarr; Silver 25% &rarr; Gold 50% &rarr; Diamond 100%</strong> &bull; Countries: <strong>5% / 15% / 35% / 100%</strong>
+                Includes ALL 17 regional categories <strong>PLUS all 7 taxonomic ranks</strong> (Genus, Family, Order, Group, Class, Phylum &amp; Kingdom)! States/Territories: <strong>Bronze 10% &rarr; Silver 25% &rarr; Gold 50% &rarr; Diamond 100%</strong> &bull; Countries: <strong>5% / 15% / 35% / 100%</strong>
               </p>
             </div>
             <span class="mono-pill" id="regionalTrophyCountPill" style="color:#fde68a;border-color:rgba(251,191,36,0.4);">0 earned</span>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;margin-bottom:0.45rem;">
+            <select id="regTrophyScopeFilter" class="toolbar-select" aria-label="Filter regional badges by state or country">
+              <option value="all">State &amp; Country</option>
+              <option value="state">&#128205; States / Territories</option>
+              <option value="country">&#127757; Countries</option>
+            </select>
+            <input type="text" id="regTrophySearchInput" class="toolbar-input" style="max-width:230px;" placeholder="Search Florida, Pandion, Osprey..." aria-label="Search regional badges" />
+          </div>
+          <div class="taxon-rank-tabs" id="regTrophyRankTabs" role="tablist" aria-label="Filter regional badges by rank" style="margin-bottom:0.55rem;">
+            <button type="button" class="rank-tab active" data-reg-rank="all">All</button>
+            <button type="button" class="rank-tab" data-reg-rank="category">Categories</button>
+            <button type="button" class="rank-tab" data-reg-rank="genus">Genus</button>
+            <button type="button" class="rank-tab" data-reg-rank="family">Family</button>
+            <button type="button" class="rank-tab" data-reg-rank="order">Order</button>
+            <button type="button" class="rank-tab" data-reg-rank="group">Group</button>
+            <button type="button" class="rank-tab" data-reg-rank="taxClass">Class</button>
+            <button type="button" class="rank-tab" data-reg-rank="phylum">Phylum</button>
+            <button type="button" class="rank-tab" data-reg-rank="kingdom">Kingdom</button>
           </div>
           <div id="regionalTrophyGrid" class="trophy-grid"></div>
         </div>
