@@ -2893,7 +2893,7 @@
             </div>
           </td>
           <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
-          <td>${isDomesticSighting(s) ? `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Domestic · 0 pts</span>` : (s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`)}</td>
+          <td>${isDomesticSighting(s) ? `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Domestic · 0 pts</span>` : (s.rarity ? (() => { const tag = (Number(s.rarity.v) || 0) < 3 ? ` (old v2)` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("v2") ? "Old v2 score — tap Score Rarity or wait a moment to upgrade to v3" : "Estimated offline/rate-limited — retries automatically on next refresh") : s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${tag}</span>`; })() : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`)}</td>
           <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
           <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
           <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
@@ -2965,7 +2965,7 @@
 
             <div class="card-badges">
               ${isSignSection ? `<span class="badge badge-remains">${isDomesticSighting(s) ? "Domestic Only" : "Sign Only"}</span>` : ""}
-              ${!isDomesticSighting(s) && s.rarity ? `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="Click for rarity breakdown (time, season &amp; place)">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}</button>` : ""}
+              ${!isDomesticSighting(s) && s.rarity ? (() => { const tag = (Number(s.rarity.v) || 0) < 3 ? ` (old v2)` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("v2") ? "Old v2 score — upgrading to 7-factor v3" : "Estimated offline/rate-limited — retries automatically") : "Click for rarity breakdown (all 7 factors)")}">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}${tag}</button>`; })() : ""}
               ${(() => {
                 if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
@@ -5333,9 +5333,21 @@
     }
 
     let updated = 0;
+    let sinceLastSync = 0;
+    const pendingBatch = [];
+    const needsScore = (s) => forceAll
+      || !s.rarity
+      || (Number(s.rarity.v) || 0) < 3
+      || !s.rarity.computedAt
+      || s.rarity.localYearCount === null
+      || s.rarity.localYearCount === undefined;
+    const targets = state.sightings.filter(needsScore);
+
     try {
-      for (const s of state.sightings) {
-        if (!forceAll && s.rarity && s.rarity.v >= 3 && s.rarity.computedAt) continue;
+      for (let i = 0; i < targets.length; i++) {
+        const s = targets[i];
+        if (btn) btn.textContent = `Scoring ${i + 1}/${targets.length}...`;
+        const t0 = Date.now();
         let resolved = resolveSightingCoords(s);
         if (!resolved && s.location && !/^unknown\s*location$/i.test(String(s.location).trim())) {
           const geoCoords = await geocodeUnknownLocation(s.location);
@@ -5353,13 +5365,35 @@
         s.rarity = rarity;
         s.updatedAt = new Date().toISOString();
         updated++;
+        sinceLastSync++;
+        pendingBatch.push(s);
+
+        // Save & sync progressively every 6 sightings so a refresh never loses progress
+        if (sinceLastSync >= 6) {
+          saveSightings(false);
+          renderKPIs(computeFirstDiscoveryBadges());
+          renderFeedAndMap();
+          if (CLOUD?.getCurrentUser()) {
+            const batchCopy = pendingBatch.splice(0, pendingBatch.length);
+            CLOUD.upsertAllSightings(batchCopy).catch(() => {});
+          } else {
+            pendingBatch.length = 0;
+          }
+          sinceLastSync = 0;
+        }
+
+        // Politely pace live iNaturalist lookups to avoid 429 rate-limit fallbacks
+        const elapsed = Date.now() - t0;
+        if (elapsed > 150 && i < targets.length - 1) {
+          await new Promise((r) => setTimeout(r, 850));
+        }
       }
       if (updated > 0) {
         saveSightings(false);
         renderKPIs(computeFirstDiscoveryBadges());
         renderFeedAndMap();
-        if (CLOUD?.getCurrentUser()) {
-          CLOUD.upsertAllSightings(state.sightings.filter((x) => x.rarity?.v >= 3)).catch(() => {});
+        if (CLOUD?.getCurrentUser() && pendingBatch.length) {
+          CLOUD.upsertAllSightings(pendingBatch.splice(0, pendingBatch.length)).catch(() => {});
         }
         if (forceAll) {
           showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings with the 7-factor v3 engine (Location, Global Rarity, Season, Time, Weather, Difficulty & IUCN)!`, "success");
