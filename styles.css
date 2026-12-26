@@ -1922,16 +1922,18 @@ select option:checked {
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background: rgba(4, 6, 12, 0.55);
+  background: rgba(4, 6, 12, 0.62);
   pointer-events: auto;
+}
+.tour-overlay.has-spot {
+  background: transparent;
 }
 .tour-spotlight {
   position: fixed;
   border-radius: 14px;
   border: 2.5px solid #34d399;
-  box-shadow: 0 0 0 9999px rgba(4, 6, 12, 0.62), 0 0 26px rgba(52, 211, 153, 0.7);
+  box-shadow: 0 0 0 9999px rgba(4, 6, 12, 0.62), 0 0 26px rgba(52, 211, 153, 0.72);
   pointer-events: none;
-  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 9501;
 }
 .tour-card {
@@ -9274,16 +9276,18 @@ details[open] > .form-details-summary {
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background: rgba(4, 6, 12, 0.55);
+  background: rgba(4, 6, 12, 0.62);
   pointer-events: auto;
+}
+.tour-overlay.has-spot {
+  background: transparent;
 }
 .tour-spotlight {
   position: fixed;
   border-radius: 14px;
   border: 2.5px solid #34d399;
-  box-shadow: 0 0 0 9999px rgba(4, 6, 12, 0.62), 0 0 26px rgba(52, 211, 153, 0.7);
+  box-shadow: 0 0 0 9999px rgba(4, 6, 12, 0.62), 0 0 26px rgba(52, 211, 153, 0.72);
   pointer-events: none;
-  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 9501;
 }
 .tour-card {
