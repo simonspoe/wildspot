@@ -5282,8 +5282,15 @@
     const s = state.sightings.find((item) => item.id === id);
     if (!s?.rarity) return;
     const r = s.rarity;
-    const msg = `${r.placeNote} • ${r.seasonNote} • ${r.timeNote}${r.consPts ? ` • +${r.consPts} conservation bonus` : ""}`;
-    showToast(`${r.tier} (${r.score}/100) — ${s.commonName}`, msg, "info", { duration: 7500 });
+    const bits = [];
+    if (r.placeNote) bits.push(`📍 ${r.placeNote}`);
+    if (r.globalNote) bits.push(`🌍 ${r.globalNote}`);
+    if (r.seasonNote) bits.push(`📅 ${r.seasonNote}`);
+    if (r.timeNote) bits.push(`🕒 ${r.timeNote}`);
+    if (r.weatherNote) bits.push(`🌦️ ${r.weatherNote}`);
+    if (r.difficultyNote) bits.push(`🕵️ ${r.difficultyNote}`);
+    if (r.consPts) bits.push(`🛡️ IUCN ${s.conservation || ""}: +${r.consPts}`);
+    showToast(`${r.tier} (${r.score}/100) — ${s.commonName}`, bits.join(" • "), "info", { duration: 10000 });
   }
 
   async function refreshRarityForSighting(id, notify = false) {
@@ -5327,7 +5334,7 @@
     let updated = 0;
     try {
       for (const s of state.sightings) {
-        if (!forceAll && s.rarity && s.rarity.v === 2 && s.rarity.computedAt) continue;
+        if (!forceAll && s.rarity && s.rarity.v >= 3 && s.rarity.computedAt) continue;
         let resolved = resolveSightingCoords(s);
         if (!resolved && s.location && !/^unknown\s*location$/i.test(String(s.location).trim())) {
           const geoCoords = await geocodeUnknownLocation(s.location);
@@ -5343,14 +5350,18 @@
         const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
         const rarity = await ECO.computeContextualRarity(s, coords);
         s.rarity = rarity;
+        s.updatedAt = new Date().toISOString();
         updated++;
       }
       if (updated > 0) {
         saveSightings(false);
         renderKPIs(computeFirstDiscoveryBadges());
         renderFeedAndMap();
+        if (CLOUD?.getCurrentUser()) {
+          CLOUD.upsertAllSightings(state.sightings.filter((x) => x.rarity?.v >= 3)).catch(() => {});
+        }
         if (forceAll) {
-          showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings for season, time of day & place.`, "success");
+          showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings with the 7-factor v3 engine (Location, Global Rarity, Season, Time, Weather, Difficulty & IUCN)!`, "success");
         }
       }
     } finally {
