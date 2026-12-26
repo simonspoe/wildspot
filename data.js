@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v122",
+      version: "v122",
+      date: "Dec 25, 2026",
+      title: "Density Caps & iNat Cooldown — No More Fake Vagrant Pests!",
+      highlights: [
+        "Fixed sparse app logs turning common species into 'vagrants' (House Fly, Greenhouse Slug, Paper Wasp, Bleeding Heart Vine, False Parasol, Canada Goose) — real-world density caps keep them accurately ranked below wildlife like Florida Black Bear (+8 diff., +6 low-density)!",
+        "Added a smart 30-second iNaturalist cooldown when 429s hit so GBIF/eBird & OBIS finish cleanly without stalling."
+      ]
+    },
+    {
       id: "v121",
       version: "v121",
       date: "Dec 25, 2026",
