@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v118",
+      version: "v118",
+      date: "Dec 25, 2026",
+      title: "Refined Difficulty Weights in 7-Factor Rarity (v3)!",
+      highlights: [
+        "Moved American Badger (+8), Elk (+6), Red Cornsnake (+6), and Luna Moth (+4) higher while setting common backyard species (Roof Rat, Armadillo, Leaf-footed Bug, Stink Bug, Cockroach) to +0 difficulty!",
+        "Note: friends' old v2 scores refresh automatically as soon as they tap Update to v118 on their device!"
+      ]
+    },
+    {
       id: "v117",
       version: "v117",
       date: "Dec 25, 2026",
