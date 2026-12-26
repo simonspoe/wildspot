@@ -385,16 +385,16 @@ window.WILDSPOT_ECO = (() => {
   function computeDifficultyScore(sighting) {
     const t = `${sighting.commonName || ""} ${sighting.scientificName || ""} ${sighting.kingdom || ""} ${sighting.taxClass || ""} ${sighting.order || ""} ${sighting.group || ""} ${sighting.family || ""}`.toLowerCase();
     // Higher difficulty = genuinely elusive, cryptic, pelagic, nocturnal, or marine wildlife
-    if (/sea turtle|cheloniidae|dermochelyidae|cetacea|whale|dolphin|manatee|trichechus|indigo snake|drymarchon|panther|puma concolor|lynx|bobcat|otter|lontra|pelagic|albatross|petrel|shearwater|shark|manta/.test(t)) {
+    if (/sea turtle|cheloniidae|dermochelyidae|cetacea|whale|dolphin|manatee|trichechus|indigo snake|drymarchon|panther|puma concolor|lynx|bobcat|badger|taxidea|otter|lontra|pelagic|albatross|petrel|shearwater|shark|manta/.test(t)) {
       return { pts: 8, note: "Elusive / marine / apex wildlife (+8 diff.)" };
     }
-    if (/rattlesnake|crotalus|coral snake|micrurus|copperhead|cottonmouth|viper|elapid|serpentes|snake|owl|strigiformes|bat\b|chiroptera|fox\b|vulpes|urocyon|coyote|canis latrans|bear\b|ursus|armadillo|beaver|castor|kingfisher|rail\b|bittern|salamander|newt|amphiuma|octopus|squid/.test(t)) {
+    if (/rattlesnake|crotalus|coral snake|micrurus|copperhead|cottonmouth|viper|elapid|serpentes|snake|cornsnake|rat snake|owl|strigiformes|bat\b|chiroptera|fox\b|vulpes|urocyon|elk\b|cervus|bear\b|ursus|beaver|castor|kingfisher|rail\b|bittern|salamander|newt|amphiuma|octopus|squid/.test(t)) {
       return { pts: 6, note: "Shy / cryptic / nocturnal wildlife (+6 diff.)" };
     }
-    if (/hawk|falcon|eagle|osprey|accipitriformes|bunting|warbler|tanager|woodpecker|hummingbird|heron|egret|stork|spoonbill|crane|turtle|tortoise|box turtle|snapping|skink|gecko|glass lizard|toad|frog|hyla|anura|mantis|widow|moon moth|luna moth|morel|lion.?s mane|chanterelle/.test(t)) {
+    if (/luna moth|actias luna|imperial moth|cecropia|regal moth|hawk|falcon|eagle|osprey|accipitriformes|bunting|warbler|tanager|woodpecker|hummingbird|heron|egret|stork|spoonbill|crane|coyote|canis latrans|box turtle|tortoise|turtle|skink|gecko|glass lizard|toad|frog|hyla|anura|mantis|widow|morel|lion.?s mane|chanterelle/.test(t)) {
       return { pts: 4, note: "Moderately challenging to spot (+4 diff.)" };
     }
-    if (/cardinal|robin|crow|blue jay|mockingbird|sparrow|pigeon|dove|starling|grackle|mallard|gull|squirrel|raccoon|rabbit|opossum|anole|dandelion|clover|oak|pine|palm|fire ant|honey bee|house fly|mosquito/.test(t)) {
+    if (/roof rat|rattus|norway rat|house mouse|mus musculus|armadillo|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|cardinal|robin|crow|blue jay|mockingbird|sparrow|pigeon|dove|starling|grackle|mallard|gull|squirrel|raccoon|rabbit|opossum|anole|dandelion|clover|oak|pine|palm|fire ant|honey bee|house fly|mosquito|cockroach/.test(t)) {
       return { pts: 0, note: "Commonly encountered / approachable (+0 diff.)" };
     }
     return { pts: 2, note: "Typical field finding difficulty (+2 diff.)" };
