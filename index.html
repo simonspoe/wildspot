@@ -230,8 +230,12 @@
     </nav>
 
     <div id="dashboardView" class="page-view">
-    <!-- Quick Tools Strip: Year Recap, Wish List, Field Trips & Active Trip Banner -->
+    <!-- Quick Tools Strip: Tutorial, Year/Month/Season Recap, Wish List, Field Trips & Active Trip Banner -->
     <div class="dashboard-tools-strip" aria-label="Quick field tools and Recap">
+      <button type="button" id="startTutorialBtn" class="tool-pill-btn tool-pill-tutorial" title="Launch the step-by-step interactive WildSpot tutorial (18 quick steps)!">
+        <span aria-hidden="true">&#127891;</span>
+        <span>Tutorial</span>
+      </button>
       <button type="button" id="openRecapBtn" class="tool-pill-btn tool-pill-recap" title="Watch your YouTube Music-style Year-in-Review Recap!">
         <span aria-hidden="true">&#10024;</span>
         <span>Year Recap</span>
@@ -2409,6 +2413,15 @@
         <button type="button" class="modal-close" data-close-modal="guideModal" aria-label="Close modal">&times;</button>
       </div>
       <div class="modal-body" style="gap:0.75rem;">
+        <!-- Prominent Interactive Tutorial Banner -->
+        <div class="guide-tutorial-hero">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:800;font-size:0.9rem;color:#ecfdf5;">&#127891; New here? Take the 18-Step Interactive Tour!</div>
+            <div style="font-size:0.75rem;color:#a7f3d0;">Walks you around every real tab, button &amp; feature with live spotlights and plain-English tips.</div>
+          </div>
+          <button type="button" id="guideStartTutorialBtn" class="btn-update-now" style="flex-shrink:0;">&#9654; Start Tour</button>
+        </div>
+
         <!-- Search inside Guide + Quick Jump Pills -->
         <div class="guide-search-wrap">
           <input type="text" id="guideSearchInput" placeholder="Search the guide... (e.g. camera, recap, sound, csv, offline, morph, badges, snake)" autocomplete="off" />
@@ -2945,6 +2958,7 @@
   <script src="soundscape.js"></script>
   <script src="records.js"></script>
   <script src="health-benefits.js"></script>
+  <script src="tutorial.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
