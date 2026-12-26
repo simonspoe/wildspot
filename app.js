@@ -294,7 +294,8 @@
       photo: typeof s.photo === "string" ? s.photo : "",
       videoPath: typeof s.videoPath === "string" ? s.videoPath : (typeof s.video_path === "string" ? s.video_path : ""),
       audioPath: typeof s.audioPath === "string" ? s.audioPath : (typeof s.audio_path === "string" ? s.audio_path : ""),
-      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
+      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null,
+      updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : (typeof s.updated_at === "string" ? s.updated_at : "")
     };
   }
 
@@ -2042,7 +2043,8 @@
       status: $("inputStatus").value,
       photo: state.currentPhotoDataUrl,
       videoPath: state.currentVideoPath || "",
-      audioPath: state.currentAudioPath || ""
+      audioPath: state.currentAudioPath || "",
+      updatedAt: new Date().toISOString()
     });
 
     const pendingVideoFile = state.currentVideoFile || null;
@@ -5303,6 +5305,7 @@
     const coords = resolved?.coords || CITY_COORDS[DEFAULT_LOCATION.toLowerCase()];
     const rarity = await ECO.computeContextualRarity(s, coords);
     s.rarity = rarity;
+    s.updatedAt = new Date().toISOString();
     saveSightings(false);
     renderKPIs(computeFirstDiscoveryBadges());
     renderFeedAndMap();
@@ -15439,26 +15442,63 @@
         }
 
         const dismissed = getDismissedSeeds();
+        const cloudById = new Map();
         const byId = new Map();
-        const pickRicher = (a, b) => {
-          // Prefer whichever copy has a photo, exact GPS, or rarity score
-          const score = (x) => (x.photo ? 4 : 0) + (hasValidCoords(x.lat, x.lng) ? 2 : 0) + (x.rarity ? 1 : 0);
-          return score(b) >= score(a) ? b : a;
+        const toPush = [];
+
+        const tsOf = (x) => {
+          const t = Date.parse(x?.updatedAt || x?.updated_at || "");
+          return Number.isFinite(t) ? t : 0;
         };
+        const richnessOf = (x) => (x.photo ? 4 : 0) + (hasValidCoords(x.lat, x.lng) ? 2 : 0) + (x.rarity ? 1 : 0);
 
         cloudSightings.forEach((s) => {
-          if (!dismissed.has(s.id)) byId.set(s.id, normalizeSighting(s));
-        });
-        state.sightings.forEach((s) => {
           if (dismissed.has(s.id)) return;
-          if (byId.has(s.id)) byId.set(s.id, pickRicher(byId.get(s.id), normalizeSighting(s)));
-          else byId.set(s.id, normalizeSighting(s));
+          const norm = normalizeSighting(s);
+          cloudById.set(norm.id, norm);
+          byId.set(norm.id, norm);
+        });
+
+        state.sightings.forEach((raw) => {
+          if (dismissed.has(raw.id)) return;
+          const loc = normalizeSighting(raw);
+          if (!cloudById.has(loc.id)) {
+            byId.set(loc.id, loc);
+            toPush.push(loc);
+            return;
+          }
+          const cld = cloudById.get(loc.id);
+          const locTs = tsOf(loc);
+          const cldTs = tsOf(cld);
+
+          // Last-write-wins by real updatedAt timestamp!
+          // Never let a stale local device overwrite a newer cloud edit.
+          if (locTs > cldTs + 1000) {
+            byId.set(loc.id, loc);
+            toPush.push(loc);
+          } else if (cldTs > locTs + 1000) {
+            // Preserve local photo/video/audio ONLY if cloud copy is missing them
+            const merged = {
+              ...cld,
+              photo: cld.photo || loc.photo || "",
+              videoPath: cld.videoPath || loc.videoPath || "",
+              audioPath: cld.audioPath || loc.audioPath || ""
+            };
+            byId.set(loc.id, merged);
+          } else {
+            // Timestamps tied or missing -> pick richer copy, preferring CLOUD on ties!
+            const winner = richnessOf(loc) > richnessOf(cld) ? loc : cld;
+            byId.set(loc.id, winner);
+            if (winner === loc) toPush.push(loc);
+          }
         });
 
         const mergedList = mergeWithPreloaded(Array.from(byId.values()));
         state.sightings = mergedList;
         saveSightings(!silent);
-        await CLOUD.upsertAllSightings(mergedList);
+        if (toPush.length > 0) {
+          await CLOUD.upsertAllSightings(toPush);
+        }
         await CLOUD.saveCloudPreferences({
           displayName: CLOUD.getCurrentUser()?.user_metadata?.display_name || "",
           alertPrefs: state.alertPrefs,
