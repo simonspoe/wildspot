@@ -2893,7 +2893,7 @@
             </div>
           </td>
           <td><span class="badge ${cm.badgeClass}">${cm.code}</span></td>
-          <td>${isDomesticSighting(s) ? `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Domestic · 0 pts</span>` : (s.rarity ? (() => { const rv = Number(s.rarity.v) || 0; const tag = rv < 4 ? ` (old v${rv || 2})` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("old") ? "Older score — upgrading to multi-source v4 (iNat + GBIF/eBird + OBIS)" : "Estimated offline — retries automatically on next refresh") : s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${tag}</span>`; })() : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`)}</td>
+          <td>${isDomesticSighting(s) ? `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Domestic · 0 pts</span>` : (s.rarity ? (() => { const rv = Number(s.rarity.v) || 0; const tag = rv < 5 ? ` (old v${rv || 2})` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<span class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("old") ? "Older score — upgrading to density-capped v5" : "Estimated offline — retries automatically on next refresh") : s.rarity.placeNote)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${tag}</span>`; })() : `<span class="mono-inline" style="font-size:0.66rem;color:var(--text-muted);">Scoring...</span>`)}</td>
           <td><span class="badge ${cond.badgeClass}">${escapeHtml(cond.label)}</span></td>
           <td><span class="badge ${statusBadge}">${escapeHtml(s.status)}</span></td>
           <td style="white-space:nowrap;color:var(--text-secondary);">${escapeHtml(s.location)}</td>
@@ -2965,7 +2965,7 @@
 
             <div class="card-badges">
               ${isSignSection ? `<span class="badge badge-remains">${isDomesticSighting(s) ? "Domestic Only" : "Sign Only"}</span>` : ""}
-              ${!isDomesticSighting(s) && s.rarity ? (() => { const rv = Number(s.rarity.v) || 0; const tag = rv < 4 ? ` (old v${rv || 2})` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("old") ? "Older score — upgrading to multi-source v4 (iNat + GBIF/eBird + OBIS)" : "Estimated offline — retries automatically") : "Click for multi-source rarity & density breakdown")}">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}${tag}</button>`; })() : ""}
+              ${!isDomesticSighting(s) && s.rarity ? (() => { const rv = Number(s.rarity.v) || 0; const tag = rv < 5 ? ` (old v${rv || 2})` : (s.rarity.localYearCount === null || s.rarity.localYearCount === undefined ? ` (est.)` : ""); return `<button type="button" class="badge ${escapeHtml(s.rarity.badgeClass)} badge-rarity" data-rarity-id="${escapeHtml(s.id)}" title="${escapeHtml(tag ? (tag.includes("old") ? "Older score — upgrading to density-capped v5" : "Estimated offline — retries automatically") : "Click for multi-source rarity & density breakdown")}">${escapeHtml(s.rarity.tier)} &middot; ${s.rarity.score}${tag}</button>`; })() : ""}
               ${(() => {
                 if (!FRIENDS || isSignSection || isDomesticSighting(s)) return "";
                 const bd = FRIENDS.getSightingPointsBreakdown(s);
@@ -3308,8 +3308,8 @@
             const countable = countsAsWildLiving(s);
             const dom = isDomesticSighting(s);
             const rv = Number(s.rarity?.v) || 0;
-            const legacyTag = s.rarity && rv < 4 ? ` (old v${rv || 2})` : "";
-            const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}" title="${legacyTag ? "Older score — updates automatically when your friend updates to v121!" : "Scored with multi-source v4 (iNat + GBIF/eBird + OBIS + Weather + Density)"}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${legacyTag}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
+            const legacyTag = s.rarity && rv < 5 ? ` (old v${rv || 2})` : "";
+            const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}" title="${legacyTag ? "Older score — updates automatically when your friend updates to v122!" : "Scored with multi-source density-capped v5"}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${legacyTag}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
             const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
             const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
             return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
@@ -5340,7 +5340,7 @@
     const pendingBatch = [];
     const needsScore = (s) => forceAll
       || !s.rarity
-      || (Number(s.rarity.v) || 0) < 4
+      || (Number(s.rarity.v) || 0) < 5
       || !s.rarity.computedAt
       || s.rarity.localYearCount === null
       || s.rarity.localYearCount === undefined;
@@ -5399,7 +5399,7 @@
           CLOUD.upsertAllSightings(pendingBatch.splice(0, pendingBatch.length)).catch(() => {});
         }
         if (forceAll) {
-          showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings with the multi-source v4 engine (iNaturalist + GBIF/eBird + OBIS + Weather + Density/Bias + Difficulty + IUCN)!`, "success");
+          showToast("Rarity Rankings Updated", `Recalculated ${updated} sightings with multi-source density-capped v5 (iNat + GBIF/eBird + OBIS + Weather + Real-World Abundance Caps)!`, "success");
         }
       }
     } finally {
