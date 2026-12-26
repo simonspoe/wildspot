@@ -494,6 +494,18 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v121",
+      version: "v121",
+      date: "Dec 25, 2026",
+      title: "Multi-Source v4 Rarity Engine — iNat + GBIF/eBird + OBIS + Density!",
+      highlights: [
+        "No longer relies on iNaturalist alone! Every sighting now combines iNaturalist + GBIF (eBird, museums, USFWS/NPS & global surveys) + OBIS (marine ocean records) + real Open-Meteo weather!",
+        "Computes true local density (records per 1,000 km²) across sources so one app being rate-limited won't break your scores.",
+        "Added a Real-World Population / Observer-Bias Check so under-logged super-abundant species (Greenhouse Slug, Flowerpot Parasol, Cutworm Moth, Roof Rat, Starling) drop down while low-density wildlife (Black Bear, Badger, Sea Turtles, Pelicans) stand out accurately!",
+        "Tap any rarity badge to inspect exact counts from every database."
+      ]
+    },
+    {
       id: "v120",
       version: "v120",
       date: "Dec 25, 2026",
