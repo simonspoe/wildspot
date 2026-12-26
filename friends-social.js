@@ -317,8 +317,7 @@ window.WILDSPOT_FRIENDS = (() => {
     ["melanistic", /\bmelanistic|melanism|black phase|all[- ]black morph\b/i],
     ["piebald", /\bpiebald|partial leucistic|skewbald\b/i],
     ["dark_light_morph", /\bdark morph|light morph|rufous morph|pale morph|sooty morph\b/i],
-    ["color_morph_common", /\bcolor morph|phase morph|blue morph|white morph|red morph\b/i],
-    ["seasonal_plumage", /\bbreeding plumage|nuptial plumage|winter coat|summer phase\b/i]
+    ["color_morph_common", /\bcolor morph|phase morph|blue morph|white morph|red morph\b/i]
   ];
 
   function getVariantMeta(sighting) {
