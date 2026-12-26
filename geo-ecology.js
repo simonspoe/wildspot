@@ -347,11 +347,66 @@ window.WILDSPOT_ECO = (() => {
     return `Night (${h12} ${ampm})`;
   }
 
+  async function fetchWeatherAtSighting(lat, lng, dtObj) {
+    try {
+      if (!dtObj || Number.isNaN(dtObj.getTime())) return null;
+      const yyyy = dtObj.getFullYear();
+      const mm = String(dtObj.getMonth() + 1).padStart(2, "0");
+      const dd = String(dtObj.getDate()).padStart(2, "0");
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+      const hour = dtObj.getHours();
+      const ageDays = (Date.now() - dtObj.getTime()) / 86400000;
+      // Open-Meteo Archive works cleanly for dates >= 5 days ago; Forecast API covers recent/today!
+      let url = "";
+      if (ageDays >= 5 && ageDays <= 365 * 40) {
+        url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}&start_date=${dateStr}&end_date=${dateStr}&hourly=temperature_2m,precipitation,wind_speed_10m,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+      } else if (ageDays >= -1 && ageDays < 5) {
+        url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}&start_date=${dateStr}&end_date=${dateStr}&hourly=temperature_2m,precipitation,wind_speed_10m,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+      } else {
+        return null;
+      }
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const h = json?.hourly;
+      if (!h || !Array.isArray(h.temperature_2m)) return null;
+      const idx = Math.max(0, Math.min(h.temperature_2m.length - 1, hour));
+      return {
+        tempF: Number(h.temperature_2m[idx]),
+        precipMm: Number(h.precipitation?.[idx] || 0),
+        windMph: Number(h.wind_speed_10m?.[idx] || 0),
+        code: Number(h.weather_code?.[idx] || 0)
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function computeDifficultyScore(sighting) {
+    const t = `${sighting.commonName || ""} ${sighting.scientificName || ""} ${sighting.kingdom || ""} ${sighting.taxClass || ""} ${sighting.order || ""} ${sighting.group || ""} ${sighting.family || ""}`.toLowerCase();
+    // Higher difficulty = genuinely elusive, cryptic, pelagic, nocturnal, or marine wildlife
+    if (/sea turtle|cheloniidae|dermochelyidae|cetacea|whale|dolphin|manatee|trichechus|indigo snake|drymarchon|panther|puma concolor|lynx|bobcat|otter|lontra|pelagic|albatross|petrel|shearwater|shark|manta/.test(t)) {
+      return { pts: 8, note: "Elusive / marine / apex wildlife (+8 diff.)" };
+    }
+    if (/rattlesnake|crotalus|coral snake|micrurus|copperhead|cottonmouth|viper|elapid|serpentes|snake|owl|strigiformes|bat\b|chiroptera|fox\b|vulpes|urocyon|coyote|canis latrans|bear\b|ursus|armadillo|beaver|castor|kingfisher|rail\b|bittern|salamander|newt|amphiuma|octopus|squid/.test(t)) {
+      return { pts: 6, note: "Shy / cryptic / nocturnal wildlife (+6 diff.)" };
+    }
+    if (/hawk|falcon|eagle|osprey|accipitriformes|bunting|warbler|tanager|woodpecker|hummingbird|heron|egret|stork|spoonbill|crane|turtle|tortoise|box turtle|snapping|skink|gecko|glass lizard|toad|frog|hyla|anura|mantis|widow|moon moth|luna moth|morel|lion.?s mane|chanterelle/.test(t)) {
+      return { pts: 4, note: "Moderately challenging to spot (+4 diff.)" };
+    }
+    if (/cardinal|robin|crow|blue jay|mockingbird|sparrow|pigeon|dove|starling|grackle|mallard|gull|squirrel|raccoon|rabbit|opossum|anole|dandelion|clover|oak|pine|palm|fire ant|honey bee|house fly|mosquito/.test(t)) {
+      return { pts: 0, note: "Commonly encountered / approachable (+0 diff.)" };
+    }
+    return { pts: 2, note: "Typical field finding difficulty (+2 diff.)" };
+  }
+
   async function computeContextualRarity(sighting, coords) {
     const dt = sighting.datetime ? new Date(sighting.datetime) : null;
     const validDt = dt && !Number.isNaN(dt.getTime());
     const month = validDt ? dt.getMonth() + 1 : new Date().getMonth() + 1;
     const hour = validDt ? dt.getHours() : 12;
+    const day = validDt ? dt.getDate() : 1;
+    const yr = validDt ? dt.getFullYear() : new Date().getFullYear();
     const lat = Number(coords?.[0] ?? 30.2455);
     const lng = Number(coords?.[1] ?? -85.6483);
 
@@ -359,35 +414,41 @@ window.WILDSPOT_ECO = (() => {
     const sciParts = sciClean.split(/\s+/);
     const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
 
-    const cacheKey = `v2|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|m${month}|h${hour}|${sighting.conservation || "DD"}`;
+    const cacheKey = `v3|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
     if (rarityCache[cacheKey]) return rarityCache[cacheKey];
 
     const taxonInfo = await resolveTaxonId(sciClean, sighting.commonName);
 
     let localMonthCount = null;
     let localYearCount = null;
+    let globalCount = null;
     let hourSharePct = null;
     let usedParentSpecies = false;
 
     const queryLocalCounts = async (tId) => {
       const base = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&radius=80&per_page=0`;
-      const [monthRes, yearRes] = await Promise.all([
+      const gUrl = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&verifiable=true&per_page=0`;
+      const [monthRes, yearRes, globalRes] = await Promise.all([
         fetch(`${base}&month=${month}`),
-        fetch(base)
+        fetch(base),
+        fetch(gUrl)
       ]);
       const mCount = monthRes.ok ? Number((await monthRes.json()).total_results ?? 0) : null;
       const yCount = yearRes.ok ? Number((await yearRes.json()).total_results ?? 0) : null;
-      return { mCount, yCount };
+      const gCount = globalRes.ok ? Number((await globalRes.json()).total_results ?? 0) : null;
+      return { mCount, yCount, gCount };
     };
+
+    const weatherPromise = fetchWeatherAtSighting(lat, lng, validDt ? dt : null);
 
     if (taxonInfo?.id) {
       try {
         let activeTaxonId = taxonInfo.id;
-        const { mCount, yCount } = await queryLocalCounts(taxonInfo.id);
+        const { mCount, yCount, gCount } = await queryLocalCounts(taxonInfo.id);
         localMonthCount = mCount;
         localYearCount = yCount;
+        globalCount = gCount;
 
-        // Many observers log subspecies at the parent species level (e.g. Cardinalis cardinalis vs floridanus).
         // Fall back to parent binomial if subspecies has fewer than 5 local yr-round records so common species aren't inflated.
         if (parentBinomial && (localYearCount === null || localYearCount < 5)) {
           const parentInfo = await resolveTaxonId(parentBinomial, "");
@@ -396,6 +457,7 @@ window.WILDSPOT_ECO = (() => {
             if (pCounts.yCount !== null && pCounts.yCount > (localYearCount || 0)) {
               localMonthCount = pCounts.mCount;
               localYearCount = pCounts.yCount;
+              globalCount = pCounts.gCount ?? globalCount;
               activeTaxonId = parentInfo.id;
               usedParentSpecies = true;
             }
@@ -408,7 +470,6 @@ window.WILDSPOT_ECO = (() => {
           const buckets = hj?.results?.hour_of_day || {};
           const total = Object.values(buckets).reduce((sum, v) => sum + Number(v || 0), 0);
           if (total >= 25) {
-            // Smooth with adjacent hours (+/-1 hr) to avoid harsh cliff
             const windowCount =
               Number(buckets[hour] || 0) +
               Number(buckets[(hour + 23) % 24] || 0) +
@@ -421,99 +482,141 @@ window.WILDSPOT_ECO = (() => {
       }
     }
 
-    // 1. Local Place & Month Scarcity Score (0–55 pts)
-    let placePts = 22;
-    let placeNote = "Offline / taxon lookup unavailable — estimated from conservation status.";
-    if (localMonthCount !== null) {
-      if (localMonthCount === 0) placePts = 55;
-      else if (localMonthCount <= 2) placePts = 48;
-      else if (localMonthCount <= 6) placePts = 39;
-      else if (localMonthCount <= 15) placePts = 30;
-      else if (localMonthCount <= 40) placePts = 21;
-      else if (localMonthCount <= 100) placePts = 13;
-      else if (localMonthCount <= 250) placePts = 7;
-      else placePts = 3;
+    const weather = await weatherPromise;
 
-      placeNote = `${localMonthCount.toLocaleString()} iNat obs. within 80 km in ${MONTH_NAMES[month - 1]}`;
-      if (localYearCount !== null) {
-        placeNote += ` (${localYearCount.toLocaleString()} yr-round)`;
-      }
-      if (usedParentSpecies && parentBinomial) {
-        placeNote += ` [parent: ${parentBinomial}]`;
-      }
+    // 1. Location Scarcity (0–28 pts) — blends yr-round (65%) + monthly (35%) so winter alone can't over-inflate common backyard species!
+    let placePts = 12;
+    let placeNote = "Offline / taxon lookup unavailable — estimated from species profile.";
+    if (localYearCount !== null && localMonthCount !== null) {
+      const yPts = localYearCount === 0 ? 28 : localYearCount <= 5 ? 25 : localYearCount <= 20 ? 21 : localYearCount <= 60 ? 17 : localYearCount <= 150 ? 12 : localYearCount <= 400 ? 7 : localYearCount <= 1000 ? 3 : 1;
+      const mPts = localMonthCount === 0 ? 28 : localMonthCount <= 2 ? 23 : localMonthCount <= 6 ? 18 : localMonthCount <= 20 ? 13 : localMonthCount <= 60 ? 8 : localMonthCount <= 200 ? 3 : 1;
+      placePts = Math.round(yPts * 0.65 + mPts * 0.35);
+      placeNote = `${localMonthCount.toLocaleString()} iNat obs. within 80 km in ${MONTH_NAMES[month - 1]} (${localYearCount.toLocaleString()} yr-round)`;
+      if (usedParentSpecies && parentBinomial) placeNote += ` [parent: ${parentBinomial}]`;
     }
 
-    // 2. Seasonal Vagrant / Off-Season Score (0–20 pts)
+    // 2. Global / Overall Species Rarity (0–14 pts)
+    let globalPts = 4;
+    let globalNote = "Global rarity estimated";
+    if (globalCount !== null) {
+      if (globalCount < 500) globalPts = 14;
+      else if (globalCount < 2500) globalPts = 12;
+      else if (globalCount < 10000) globalPts = 9;
+      else if (globalCount < 30000) globalPts = 6;
+      else if (globalCount < 100000) globalPts = 3;
+      else if (globalCount < 300000) globalPts = 1;
+      else globalPts = 0;
+      globalNote = `${globalCount.toLocaleString()} global verifiable obs. (+${globalPts} rarity)`;
+    }
+
+    // 3. Time of Year / Off-Season Bonus (0–10 pts)
     let seasonPts = 0;
     let seasonNote = "Peak / typical season";
     if (localYearCount !== null && localMonthCount !== null) {
       if (localYearCount === 0) {
-        seasonPts = 20;
-        seasonNote = "Zero local records — potential vagrant or rare find!";
+        seasonPts = 10;
+        seasonNote = "Zero local records — potential vagrant (+10)!";
       } else {
         const expectedMonthShare = 1 / 12;
         const actualShare = localMonthCount / Math.max(1, localYearCount);
         const ratio = actualShare / expectedMonthShare;
         if (ratio < 0.15) {
-          seasonPts = 19;
-          seasonNote = `Rare off-season find in ${MONTH_NAMES[month - 1]}`;
+          seasonPts = 9;
+          seasonNote = `Rare off-season find in ${MONTH_NAMES[month - 1]} (+9)`;
         } else if (ratio < 0.45) {
-          seasonPts = 12;
-          seasonNote = `Uncommon month (${MONTH_NAMES[month - 1]}) for this area`;
+          seasonPts = 6;
+          seasonNote = `Uncommon month (${MONTH_NAMES[month - 1]}) (+6)`;
         } else if (ratio < 0.8) {
-          seasonPts = 5;
-          seasonNote = `Shoulder / slightly quiet season (${MONTH_NAMES[month - 1]})`;
+          seasonPts = 3;
+          seasonNote = `Quiet shoulder season (${MONTH_NAMES[month - 1]}) (+3)`;
         } else if (ratio > 1.35) {
           seasonPts = 0;
           seasonNote = `Peak season in ${MONTH_NAMES[month - 1]}`;
         } else {
-          seasonPts = 2;
-          seasonNote = `In-season for ${MONTH_NAMES[month - 1]}`;
+          seasonPts = 1;
+          seasonNote = `In-season for ${MONTH_NAMES[month - 1]} (+1)`;
         }
       }
     }
 
-    // 3. Time-of-Day Activity Score (0–15 pts)
+    // 4. Time of Day Score (0–10 pts)
     let timePts = 0;
     const hourLabel = formatHourLabel(hour);
     let timeNote = `${hourLabel} — typical activity window`;
     if (hourSharePct !== null) {
-      // Average 3-hour window share would be 12.5%
       if (hourSharePct < 1.5) {
-        timePts = 15;
-        timeNote = `${hourLabel} — VERY unusual hour (${hourSharePct.toFixed(1)}% of obs.)`;
-      } else if (hourSharePct < 4.5) {
         timePts = 10;
-        timeNote = `${hourLabel} — uncommon hour (${hourSharePct.toFixed(1)}% of obs.)`;
+        timeNote = `${hourLabel} — VERY unusual hour (${hourSharePct.toFixed(1)}% of obs., +10)`;
+      } else if (hourSharePct < 4.5) {
+        timePts = 7;
+        timeNote = `${hourLabel} — uncommon hour (${hourSharePct.toFixed(1)}% of obs., +7)`;
       } else if (hourSharePct < 8.5) {
-        timePts = 4;
-        timeNote = `${hourLabel} — slightly off-peak (${hourSharePct.toFixed(1)}% of obs.)`;
+        timePts = 3;
+        timeNote = `${hourLabel} — slightly off-peak (${hourSharePct.toFixed(1)}% of obs., +3)`;
       } else {
         timePts = 0;
         timeNote = `${hourLabel} — active peak hour (${hourSharePct.toFixed(1)}% of obs.)`;
       }
     } else {
-      // Ecological heuristic fallback
       const g = `${sighting.group || ""} ${sighting.taxClass || ""}`.toLowerCase();
       const isNight = hour < 5 || hour >= 21;
       if (g.includes("bird") && isNight) {
-        timePts = 12;
-        timeNote = `${hourLabel} — unusual night sighting for most birds`;
+        timePts = 8;
+        timeNote = `${hourLabel} — unusual night sighting for most birds (+8)`;
       } else if ((g.includes("amphib") || g.includes("moth")) && hour >= 10 && hour <= 16) {
-        timePts = 10;
-        timeNote = `${hourLabel} — unusual midday sighting for typically nocturnal taxon`;
+        timePts = 7;
+        timeNote = `${hourLabel} — unusual midday sighting for typically nocturnal taxon (+7)`;
       }
     }
 
-    // 4. Conservation Bonus (0–15 pts)
-    const consBonusMap = { CR: 15, EN: 12, VU: 8, NT: 5, INV: 4, DD: 2, LC: 0 };
-    const consPts = consBonusMap[String(sighting.conservation || "LC").toUpperCase()] || 0;
+    // 5. Weather Difficulty Bonus (0–10 pts — real Open-Meteo weather at that date/hour/spot!)
+    let weatherPts = 0;
+    let weatherNote = "Mild / clear weather (+0)";
+    if (weather && Number.isFinite(weather.tempF)) {
+      const isEctotherm = /reptil|amphib|snake|turtle|tortoise|lizard|frog|toad|salamander|insect|butterfl|spider/.test(`${sighting.group || ""} ${sighting.taxClass || ""} ${sighting.commonName || ""}`.toLowerCase());
+      const parts = [`${Math.round(weather.tempF)}°F`];
+      if (weather.precipMm >= 2.5 || weather.code >= 95) {
+        weatherPts += 6;
+        parts.push(weather.code >= 95 ? "storm" : "heavy rain");
+      } else if (weather.precipMm >= 0.3 || (weather.code >= 51 && weather.code <= 86)) {
+        weatherPts += 3;
+        parts.push("rain/precip");
+      }
+      if (weather.windMph >= 20) {
+        weatherPts += 3;
+        parts.push(`${Math.round(weather.windMph)} mph wind`);
+      } else if (weather.windMph >= 13) {
+        weatherPts += 1;
+        parts.push(`${Math.round(weather.windMph)} mph breeze`);
+      }
+      if (weather.tempF <= 40 || (isEctotherm && weather.tempF <= 55)) {
+        weatherPts += isEctotherm && weather.tempF <= 48 ? 5 : 3;
+        parts.push("cold snap");
+      } else if (weather.tempF >= 95) {
+        weatherPts += 3;
+        parts.push("extreme heat");
+      }
+      weatherPts = Math.min(10, weatherPts);
+      weatherNote = `${parts.join(", ")} (+${weatherPts} weather)`;
+    } else {
+      weatherNote = "Historical weather unavailable (+0)";
+    }
 
-    const totalScore = Math.max(0, Math.min(100, Math.round(placePts + seasonPts + timePts + consPts)));
+    // 6. Difficulty to Find (0–10 pts)
+    const diff = computeDifficultyScore(sighting);
+    const difficultyPts = diff.pts;
+    const difficultyNote = diff.note;
+
+    // 7. IUCN Conservation Rating Bonus (0–28 pts — strong reward for threatened wildlife!)
+    const consCode = String(sighting.conservation || "LC").toUpperCase();
+    const consBonusMap = { CR: 28, EN: 22, VU: 16, NT: 10, DD: 6, INV: 4, LC: 0 };
+    const consPts = consBonusMap[consCode] ?? 0;
+
+    const totalScore = Math.max(0, Math.min(100, Math.round(placePts + globalPts + seasonPts + timePts + weatherPts + difficultyPts + consPts)));
     const meta = getRarityTier(totalScore);
 
     const rarity = {
-      v: 2,
+      v: 3,
       score: totalScore,
       tier: meta.tier,
       badgeClass: meta.badgeClass,
@@ -521,16 +624,26 @@ window.WILDSPOT_ECO = (() => {
       taxonId: taxonInfo?.id || null,
       localMonthCount,
       localYearCount,
+      globalCount,
       monthName: MONTH_NAMES[month - 1],
       hourLabel,
+      placePts,
+      globalPts,
+      seasonPts,
+      timePts,
+      weatherPts,
+      difficultyPts,
+      consPts,
       placeNote,
+      globalNote,
       seasonNote,
       timeNote,
-      consPts,
+      weatherNote,
+      difficultyNote,
       computedAt: new Date().toISOString()
     };
 
-    if (localMonthCount !== null) {
+    if (localMonthCount !== null || weather !== null) {
       rarityCache[cacheKey] = rarity;
       writeCache(RARITY_CACHE_KEY, rarityCache);
     }
