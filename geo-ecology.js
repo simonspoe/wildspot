@@ -400,6 +400,25 @@ window.WILDSPOT_ECO = (() => {
     return { pts: 2, note: "Typical field finding difficulty (+2 diff.)" };
   }
 
+  function computePopulationBiasAdjust(sighting) {
+    const t = `${sighting.commonName || ""} ${sighting.scientificName || ""} ${sighting.genus || ""} ${sighting.family || ""}`.toLowerCase();
+    // Corrects observer bias on apps like iNat (people under-report common slugs, rats, weeds, potting-soil fungi & backyard bugs!)
+    if (/roof rat|rattus|norway rat|house mouse|mus musculus|cockroach|periplaneta|blattella|house fly|musca domestica|mosquito|aedes\b|culex\b|fire ant|solenopsis invicta|bed bug|termite/.test(t)) {
+      return { pts: -14, note: "Extreme real-world density / cosmopolitan pest (-14 bias adj.)" };
+    }
+    if (/greenhouse slug|ambigolimax|deroceras|arion\b|limax\b|flowerpot parasol|leucocoprinus birnbaumii|brown lawn mushroom|panaeolus foenisecii|false turkey-tail|stereum ostrea|cutworm|agrotis ipsilon|cabbage white|pieris rapae|dandelion|taraxacum|white clover|trifolium repens/.test(t)) {
+      return { pts: -12, note: "Widespread & under-logged on biodiversity apps (-12 bias adj.)" };
+    }
+    if (/european starling|sturnus vulgaris|house sparrow|passer domesticus|rock pigeon|columba livia|nine-banded armadillo|dasypus novemcinctus|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|brown anole|anolis sagrei|eastern gray squirrel|sciurus carolinensis|opossum|didelphis/.test(t)) {
+      return { pts: -8, note: "High-density widespread species (-8 bias adj.)" };
+    }
+    // Naturally low-density wildlife with large home ranges (apex/large mammals, marine megafauna, specialist snakes)
+    if (/black bear|ursus|american badger|taxidea|bobcat|lynx\b|panther|puma concolor|indigo snake|drymarchon|sea turtle|cheloniidae|dermochelyidae|manatee|trichechus|white pelican|pelecanus erythrorhynchos|peregrine|golden eagle/.test(t)) {
+      return { pts: 4, note: "Naturally low population density / wide home range (+4 density)" };
+    }
+    return { pts: 0, note: "" };
+  }
+
   async function computeContextualRarity(sighting, coords) {
     const dt = sighting.datetime ? new Date(sighting.datetime) : null;
     const validDt = dt && !Number.isNaN(dt.getTime());
@@ -414,27 +433,29 @@ window.WILDSPOT_ECO = (() => {
     const sciParts = sciClean.split(/\s+/);
     const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
 
-    const cacheKey = `v3|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
+    const cacheKey = `v4|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
     if (rarityCache[cacheKey]) return rarityCache[cacheKey];
 
-    const taxonInfo = await resolveTaxonId(sciClean, sighting.commonName);
-
-    let localMonthCount = null;
-    let localYearCount = null;
-    let globalCount = null;
-    let hourSharePct = null;
-    let usedParentSpecies = false;
+    // Query iNaturalist + GBIF (eBird, museums, USFWS/NPS surveys) + OBIS (marine) + Open-Meteo in parallel!
+    const dLat = 0.72; // ~80 km radius box
+    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+    const dLng = Math.min(2.5, dLat / cosLat);
+    const minLat = Math.max(-90, lat - dLat).toFixed(3);
+    const maxLat = Math.min(90, lat + dLat).toFixed(3);
+    const minLng = Math.max(-180, lng - dLng).toFixed(3);
+    const maxLng = Math.min(180, lng + dLng).toFixed(3);
+    const areaKm2 = 20106; // pi * 80^2
 
     const fetchInatWithRetry = async (url) => {
       let res = await fetch(url);
       if (res.status === 429 || res.status === 503) {
-        await new Promise((r) => setTimeout(r, 1800));
+        await new Promise((r) => setTimeout(r, 1600));
         res = await fetch(url);
       }
       return res;
     };
 
-    const queryLocalCounts = async (tId) => {
+    const queryInatLocal = async (tId) => {
       const base = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&radius=80&per_page=0`;
       const gUrl = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&verifiable=true&per_page=0`;
       const monthRes = await fetchInatWithRetry(`${base}&month=${month}`);
@@ -446,25 +467,71 @@ window.WILDSPOT_ECO = (() => {
       return { mCount, yCount, gCount };
     };
 
-    const weatherPromise = fetchWeatherAtSighting(lat, lng, validDt ? dt : null);
+    const queryGbifLocal = async (gbifKey) => {
+      try {
+        const base = `https://api.gbif.org/v1/occurrence/search?taxonKey=${encodeURIComponent(gbifKey)}&decimalLatitude=${minLat},${maxLat}&decimalLongitude=${minLng},${maxLng}&limit=0`;
+        const [yRes, mRes] = await Promise.all([
+          fetch(base),
+          fetch(`${base}&month=${month}`)
+        ]);
+        const yCount = yRes.ok ? Number((await yRes.json()).count ?? 0) : null;
+        const mCount = mRes.ok ? Number((await mRes.json()).count ?? 0) : null;
+        return { yCount, mCount };
+      } catch {
+        return { yCount: null, mCount: null };
+      }
+    };
 
-    if (taxonInfo?.id) {
+    const queryObisLocal = async (sciName) => {
+      try {
+        const parts = String(sciName || "").trim().split(/\s+/);
+        const binomial = parts.length >= 2 ? `${parts[0]} ${parts[1]}` : sciName;
+        if (!binomial || binomial.length < 3) return null;
+        const wkt = `POLYGON((${minLng} ${minLat},${maxLng} ${minLat},${maxLng} ${maxLat},${minLng} ${maxLat},${minLng} ${minLat}))`;
+        const res = await fetch(`https://api.obis.org/v3/occurrence?scientificname=${encodeURIComponent(binomial)}&geometry=${encodeURIComponent(wkt)}&size=0`);
+        if (!res.ok) return null;
+        const j = await res.json();
+        return Number(j?.total ?? 0);
+      } catch {
+        return null;
+      }
+    };
+
+    const weatherPromise = fetchWeatherAtSighting(lat, lng, validDt ? dt : null);
+    const [taxonInfo, gbifInfo, obisInfo] = await Promise.all([
+      resolveTaxonId(sciClean, sighting.commonName).catch(() => null),
+      resolveGbifTaxon(sciClean, sighting.commonName).catch(() => null),
+      fetchObisCount(sciClean).catch(() => null)
+    ]);
+
+    let inatLocalM = null;
+    let inatLocalY = null;
+    let inatGlobal = null;
+    let gbifLocalM = null;
+    let gbifLocalY = null;
+    let gbifGlobal = gbifInfo?.count ?? null;
+    let obisLocalY = null;
+    let obisGlobal = obisInfo?.count ?? null;
+    let hourSharePct = null;
+    let usedParentSpecies = false;
+
+    const inatTask = (async () => {
+      if (!taxonInfo?.id) return;
       try {
         let activeTaxonId = taxonInfo.id;
-        const { mCount, yCount, gCount } = await queryLocalCounts(taxonInfo.id);
-        localMonthCount = mCount;
-        localYearCount = yCount;
-        globalCount = gCount;
+        const { mCount, yCount, gCount } = await queryInatLocal(taxonInfo.id);
+        inatLocalM = mCount;
+        inatLocalY = yCount;
+        inatGlobal = gCount;
 
-        // Fall back to parent binomial if subspecies has fewer than 5 local yr-round records so common species aren't inflated.
-        if (parentBinomial && (localYearCount === null || localYearCount < 5)) {
+        if (parentBinomial && (inatLocalY === null || inatLocalY < 5)) {
           const parentInfo = await resolveTaxonId(parentBinomial, "");
           if (parentInfo?.id && parentInfo.id !== taxonInfo.id) {
-            const pCounts = await queryLocalCounts(parentInfo.id);
-            if (pCounts.yCount !== null && pCounts.yCount > (localYearCount || 0)) {
-              localMonthCount = pCounts.mCount;
-              localYearCount = pCounts.yCount;
-              globalCount = pCounts.gCount ?? globalCount;
+            const pCounts = await queryInatLocal(parentInfo.id);
+            if (pCounts.yCount !== null && pCounts.yCount > (inatLocalY || 0)) {
+              inatLocalM = pCounts.mCount;
+              inatLocalY = pCounts.yCount;
+              inatGlobal = pCounts.gCount ?? inatGlobal;
               activeTaxonId = parentInfo.id;
               usedParentSpecies = true;
             }
@@ -485,35 +552,83 @@ window.WILDSPOT_ECO = (() => {
           }
         }
       } catch {
-        // graceful offline fallback below
+        // other sources still cover us!
       }
-    }
+    })();
 
-    const weather = await weatherPromise;
+    const gbifTask = (async () => {
+      if (!gbifInfo?.key) return;
+      const gLoc = await queryGbifLocal(gbifInfo.key);
+      gbifLocalY = gLoc.yCount;
+      gbifLocalM = gLoc.mCount;
+      if (parentBinomial && (gbifLocalY === null || gbifLocalY < 5)) {
+        const pGbif = await resolveGbifTaxon(parentBinomial, "");
+        if (pGbif?.key && pGbif.key !== gbifInfo.key) {
+          const pLoc = await queryGbifLocal(pGbif.key);
+          if (pLoc.yCount !== null && pLoc.yCount > (gbifLocalY || 0)) {
+            gbifLocalY = pLoc.yCount;
+            gbifLocalM = pLoc.mCount;
+            gbifGlobal = Math.max(gbifGlobal || 0, pGbif.count || 0);
+            usedParentSpecies = true;
+          }
+        }
+      }
+    })();
 
-    // 1. Location Scarcity (0–28 pts) — blends yr-round (65%) + monthly (35%) so winter alone can't over-inflate common backyard species!
+    const obisTask = (async () => {
+      // Only query local marine polygon if OBIS actually knows this species has marine records!
+      if (!obisGlobal || obisGlobal <= 0) return;
+      obisLocalY = await queryObisLocal(sciClean);
+    })();
+
+    const [weather] = await Promise.all([weatherPromise, inatTask, gbifTask, obisTask]);
+
+    // Combine multi-source local & global abundance using max across databases (avoids under-counting from any single app!)
+    const localYVals = [inatLocalY, gbifLocalY, obisLocalY].filter((v) => v !== null && Number.isFinite(v));
+    const localMVals = [inatLocalM, gbifLocalM].filter((v) => v !== null && Number.isFinite(v));
+    const globalVals = [inatGlobal, gbifGlobal, obisGlobal].filter((v) => v !== null && Number.isFinite(v));
+
+    const localYearCount = localYVals.length ? Math.max(...localYVals) : null;
+    const localMonthCount = localMVals.length ? Math.max(...localMVals) : null;
+    const globalCount = globalVals.length ? Math.max(...globalVals) : null;
+    const activeSources = [];
+    if (inatLocalY !== null) activeSources.push("iNat");
+    if (gbifLocalY !== null) activeSources.push("GBIF/eBird");
+    if (obisLocalY !== null && obisGlobal > 0) activeSources.push("OBIS");
+    const densityPer1kKm2 = localYearCount !== null ? (localYearCount / (areaKm2 / 1000)) : null;
+
+    // 1. Multi-Source Local Density & Scarcity (0–28 pts) — yr-round (65%) + monthly (35%)
     let placePts = 12;
-    let placeNote = "Offline / taxon lookup unavailable — estimated from species profile.";
-    if (localYearCount !== null && localMonthCount !== null) {
-      const yPts = localYearCount === 0 ? 28 : localYearCount <= 5 ? 25 : localYearCount <= 20 ? 21 : localYearCount <= 60 ? 17 : localYearCount <= 150 ? 12 : localYearCount <= 400 ? 7 : localYearCount <= 1000 ? 3 : 1;
-      const mPts = localMonthCount === 0 ? 28 : localMonthCount <= 2 ? 23 : localMonthCount <= 6 ? 18 : localMonthCount <= 20 ? 13 : localMonthCount <= 60 ? 8 : localMonthCount <= 200 ? 3 : 1;
+    let placeNote = "Offline / all biodiversity lookups unavailable — estimated from species profile.";
+    if (localYearCount !== null) {
+      const yPts = localYearCount === 0 ? 28 : localYearCount <= 5 ? 25 : localYearCount <= 25 ? 21 : localYearCount <= 80 ? 17 : localYearCount <= 220 ? 12 : localYearCount <= 600 ? 7 : localYearCount <= 2000 ? 3 : 1;
+      const effM = localMonthCount !== null ? localMonthCount : Math.round(localYearCount / 12);
+      const mPts = effM === 0 ? 28 : effM <= 2 ? 23 : effM <= 8 ? 18 : effM <= 30 ? 13 : effM <= 100 ? 8 : effM <= 350 ? 3 : 1;
       placePts = Math.round(yPts * 0.65 + mPts * 0.35);
-      placeNote = `${localMonthCount.toLocaleString()} iNat obs. within 80 km in ${MONTH_NAMES[month - 1]} (${localYearCount.toLocaleString()} yr-round)`;
+      const srcBits = [];
+      if (inatLocalY !== null) srcBits.push(`iNat ${inatLocalM ?? "?"}/${inatLocalY}`);
+      if (gbifLocalY !== null) srcBits.push(`GBIF ${gbifLocalM ?? "?"}/${gbifLocalY}`);
+      if (obisLocalY !== null && obisGlobal > 0) srcBits.push(`OBIS ${obisLocalY}`);
+      placeNote = `~${densityPer1kKm2.toFixed(1)} rec/1,000 km² (${srcBits.join(" • ")} in ${MONTH_NAMES[month - 1]}/yr)`;
       if (usedParentSpecies && parentBinomial) placeNote += ` [parent: ${parentBinomial}]`;
     }
 
-    // 2. Global / Overall Species Rarity (0–14 pts)
+    // 2. Multi-Source Global Population / Abundance (0–14 pts)
     let globalPts = 4;
-    let globalNote = "Global rarity estimated";
+    let globalNote = "Global abundance estimated";
     if (globalCount !== null) {
-      if (globalCount < 500) globalPts = 14;
-      else if (globalCount < 2500) globalPts = 12;
-      else if (globalCount < 10000) globalPts = 9;
-      else if (globalCount < 30000) globalPts = 6;
-      else if (globalCount < 100000) globalPts = 3;
-      else if (globalCount < 300000) globalPts = 1;
+      if (globalCount < 1000) globalPts = 14;
+      else if (globalCount < 5000) globalPts = 12;
+      else if (globalCount < 20000) globalPts = 9;
+      else if (globalCount < 75000) globalPts = 6;
+      else if (globalCount < 250000) globalPts = 3;
+      else if (globalCount < 1000000) globalPts = 1;
       else globalPts = 0;
-      globalNote = `${globalCount.toLocaleString()} global verifiable obs. (+${globalPts} rarity)`;
+      const gBits = [];
+      if (inatGlobal !== null) gBits.push(`iNat ${inatGlobal.toLocaleString()}`);
+      if (gbifGlobal !== null) gBits.push(`GBIF ${gbifGlobal.toLocaleString()}`);
+      if (obisGlobal !== null && obisGlobal > 0) gBits.push(`OBIS ${obisGlobal.toLocaleString()}`);
+      globalNote = `${gBits.join(" • ")} global (+${globalPts} rarity)`;
     }
 
     // 3. Time of Year / Off-Season Bonus (0–10 pts)
@@ -522,7 +637,7 @@ window.WILDSPOT_ECO = (() => {
     if (localYearCount !== null && localMonthCount !== null) {
       if (localYearCount === 0) {
         seasonPts = 10;
-        seasonNote = "Zero local records — potential vagrant (+10)!";
+        seasonNote = "Zero local records across sources — potential vagrant (+10)!";
       } else {
         const expectedMonthShare = 1 / 12;
         const actualShare = localMonthCount / Math.max(1, localYearCount);
@@ -619,19 +734,37 @@ window.WILDSPOT_ECO = (() => {
     const consBonusMap = { CR: 28, EN: 22, VU: 16, NT: 10, DD: 6, INV: 4, LC: 0 };
     const consPts = consBonusMap[consCode] ?? 0;
 
-    const totalScore = Math.max(0, Math.min(100, Math.round(placePts + globalPts + seasonPts + timePts + weatherPts + difficultyPts + consPts)));
+    // 8. Real-World Population / Observer-Bias Adjustment (-14 to +4 pts)
+    const popAdj = computePopulationBiasAdjust(sighting);
+    const popPts = popAdj.pts;
+    const popNote = popAdj.note;
+
+    const totalScore = Math.max(0, Math.min(100, Math.round(placePts + globalPts + seasonPts + timePts + weatherPts + difficultyPts + consPts + popPts)));
     const meta = getRarityTier(totalScore);
 
     const rarity = {
-      v: 3,
+      v: 4,
       score: totalScore,
       tier: meta.tier,
       badgeClass: meta.badgeClass,
       color: meta.color,
       taxonId: taxonInfo?.id || null,
+      gbifKey: gbifInfo?.key || null,
       localMonthCount,
       localYearCount,
       globalCount,
+      densityPer1kKm2: densityPer1kKm2 !== null ? Number(densityPer1kKm2.toFixed(2)) : null,
+      sources: {
+        active: activeSources,
+        inatLocalM,
+        inatLocalY,
+        inatGlobal,
+        gbifLocalM,
+        gbifLocalY,
+        gbifGlobal,
+        obisLocalY,
+        obisGlobal
+      },
       monthName: MONTH_NAMES[month - 1],
       hourLabel,
       placePts,
@@ -641,16 +774,18 @@ window.WILDSPOT_ECO = (() => {
       weatherPts,
       difficultyPts,
       consPts,
+      popPts,
       placeNote,
       globalNote,
       seasonNote,
       timeNote,
       weatherNote,
       difficultyNote,
+      popNote,
       computedAt: new Date().toISOString()
     };
 
-    if (localMonthCount !== null && localYearCount !== null) {
+    if (localYearCount !== null) {
       rarityCache[cacheKey] = rarity;
       writeCache(RARITY_CACHE_KEY, rarityCache);
     }
