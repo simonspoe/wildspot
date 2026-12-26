@@ -384,8 +384,8 @@ window.WILDSPOT_ECO = (() => {
 
   function computeDifficultyScore(sighting) {
     const t = `${sighting.commonName || ""} ${sighting.scientificName || ""} ${sighting.kingdom || ""} ${sighting.taxClass || ""} ${sighting.order || ""} ${sighting.group || ""} ${sighting.family || ""}`.toLowerCase();
-    // Higher difficulty = genuinely elusive, cryptic, pelagic, nocturnal, or marine wildlife
-    if (/sea turtle|cheloniidae|dermochelyidae|cetacea|whale|dolphin|manatee|trichechus|indigo snake|drymarchon|panther|puma concolor|lynx|bobcat|badger|taxidea|otter|lontra|pelagic|albatross|petrel|shearwater|shark|manta/.test(t)) {
+    // Higher difficulty = genuinely elusive, cryptic, pelagic, nocturnal, or apex wildlife
+    if (/sea turtle|cheloniidae|dermochelyidae|cetacea|whale|dolphin|manatee|trichechus|indigo snake|drymarchon|panther|puma concolor|black bear|ursus americanus floridanus|grizzly|lynx|bobcat|badger|taxidea|otter|lontra|pelagic|albatross|petrel|shearwater|shark|manta/.test(t)) {
       return { pts: 8, note: "Elusive / marine / apex wildlife (+8 diff.)" };
     }
     if (/rattlesnake|crotalus|coral snake|micrurus|copperhead|cottonmouth|viper|elapid|serpentes|snake|cornsnake|rat snake|owl|strigiformes|bat\b|chiroptera|fox\b|vulpes|urocyon|elk\b|cervus|bear\b|ursus|beaver|castor|kingfisher|rail\b|bittern|salamander|newt|amphiuma|octopus|squid/.test(t)) {
@@ -394,29 +394,33 @@ window.WILDSPOT_ECO = (() => {
     if (/luna moth|actias luna|imperial moth|cecropia|regal moth|hawk|falcon|eagle|osprey|accipitriformes|bunting|warbler|tanager|woodpecker|hummingbird|heron|egret|stork|spoonbill|crane|coyote|canis latrans|box turtle|tortoise|turtle|skink|gecko|glass lizard|toad|frog|hyla|anura|mantis|widow|morel|lion.?s mane|chanterelle/.test(t)) {
       return { pts: 4, note: "Moderately challenging to spot (+4 diff.)" };
     }
-    if (/roof rat|rattus|norway rat|house mouse|mus musculus|armadillo|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|cardinal|robin|crow|blue jay|mockingbird|sparrow|pigeon|dove|starling|grackle|mallard|gull|squirrel|raccoon|rabbit|opossum|anole|dandelion|clover|oak|pine|palm|fire ant|honey bee|house fly|mosquito|cockroach/.test(t)) {
+    if (/roof rat|rattus|norway rat|house mouse|mus musculus|armadillo|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|paper wasp|polistes|cardinal|robin|crow|blue jay|mockingbird|sparrow|pigeon|dove|starling|grackle|mallard|canada goose|branta canadensis|gull|squirrel|raccoon|rabbit|opossum|anole|dandelion|clover|oak|pine|palm|fire ant|honey bee|house fly|mosquito|cockroach/.test(t)) {
       return { pts: 0, note: "Commonly encountered / approachable (+0 diff.)" };
     }
     return { pts: 2, note: "Typical field finding difficulty (+2 diff.)" };
   }
 
+  let inatCooldownUntil = 0;
+
   function computePopulationBiasAdjust(sighting) {
     const t = `${sighting.commonName || ""} ${sighting.scientificName || ""} ${sighting.genus || ""} ${sighting.family || ""}`.toLowerCase();
-    // Corrects observer bias on apps like iNat (people under-report common slugs, rats, weeds, potting-soil fungi & backyard bugs!)
+    // Tier 1: Extreme-density cosmopolitan pests — NEVER let sparse app logs turn a House Fly into a "vagrant"!
     if (/roof rat|rattus|norway rat|house mouse|mus musculus|cockroach|periplaneta|blattella|house fly|musca domestica|mosquito|aedes\b|culex\b|fire ant|solenopsis invicta|bed bug|termite/.test(t)) {
-      return { pts: -14, note: "Extreme real-world density / cosmopolitan pest (-14 bias adj.)" };
+      return { pts: -10, tier: "pest", maxScore: 15, capPlace: 6, capGlobal: 0, capSeason: 0, note: "Cosmopolitan pest — extreme real-world density (capped Abundant ≤15)" };
     }
-    if (/greenhouse slug|ambigolimax|deroceras|arion\b|limax\b|flowerpot parasol|leucocoprinus birnbaumii|brown lawn mushroom|panaeolus foenisecii|false turkey-tail|stereum ostrea|cutworm|agrotis ipsilon|cabbage white|pieris rapae|dandelion|taraxacum|white clover|trifolium repens/.test(t)) {
-      return { pts: -12, note: "Widespread & under-logged on biodiversity apps (-12 bias adj.)" };
+    // Tier 2: Very common under-logged backyard invertebrates, fungi, weeds & ornamentals
+    if (/greenhouse slug|ambigolimax|deroceras|arion\b|limax\b|flowerpot parasol|leucocoprinus birnbaumii|brown lawn mushroom|panaeolus foenisecii|false parasol|chlorophyllum molybdites|false turkey-tail|stereum ostrea|cutworm|agrotis ipsilon|paper wasp|polistes|bleeding heart vine|clerodendrum thomsoniae|cabbage white|pieris rapae|dandelion|taraxacum|white clover|trifolium repens/.test(t)) {
+      return { pts: -6, tier: "underlogged", maxScore: 22, capPlace: 8, capGlobal: 2, capSeason: 2, note: "Abundant in real life, under-logged on apps (density-capped)" };
     }
-    if (/european starling|sturnus vulgaris|house sparrow|passer domesticus|rock pigeon|columba livia|nine-banded armadillo|dasypus novemcinctus|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|brown anole|anolis sagrei|eastern gray squirrel|sciurus carolinensis|opossum|didelphis/.test(t)) {
-      return { pts: -8, note: "High-density widespread species (-8 bias adj.)" };
+    // Tier 3: Widespread high-density birds, mammals & bugs
+    if (/european starling|sturnus vulgaris|house sparrow|passer domesticus|rock pigeon|columba livia|canada goose|branta canadensis|mallard|anas platyrhynchos|nine-banded armadillo|dasypus novemcinctus|leaf-footed bug|acanthocephala|stink bug|squash bug|aphid|brown anole|anolis sagrei|eastern gray squirrel|sciurus carolinensis|opossum|didelphis/.test(t)) {
+      return { pts: -4, tier: "widespread", maxScore: 26, capPlace: 10, capGlobal: 3, capSeason: 2, note: "Widespread high-density species (density-capped)" };
     }
     // Naturally low-density wildlife with large home ranges (apex/large mammals, marine megafauna, specialist snakes)
     if (/black bear|ursus|american badger|taxidea|bobcat|lynx\b|panther|puma concolor|indigo snake|drymarchon|sea turtle|cheloniidae|dermochelyidae|manatee|trichechus|white pelican|pelecanus erythrorhynchos|peregrine|golden eagle/.test(t)) {
-      return { pts: 4, note: "Naturally low population density / wide home range (+4 density)" };
+      return { pts: 6, tier: "low_density", maxScore: 100, capPlace: 28, capGlobal: 14, capSeason: 10, note: "Naturally low population density / wide home range (+6 density)" };
     }
-    return { pts: 0, note: "" };
+    return { pts: 0, tier: "normal", maxScore: 100, capPlace: 28, capGlobal: 14, capSeason: 10, note: "" };
   }
 
   async function computeContextualRarity(sighting, coords) {
@@ -433,7 +437,7 @@ window.WILDSPOT_ECO = (() => {
     const sciParts = sciClean.split(/\s+/);
     const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
 
-    const cacheKey = `v4|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
+    const cacheKey = `v5|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
     if (rarityCache[cacheKey]) return rarityCache[cacheKey];
 
     // Query iNaturalist + GBIF (eBird, museums, USFWS/NPS surveys) + OBIS (marine) + Open-Meteo in parallel!
@@ -447,10 +451,14 @@ window.WILDSPOT_ECO = (() => {
     const areaKm2 = 20106; // pi * 80^2
 
     const fetchInatWithRetry = async (url) => {
+      if (Date.now() < inatCooldownUntil) return { ok: false, status: 429 };
       let res = await fetch(url);
       if (res.status === 429 || res.status === 503) {
-        await new Promise((r) => setTimeout(r, 1600));
+        await new Promise((r) => setTimeout(r, 1500));
         res = await fetch(url);
+        if (res.status === 429 || res.status === 503) {
+          inatCooldownUntil = Date.now() + 30000;
+        }
       }
       return res;
     };
@@ -734,16 +742,20 @@ window.WILDSPOT_ECO = (() => {
     const consBonusMap = { CR: 28, EN: 22, VU: 16, NT: 10, DD: 6, INV: 4, LC: 0 };
     const consPts = consBonusMap[consCode] ?? 0;
 
-    // 8. Real-World Population / Observer-Bias Adjustment (-14 to +4 pts)
+    // 8. Real-World Population / Observer-Bias Adjustment & Density Caps (prevents common pests/slugs from getting fake vagrant scores!)
     const popAdj = computePopulationBiasAdjust(sighting);
+    const effPlacePts = Math.min(placePts, popAdj.capPlace);
+    const effGlobalPts = Math.min(globalPts, popAdj.capGlobal);
+    const effSeasonPts = Math.min(seasonPts, popAdj.capSeason);
     const popPts = popAdj.pts;
     const popNote = popAdj.note;
 
-    const totalScore = Math.max(0, Math.min(100, Math.round(placePts + globalPts + seasonPts + timePts + weatherPts + difficultyPts + consPts + popPts)));
+    const rawTotal = effPlacePts + effGlobalPts + effSeasonPts + timePts + weatherPts + difficultyPts + consPts + popPts;
+    const totalScore = Math.max(0, Math.min(popAdj.maxScore, Math.round(rawTotal)));
     const meta = getRarityTier(totalScore);
 
     const rarity = {
-      v: 4,
+      v: 5,
       score: totalScore,
       tier: meta.tier,
       badgeClass: meta.badgeClass,
@@ -767,9 +779,9 @@ window.WILDSPOT_ECO = (() => {
       },
       monthName: MONTH_NAMES[month - 1],
       hourLabel,
-      placePts,
-      globalPts,
-      seasonPts,
+      placePts: effPlacePts,
+      globalPts: effGlobalPts,
+      seasonPts: effSeasonPts,
       timePts,
       weatherPts,
       difficultyPts,
