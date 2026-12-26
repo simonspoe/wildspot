@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v124",
+      version: "v124",
+      date: "Dec 25, 2026",
+      title: "One-Time 'New to WildSpot?' Tour Popup Fix",
+      highlights: [
+        "The 'New to WildSpot?' welcome tour popup now only appears for brand-new users with 0 sightings and automatically stops nagging after showing once (even if you ignore or close it).",
+        "You can still replay the full 18-step tutorial anytime by clicking the 🎓 Tutorial button or inside the ? Help guide!"
+      ]
+    },
+    {
       id: "v123",
       version: "v123",
       date: "Dec 25, 2026",
