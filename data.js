@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v115",
+      version: "v115",
+      date: "Dec 25, 2026",
+      title: "Fix: Tutorial Spotlights & Borders Now Line Up Pixel-Perfectly!",
+      highlights: [
+        "Fixed missing tutorial spotlight borders for Sign In / Account (#accountBtn), + Log Sighting (#openLogModalBtn), Trophy Case (#openTrophiesBtn), Sightings Feed (#sightingsFeedContainer), and Friends Chat.",
+        "Fixed border drift during scrolling: added live scroll/resize tracking, instant header-aware positioning, and removed the double-dimmed backdrop so every highlighted button pops brightly!"
+      ]
+    },
+    {
       id: "v114",
       version: "v114",
       date: "Dec 25, 2026",
