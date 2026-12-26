@@ -425,14 +425,21 @@ window.WILDSPOT_ECO = (() => {
     let hourSharePct = null;
     let usedParentSpecies = false;
 
+    const fetchInatWithRetry = async (url) => {
+      let res = await fetch(url);
+      if (res.status === 429 || res.status === 503) {
+        await new Promise((r) => setTimeout(r, 1800));
+        res = await fetch(url);
+      }
+      return res;
+    };
+
     const queryLocalCounts = async (tId) => {
       const base = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&radius=80&per_page=0`;
       const gUrl = `https://api.inaturalist.org/v1/observations?taxon_id=${tId}&verifiable=true&per_page=0`;
-      const [monthRes, yearRes, globalRes] = await Promise.all([
-        fetch(`${base}&month=${month}`),
-        fetch(base),
-        fetch(gUrl)
-      ]);
+      const monthRes = await fetchInatWithRetry(`${base}&month=${month}`);
+      const yearRes = await fetchInatWithRetry(base);
+      const globalRes = await fetchInatWithRetry(gUrl);
       const mCount = monthRes.ok ? Number((await monthRes.json()).total_results ?? 0) : null;
       const yCount = yearRes.ok ? Number((await yearRes.json()).total_results ?? 0) : null;
       const gCount = globalRes.ok ? Number((await globalRes.json()).total_results ?? 0) : null;
@@ -464,7 +471,7 @@ window.WILDSPOT_ECO = (() => {
           }
         }
 
-        const hourRes = await fetch(`https://api.inaturalist.org/v1/observations/histogram?taxon_id=${activeTaxonId}&date_field=observed&interval=hour_of_day`);
+        const hourRes = await fetchInatWithRetry(`https://api.inaturalist.org/v1/observations/histogram?taxon_id=${activeTaxonId}&date_field=observed&interval=hour_of_day`);
         if (hourRes.ok) {
           const hj = await hourRes.json();
           const buckets = hj?.results?.hour_of_day || {};
@@ -643,7 +650,7 @@ window.WILDSPOT_ECO = (() => {
       computedAt: new Date().toISOString()
     };
 
-    if (localMonthCount !== null || weather !== null) {
+    if (localMonthCount !== null && localYearCount !== null) {
       rarityCache[cacheKey] = rarity;
       writeCache(RARITY_CACHE_KEY, rarityCache);
     }
