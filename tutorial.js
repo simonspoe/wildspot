@@ -31,7 +31,7 @@ window.WILDSPOT_TUTORIAL = (() => {
       icon: "☁️",
       title: "Sign In & Cloud Sync (PC + Phone)",
       where: "Top-right Profile / Sign In pill",
-      target: "#authHeaderBtn, #myProfileBtn, header",
+      target: "#accountBtn",
       tab: "dashboard",
       body: "Your sightings save automatically on your device AND sync safely to the cloud when you sign in — so you can log on a phone and view on a computer!",
       bullets: [
@@ -63,7 +63,7 @@ window.WILDSPOT_TUTORIAL = (() => {
       icon: "➕",
       title: "Log Sightings (Photos, Paste, Sound & Auto-Pin)",
       where: "Top-right red '+ Log Sighting' button",
-      target: "#openLogBtn",
+      target: "#openLogModalBtn",
       tab: "dashboard",
       tryLabel: "Open Log Form",
       tryAction: "log",
@@ -146,7 +146,7 @@ window.WILDSPOT_TUTORIAL = (() => {
       icon: "🗂️",
       title: "Your Sightings Feed, Filters & Photo Badges",
       where: "Dashboard → Sightings Feed",
-      target: ".feed-section-tabs, #sightingsFeed",
+      target: ".feed-section-tabs, #sightingsFeedContainer",
       tab: "dashboard",
       body: "Filter, sort, star, and share every find in Cards or Table view!",
       bullets: [
@@ -162,7 +162,7 @@ window.WILDSPOT_TUTORIAL = (() => {
       icon: "🏆",
       title: "Trophy Case: Medals, Regional & 141 Recordholders",
       where: "Top bar Trophy icon",
-      target: "#openTrophyBtn",
+      target: "#openTrophiesBtn",
       tab: "dashboard",
       tryLabel: "Open Trophy Case",
       tryAction: "trophy",
@@ -268,7 +268,7 @@ window.WILDSPOT_TUTORIAL = (() => {
       icon: "💬",
       title: "3 Chat Modes & Live Read Receipts",
       where: "Friends tab → Chat section",
-      target: "#friendsChatLayout, #tabFriendsBtn",
+      target: "#friendsChatLayout, #friendsSignedOutCard, #tabFriendsBtn",
       tab: "friends",
       body: "Talk wildlife with friends three different ways — all with live notifications & read receipts!",
       bullets: [
@@ -301,6 +301,7 @@ window.WILDSPOT_TUTORIAL = (() => {
   let isOpen = false;
   let onNavigateTab = null;
   let onTryAction = null;
+  let rafId = null;
 
   function resolveTargetEl(selectorStr) {
     if (!selectorStr) return null;
@@ -308,10 +309,21 @@ window.WILDSPOT_TUTORIAL = (() => {
     for (const sel of parts) {
       const el = document.querySelector(sel);
       if (!el) continue;
+      if (el.closest(".hidden")) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
       const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0 && !el.closest(".hidden")) return el;
+      if (rect.width >= 4 && rect.height >= 4) return el;
     }
     return null;
+  }
+
+  function scheduleSync() {
+    if (!isOpen || rafId) return;
+    rafId = window.requestAnimationFrame(() => {
+      rafId = null;
+      if (isOpen) positionCardAndSpotlight();
+    });
   }
 
   function ensureOverlay() {
@@ -370,7 +382,8 @@ window.WILDSPOT_TUTORIAL = (() => {
       if (typeof onTryAction === "function") onTryAction(st.tryAction);
     });
 
-    window.addEventListener("resize", () => { if (isOpen) positionCardAndSpotlight(); });
+    window.addEventListener("resize", scheduleSync, { passive: true });
+    window.addEventListener("scroll", scheduleSync, { passive: true, capture: true });
     document.addEventListener("keydown", (e) => {
       if (!isOpen) return;
       if (e.key === "Escape") close();
@@ -386,9 +399,10 @@ window.WILDSPOT_TUTORIAL = (() => {
 
   function positionCardAndSpotlight() {
     const step = STEPS[activeIndex];
+    const overlay = document.getElementById("tourOverlay");
     const spot = document.getElementById("tourSpotlight");
     const card = document.getElementById("tourCard");
-    if (!card || !spot) return;
+    if (!card || !spot || !overlay) return;
 
     const el = resolveTargetEl(step?.target);
     const vw = window.innerWidth;
@@ -397,19 +411,22 @@ window.WILDSPOT_TUTORIAL = (() => {
     card.style.width = `${cardW}px`;
 
     if (!el) {
+      overlay.classList.remove("has-spot");
       spot.classList.add("hidden");
       card.style.left = `${Math.max(12, Math.round((vw - cardW) / 2))}px`;
-      card.style.top = `${Math.max(12, Math.round((vh - card.offsetHeight) / 2))}px`;
+      card.style.top = `${Math.max(12, Math.round((vh - (card.offsetHeight || 280)) / 2))}px`;
       card.style.bottom = "auto";
       return;
     }
 
     const r = el.getBoundingClientRect();
     const pad = 6;
-    const sx = Math.max(2, r.left - pad);
-    const sy = Math.max(2, r.top - pad);
-    const sw = Math.min(vw - sx - 2, r.width + pad * 2);
-    const sh = Math.min(vh - sy - 2, r.height + pad * 2);
+    const sx = Math.max(3, Math.round(r.left - pad));
+    const sy = Math.max(3, Math.round(r.top - pad));
+    const sw = Math.min(vw - sx - 3, Math.round(r.width + pad * 2));
+    const sh = Math.min(vh - sy - 3, Math.round(r.height + pad * 2));
+
+    overlay.classList.add("has-spot");
     spot.style.left = `${sx}px`;
     spot.style.top = `${sy}px`;
     spot.style.width = `${Math.max(24, sw)}px`;
@@ -417,16 +434,20 @@ window.WILDSPOT_TUTORIAL = (() => {
     spot.classList.remove("hidden");
 
     // Smart card placement so it avoids covering the highlighted target!
-    const ch = card.offsetHeight || 290;
-    const spaceBelow = vh - (sy + sh) - 16;
-    const spaceAbove = sy - 16;
+    const ch = Math.min(vh - 28, card.offsetHeight || 280);
+    const spaceBelow = vh - (sy + sh) - 14;
+    const spaceAbove = sy - 14;
     let topPos = 14;
-    if (spaceBelow >= ch || spaceBelow >= spaceAbove) {
-      topPos = Math.min(vh - ch - 12, sy + sh + 14);
+    if (sh > vh * 0.65) {
+      // Very tall section: dock tutorial card neatly near the bottom
+      topPos = Math.max(12, vh - ch - 14);
+    } else if (spaceBelow >= ch || spaceBelow >= spaceAbove) {
+      topPos = Math.min(vh - ch - 12, sy + sh + 12);
     } else {
-      topPos = Math.max(12, sy - ch - 14);
+      topPos = Math.max(12, sy - ch - 12);
     }
     if (topPos < 12) topPos = 12;
+
     let leftPos = r.left + r.width / 2 - cardW / 2;
     leftPos = Math.max(12, Math.min(vw - cardW - 12, leftPos));
 
@@ -479,14 +500,28 @@ window.WILDSPOT_TUTORIAL = (() => {
       }
     }
 
-    setTimeout(() => {
+    // Let tab switch & DOM layout settle, then snap scroll accurately under sticky header!
+    window.requestAnimationFrame(() => {
       const el = resolveTargetEl(step.target);
-      if (el && typeof el.scrollIntoView === "function") {
-        try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+      if (el) {
+        const hdr = document.querySelector("header");
+        const hdrH = hdr ? Math.round(hdr.getBoundingClientRect().height) : 70;
+        const rect = el.getBoundingClientRect();
+        const isInHeader = Boolean(el.closest("header"));
+        if (isInHeader) {
+          window.scrollTo({ top: 0, behavior: "auto" });
+        } else {
+          const isTall = rect.height > window.innerHeight * 0.52;
+          const targetTop = isTall
+            ? (window.scrollY + rect.top - hdrH - 14)
+            : (window.scrollY + rect.top - Math.max(hdrH + 14, (window.innerHeight - rect.height) / 2));
+          window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "auto" });
+        }
       }
-      setTimeout(() => positionCardAndSpotlight(), 220);
       positionCardAndSpotlight();
-    }, 80);
+      setTimeout(positionCardAndSpotlight, 120);
+      setTimeout(positionCardAndSpotlight, 350);
+    });
   }
 
   function goTo(idx) {
