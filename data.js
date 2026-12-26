@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v117",
+      version: "v117",
+      date: "Dec 25, 2026",
+      title: "New 7-Factor Fair Rarity & Points Engine (v3)!",
+      highlights: [
+        "Rebalanced points so common off-season animals (like an LC Oak Toad in December) no longer outscore threatened iconic wildlife (like a Green Sea Turtle in Hawaii)!",
+        "Every sighting now scores on ALL 7 real-world factors: 📍 Location Scarcity (blends yr-round + monthly), 🌍 Global Species Rarity, 🛡️ IUCN Rating (CR +28, EN +22, VU +16, NT +10, DD +6), 📅 Time of Year, 🕒 Time of Day, 🌦️ Real Weather at that exact date/hour/spot (Open-Meteo!), and 🕵️ Difficulty to Find!",
+        "Tap any rarity badge on a card to see all 7 factors — existing sightings automatically upgrade & re-sync to the new fair v3 formula!"
+      ]
+    },
+    {
       id: "v116",
       version: "v116",
       date: "Dec 25, 2026",
