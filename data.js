@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v123",
+      version: "v123",
+      date: "Dec 25, 2026",
+      title: "Life-Stage × Season Rarity Bonus (v6)!",
+      highlights: [
+        "Rarity & points now compare an animal's age/life stage to the time of year & hemisphere — so an out-of-season duckling, hatchling, fawn, tadpole, caterpillar, or juvenile scores up to +12 pts higher even when adults are common!",
+        "Automatically scales for Southern Hemisphere, mild climates (Deep South / tropics), and subadults vs newborns — and excludes fungi/plants and year-round pests (House Fly, Roof Rat).",
+        "Tap any rarity badge to see the new 🐣 age/season factor alongside all multi-source stats."
+      ]
+    },
+    {
       id: "v122",
       version: "v122",
       date: "Dec 25, 2026",
