@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v114",
+      version: "v114",
+      date: "Dec 25, 2026",
+      title: "18-Step Interactive Guided Tutorial for New Users!",
+      highlights: [
+        "Added a full, friendly 18-step Interactive Spotlight Tour that walks you around EVERY real tab & feature — Camera ID, Logging/Paste/Sound/Auto-Pin, AI Key setup, Recaps/Wish List/Trips, Map & Drag Pin, Regional Completion, Feed & Photo Badges, Trophy Case (Medals + Regional + 141 Recordholders), Around You, Encyclopedia (+ Health Benefits!), Food Web, Community Hall of Fame/Votes/57 Records, Friends/Challenges/Filters, 3 Chat Modes + Read Receipts, Alerts, Soundscape & 1-Tap Updates!",
+        "Tap '🎓 Tutorial' in the Dashboard Quick Tools strip or '▶ Start Tour' inside the '?' Complete Guide anytime! Includes 'Where to find it' pills, clickable step dots, arrow-key navigation & 'Try It!' shortcuts."
+      ]
+    },
+    {
       id: "v113",
       version: "v113",
       date: "Dec 25, 2026",
