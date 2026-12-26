@@ -19299,24 +19299,33 @@
     $("startTutorialBtn")?.addEventListener("click", launchInteractiveTour);
     $("guideStartTutorialBtn")?.addEventListener("click", launchInteractiveTour);
 
-    // Gentle 1-time prompt for brand-new users (never nags again once dismissed or started!)
+    // Gentle 1-time prompt for brand-new users only (never shows once you have sightings or once shown/dismissed!)
     if (window.WILDSPOT_TUTORIAL && !window.WILDSPOT_TUTORIAL.hasSeen()) {
-      setTimeout(() => {
-        if (window.WILDSPOT_TUTORIAL.hasSeen()) return;
-        showToast(
-          "🎓 New to WildSpot?",
-          "Take the 2-minute interactive tour to see where every tool, badge, map & chat lives!",
-          "success",
-          {
-            duration: 12000,
-            actionLabel: "Start Tour",
-            onAction: () => {
-              window.WILDSPOT_TUTORIAL.markSeen();
-              launchInteractiveTour();
-            }
+      if ((state.sightings || []).length > 0) {
+        window.WILDSPOT_TUTORIAL.markSeen();
+      } else {
+        setTimeout(() => {
+          if (window.WILDSPOT_TUTORIAL.hasSeen()) return;
+          if ((state.sightings || []).length > 0) {
+            window.WILDSPOT_TUTORIAL.markSeen();
+            return;
           }
-        );
-      }, 2800);
+          // Mark seen immediately when shown so even ignoring/closing the toast never nags again!
+          window.WILDSPOT_TUTORIAL.markSeen();
+          showToast(
+            "🎓 New to WildSpot?",
+            "Take the 2-minute interactive tour to see where every tool, badge, map & chat lives!",
+            "success",
+            {
+              duration: 12000,
+              actionLabel: "Start Tour",
+              onAction: () => {
+                launchInteractiveTour();
+              }
+            }
+          );
+        }, 2800);
+      }
     }
 
     $("guideSearchInput")?.addEventListener("input", (e) => {
