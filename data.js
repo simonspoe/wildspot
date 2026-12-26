@@ -494,6 +494,16 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v116",
+      version: "v116",
+      date: "Dec 25, 2026",
+      title: "Fix: Multi-Device Cloud Sync Now Uses True Last-Write-Wins!",
+      highlights: [
+        "Fixed a critical bug where opening WildSpot on another device (like your phone) could overwrite newer edits from your computer back to the old location (e.g. Tacoma, WA reverting to Lynn Haven, FL!).",
+        "Cloud sync now tracks real 'updated_at' timestamps on every edit and ONLY pushes new or strictly newer sightings — stale local copies now cleanly pull your latest edits instead of overwriting the cloud!"
+      ]
+    },
+    {
       id: "v115",
       version: "v115",
       date: "Dec 25, 2026",
