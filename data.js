@@ -94,7 +94,7 @@ window.WILDSPOT_DATA = (() => {
   // No default preloaded sightings — every new user/friend starts with a clean empty life list.
   const VARIANT_MUTATION_OPTIONS = [
     { key: "standard", label: "Standard / Wild-Type", bonus: 0, tier: "Standard", badgeClass: "badge-lc" },
-    { key: "seasonal_plumage", label: "Seasonal / Breeding Phase", bonus: 25, tier: "Seasonal", badgeClass: "badge-sign" },
+    { key: "seasonal_plumage", label: "Seasonal / Breeding Phase (normal, +0 pts)", bonus: 0, tier: "Seasonal", badgeClass: "badge-sign" },
     { key: "color_morph_common", label: "Color Morph (Common Variant)", bonus: 60, tier: "Morph", badgeClass: "badge-sign" },
     { key: "dark_light_morph", label: "Rare Dark / Light / Rufous Morph", bonus: 150, tier: "Rare Morph", badgeClass: "badge-nt" },
     { key: "piebald", label: "Piebald / Partial Leucistic", bonus: 350, tier: "Very Rare", badgeClass: "badge-inv" },
@@ -493,6 +493,16 @@ window.WILDSPOT_DATA = (() => {
 
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
+    {
+      id: "v120",
+      version: "v120",
+      date: "Dec 25, 2026",
+      title: "Fairer Top-Finds Ranking — Normal Plumage = +0 Mutation Bonus!",
+      highlights: [
+        "Set Seasonal / Breeding Phase bonus from +25 to +0 pts and stopped auto-detecting \"breeding plumage\" from AI notes — so everyday Mallards, Northern Shovelers, and European Starlings no longer outrank Florida Black Bears, American White Pelicans, or Near Threatened Killdeer!",
+        "True rare color morphs and genetic mutations (Piebald, Melanistic, Albino, Leucistic, etc.) keep their full bonuses!"
+      ]
+    },
     {
       id: "v119",
       version: "v119",
