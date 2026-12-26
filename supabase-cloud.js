@@ -190,7 +190,8 @@ window.WILDSPOT_CLOUD = (() => {
       photo: typeof s.photo === "string" ? s.photo : "",
       video_path: typeof s.videoPath === "string" ? s.videoPath : "",
       audio_path: typeof s.audioPath === "string" ? s.audioPath : "",
-      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null
+      rarity: s.rarity && typeof s.rarity === "object" ? s.rarity : null,
+      updated_at: typeof s.updatedAt === "string" && s.updatedAt ? s.updatedAt : new Date().toISOString()
     };
   }
 
@@ -220,7 +221,8 @@ window.WILDSPOT_CLOUD = (() => {
       photo: r.photo || "",
       videoPath: r.video_path || "",
       audioPath: r.audio_path || "",
-      rarity: r.rarity || null
+      rarity: r.rarity || null,
+      updatedAt: r.updated_at || r.created_at || ""
     };
   }
 
