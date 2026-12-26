@@ -400,6 +400,102 @@ window.WILDSPOT_ECO = (() => {
     return { pts: 2, note: "Typical field finding difficulty (+2 diff.)" };
   }
 
+  function detectLifeStage(sighting) {
+    // 1. Prefer structured AI trait Stage / Approx Age from notes (avoids false positives like "Kit Fox" or "Pupfish"!)
+    const notes = String(sighting.notes || "");
+    const common = String(sighting.commonName || sighting.common_name || "");
+    const explicit = String(sighting.lifeStage || sighting.stage || sighting.ageStage || "").trim();
+    const stageMatch = notes.match(/Stage:\s*([^|\n]+)/i);
+    const ageMatch = notes.match(/Approx Age:\s*([^|\n]+)/i);
+    const hay = `${explicit} ${stageMatch ? stageMatch[1] : ""} ${ageMatch ? ageMatch[1] : ""} ${common}`.toLowerCase();
+
+    // Check Fungi / Plants first — mushroom "young fruiting body" or plant "seedling" is NOT an off-season baby animal
+    const taxonText = `${sighting.kingdom || ""} ${sighting.taxClass || ""} ${sighting.group || ""} ${sighting.scientificName || ""} ${common}`.toLowerCase();
+    if (/fungi|fungus|mushroom|parasol|stereum|panaeolus|leucocoprinus|chlorophyllum|agaric|bolete|polypore|plantae|plant|vine|tree|flower|fern|moss|grass|clover|dandelion|oak|pine|palm/.test(taxonText)) {
+      return { kind: "non_animal", label: "" };
+    }
+
+    // Check most-specific very-young stages first (duckling/hatchling/larva/caterpillar/fawn/cub/tadpole/newborn)
+    if (/\b(hatchling|duckling|gosling|cygnet|chick|nestling|fledgling|squab|newborn|neonate|fawn|cub|joey|tadpole|polliwog|caterpillar|larva|larval|pupa|pupal|chrysalis|nymph|fry|fingerling|elver|larvae|puparia|puparial|baby)\b/.test(hay)) {
+      const m = hay.match(/\b(hatchling|duckling|gosling|cygnet|chick|nestling|fledgling|squab|newborn|neonate|fawn|cub|joey|tadpole|polliwog|caterpillar|larva|larval|pupa|pupal|chrysalis|nymph|fry|fingerling|elver|larvae|puparia|puparial|baby)\b/);
+      const lbl = m ? m[1].replace(/larval/, "larva").replace(/pupal|puparia|puparial/, "pupa").replace(/larvae/, "larva") : "young";
+      return { kind: "very_young", label: lbl.charAt(0).toUpperCase() + lbl.slice(1) };
+    }
+
+    // Check safe parenthetical / explicit stage words for juveniles (avoids matching "Kit Fox" or "Pupfish" in species name)
+    const stageOnly = `${explicit} ${stageMatch ? stageMatch[1] : ""} ${ageMatch ? ageMatch[1] : ""} ${(common.match(/\(([^)]+)\)/g) || []).join(" ")}`.toLowerCase();
+    if (/\b(juvenile|juv\.?|kit|kitten|pup|puppy|calf|foal|froglet|toadlet|metamorph|young)\b/.test(stageOnly)) {
+      return { kind: "juvenile", label: "Juvenile" };
+    }
+    if (/\b(subadult|sub-adult|immature|yearling|first[- ]winter|first[- ]year)\b/.test(stageOnly)) {
+      return { kind: "subadult", label: "Subadult / Immature" };
+    }
+    return { kind: "adult", label: "" };
+  }
+
+  function computeAgeSeasonBonus(sighting, month, lat, popAdj) {
+    // Year-round cosmopolitan pests breed constantly — don't award off-season young bonuses to House Flies or Roof Rats
+    if (popAdj?.tier === "pest") return { pts: 0, note: "", stage: "" };
+    const st = detectLifeStage(sighting);
+    if (st.kind === "non_animal" || st.kind === "adult") return { pts: 0, note: "", stage: "" };
+
+    // Flip months for Southern Hemisphere (lat < 0) so winter/summer breeding seasons align correctly!
+    const nhMonth = lat < 0 ? ((month + 5) % 12) + 1 : month;
+    const t = `${sighting.group || ""} ${sighting.taxClass || ""} ${sighting.order || ""} ${sighting.commonName || ""} ${sighting.scientificName || ""}`.toLowerCase();
+
+    let rawPts = 0;
+    let groupLabel = "wildlife";
+    if (/bird|aves|duck|goose|swan|mallard|shoveler|heron|egret|owl|hawk|eagle|cardinal|sparrow|waterfowl|anseriformes|passeriformes/.test(t)) {
+      groupLabel = "bird";
+      if ([4, 5, 6, 7].includes(nhMonth)) rawPts = 0;
+      else if ([3, 8].includes(nhMonth)) rawPts = 4;
+      else if ([2, 9, 10].includes(nhMonth)) rawPts = 8;
+      else rawPts = 12; // Nov, Dec, Jan
+    } else if (/reptil|snake|turtle|tortoise|cooter|slider|lizard|skink|gecko|alligator|crocodile|squamata|testudines/.test(t)) {
+      groupLabel = "reptile";
+      if ([5, 6, 7, 8, 9].includes(nhMonth)) rawPts = 0;
+      else if ([4, 10].includes(nhMonth)) rawPts = 4;
+      else if ([3, 11].includes(nhMonth)) rawPts = 8;
+      else rawPts = st.kind === "very_young" ? 12 : 10; // Dec, Jan, Feb
+    } else if (/amphib|frog|toad|salamander|newt|anura|caudata/.test(t)) {
+      groupLabel = "amphibian";
+      if ([3, 4, 5, 6, 7, 8].includes(nhMonth)) rawPts = 0;
+      else if ([2, 9, 10].includes(nhMonth)) rawPts = 4;
+      else rawPts = 10; // Nov, Dec, Jan
+    } else if (/butterfl|moth|lepidoptera|insect|beetle|mantis|dragonfl|damselfl|grasshopper|cicada|bug|wasp|bee/.test(t)) {
+      groupLabel = "insect";
+      if ([4, 5, 6, 7, 8, 9].includes(nhMonth)) rawPts = 0;
+      else if ([3, 10].includes(nhMonth)) rawPts = 4;
+      else if ([2, 11].includes(nhMonth)) rawPts = 8;
+      else rawPts = 10; // Dec, Jan
+    } else if (/mammal|mammalia|deer|bear|fox|coyote|raccoon|squirrel|rabbit|bobcat|badger|otter|elk|bat|whale|dolphin/.test(t)) {
+      groupLabel = "mammal";
+      if ([3, 4, 5, 6, 7, 8].includes(nhMonth)) rawPts = 0;
+      else if ([2, 9, 10].includes(nhMonth)) rawPts = 4;
+      else rawPts = 9; // Nov, Dec, Jan
+    } else {
+      if ([4, 5, 6, 7, 8, 9].includes(nhMonth)) rawPts = 0;
+      else if ([3, 10].includes(nhMonth)) rawPts = 4;
+      else rawPts = 8;
+    }
+
+    if (rawPts <= 0) {
+      return { pts: 0, note: `${st.label} in typical ${MONTH_NAMES[month - 1]} breeding/growth window (+0)`, stage: st.label };
+    }
+
+    // Scale gently for subadults/immatures (linger into fall/winter more often than newborns) and mild tropics/Deep South
+    const absLat = Math.abs(Number(lat) || 30);
+    const stageMult = st.kind === "subadult" ? 0.5 : 1;
+    const climateMult = absLat < 23.5 ? 0.5 : (absLat < 30 ? 0.75 : 1);
+    const pts = Math.max(1, Math.round(rawPts * stageMult * climateMult));
+    const timingLabel = rawPts >= 10 ? "rare off-season" : (rawPts >= 8 ? "unusual out-of-season" : "early/late shoulder-season");
+    return {
+      pts,
+      stage: st.label,
+      note: `${st.label} ${timingLabel} ${groupLabel} in ${MONTH_NAMES[month - 1]} (+${pts} age/season)`
+    };
+  }
+
   let inatCooldownUntil = 0;
 
   function computePopulationBiasAdjust(sighting) {
@@ -437,7 +533,7 @@ window.WILDSPOT_ECO = (() => {
     const sciParts = sciClean.split(/\s+/);
     const parentBinomial = sciParts.length >= 3 ? `${sciParts[0]} ${sciParts[1]}` : "";
 
-    const cacheKey = `v5|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}`;
+    const cacheKey = `v6|${(sciClean || sighting.commonName).toLowerCase()}|${lat.toFixed(1)},${lng.toFixed(1)}|${yr}-${month}-${day}|h${hour}|${sighting.conservation || "DD"}|${String(sighting.notes || "").match(/Stage:\s*([^|\n]+)/i)?.[1]?.trim().toLowerCase() || ""}`;
     if (rarityCache[cacheKey]) return rarityCache[cacheKey];
 
     // Query iNaturalist + GBIF (eBird, museums, USFWS/NPS surveys) + OBIS (marine) + Open-Meteo in parallel!
@@ -750,12 +846,18 @@ window.WILDSPOT_ECO = (() => {
     const popPts = popAdj.pts;
     const popNote = popAdj.note;
 
-    const rawTotal = effPlacePts + effGlobalPts + effSeasonPts + timePts + weatherPts + difficultyPts + consPts + popPts;
+    // 9. Life-Stage × Season Bonus (e.g., winter duckling / hatchling / caterpillar scores higher even when adults are common!)
+    const ageSeason = computeAgeSeasonBonus(sighting, month, lat, popAdj);
+    const ageSeasonPts = ageSeason.pts;
+    const ageSeasonNote = ageSeason.note;
+    const detectedStage = ageSeason.stage;
+
+    const rawTotal = effPlacePts + effGlobalPts + effSeasonPts + timePts + weatherPts + difficultyPts + consPts + popPts + ageSeasonPts;
     const totalScore = Math.max(0, Math.min(popAdj.maxScore, Math.round(rawTotal)));
     const meta = getRarityTier(totalScore);
 
     const rarity = {
-      v: 5,
+      v: 6,
       score: totalScore,
       tier: meta.tier,
       badgeClass: meta.badgeClass,
@@ -787,6 +889,8 @@ window.WILDSPOT_ECO = (() => {
       difficultyPts,
       consPts,
       popPts,
+      ageSeasonPts,
+      detectedStage,
       placeNote,
       globalNote,
       seasonNote,
@@ -794,6 +898,7 @@ window.WILDSPOT_ECO = (() => {
       weatherNote,
       difficultyNote,
       popNote,
+      ageSeasonNote,
       computedAt: new Date().toISOString()
     };
 
