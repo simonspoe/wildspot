@@ -3307,7 +3307,8 @@
             const hasVar = bd && bd.variantBonus >= 150;
             const countable = countsAsWildLiving(s);
             const dom = isDomesticSighting(s);
-            const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
+            const legacyTag = s.rarity && (Number(s.rarity.v) || 0) < 3 ? ` (old v2)` : "";
+            const rBadge = !dom && s.rarity ? `<span class="badge ${escapeHtml(s.rarity.badgeClass)}" title="${legacyTag ? "Scored with the old v2 formula — updates automatically when your friend updates to v118!" : "Scored with the 7-factor v3 rarity engine"}">${escapeHtml(s.rarity.tier)} · ${s.rarity.score}${legacyTag}</span>` : (dom ? `<span class="badge badge-remains">Domestic Only</span>` : "");
             const vBadge = countable && hasVar ? `<span class="badge ${escapeHtml(bd.variant.badgeClass)}" title="${escapeHtml(bd.variant.label)} (+${bd.variantBonus} pts)">&#10024; ${escapeHtml(bd.variant.label.split("(")[0].trim())} +${bd.variantBonus}</span>` : "";
             const pBadge = countable && bd ? `<span class="mono-pill" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);">+${bd.total.toLocaleString()} pts</span>` : "";
             return (rBadge || vBadge || pBadge) ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">${rBadge}${vBadge}${pBadge}</div>` : "";
