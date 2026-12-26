@@ -494,6 +494,17 @@ window.WILDSPOT_DATA = (() => {
   // Chronological app changelog (newest first) — shown in "What's New" Update Log
   const APP_UPDATES = [
     {
+      id: "v119",
+      version: "v119",
+      date: "Dec 25, 2026",
+      title: "Smarter Rarity Refresh — Zero Rate-Limit Dropouts!",
+      highlights: [
+        "Fixed bulk v3 rarity scoring hitting iNaturalist rate limits (which left Monarch Caterpillar, American White Pelican & Loggerhead Shrike stuck with placeholder estimates instead of real local counts!).",
+        "Now paces lookups politely, retries automatically on 429s, saves & syncs every 6 sightings, and retries any old v2 or (est.) scores automatically!",
+        "Your own cards & table now show clear (old v2) and (est.) tags until each sighting finishes scoring with live data."
+      ]
+    },
+    {
       id: "v118",
       version: "v118",
       date: "Dec 25, 2026",
